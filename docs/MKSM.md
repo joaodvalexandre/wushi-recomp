@@ -2833,6 +2833,20 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-12 (night) - the HD cache kept in memory (`patches/0095`)
+
+Asked for: the cache of the HD pictures in memory, so they load faster. The game maps `Packs/replacements.cache` and a
+thread of low priority (`HdCacheReadAhead`) reads it ahead whole at start (`PrefetchVirtualMemory`, then each page
+touched once); `GSTextureCache::Reader` copies a picture from the mapped memory instead of reading the file
+(`useMemory`). The pages are the system's file cache: the game's working set grows by the cache's size (2.6 GB with
+the full pack), and Windows can take them back when memory runs short. `PS2X_HD_CACHE_MEMORY=0` reads from the file.
+The `[mksm-hd] images` line adds the time the cache reads took.
+
+- Wu Shi Map 06 by Continue, 100 s, the file already in the system's cache from earlier runs: read ahead in 1.3 s; the
+  83 pictures read in 29 ms in all (49 ms from the file); 60 fps after the load in both. Not measured: a first start
+  after a reboot, where the file is not yet in the system's cache (the case the read-ahead is for).
+- Test: the cache round trip test reads a picture from memory, and from the file past the memory given. 552/552.
+
 ## 2026-12-12 (night) - the disc image no longer needed after the install (`patches/0094`)
 
 Asked for: delete the disc image after the install (3.4 GB). The runtime gives the files the game finds by name
