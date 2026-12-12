@@ -2752,3 +2752,38 @@ was rebuilt; building again passes (a read of the library while it was still bei
 - **Direction**: the port moves to a native wrapper with priority over the game's code, the game's code recompiled from
   the player's copy at install, and the game mapped (not decompiled): `docs/NATIVE_PORT.md`, `docs/map/inventory.md`,
   `docs/research/2026-12-12-native-renderer-map.md`.
+
+## 2026-12-12 (late night) - HD textures named from a CPU copy of GS memory (`patches/0089`)
+
+Step 1 of `docs/NATIVE_PORT.md`. With 0087 every texture image not seen before was named from GS memory read back
+from the GPU (one read for all the images of a GIF split): characters upload their textures every frame, so a busy
+room read GS memory back thousands of times and lost frames. 0089 keeps a copy of GS memory on the CPU, written from
+the host-to-local uploads as the GS writes them (`GSTextureReplace::Shadow`: CT32, CT24, CT16, CT16S, T8, T4, the
+address functions of the hashes), and a state per 256-byte block: **Valid** (written by uploads only: named from the
+copy), **Unknown** (a local copy, an upload left unfinished or of another format: named from the GPU), **Drawn** (in a
+buffer the GPU draws into: never replaced).
+
+- The buffers drawn into come from FRAME, ZBUF, SCISSOR and TEST of each context, marked when a drawing starts (a
+  vertex or PRIM given with A+D, or a GIF tag that is not A+D only), within the scissor's rectangle; depth only with
+  the depth test on (ZTE) and ZMSK clear (PCSX2 writes no depth with ZTE off). A depth format marks whole pages.
+- Splitting the GIF data at these registers to apply the marks made the picture black (paraLLEl-GS); the marks take
+  effect at the next split made for an upload.
+- Per block, the 4-byte words uploaded since its last drawing: the game draws a 512x128 depth-format buffer at page
+  332 and loads its 16-colour palettes (64 bytes of a block) into the same memory after; a palette whose bytes were all
+  uploaded since counts as known.
+- Results, Wu Shi Map 06 (`PAD="22:start,26:start,30:cross"`, Continue), `PS2X_HD_SHADOW_CHECK=1` (each name from the
+  copy compared with the GPU's, and each Drawn image looked up in the pack with the GPU's content): first version
+  23,024 of 50,856 Drawn images were pack textures (page-level states, every FRAME write marked down to a stale
+  scissor's height); per block, deferred and scissored 10,948 of 37,385 (the palettes); with the uploaded words 0 of
+  26,110, 21,908 named from the copy, 0 differing.
+- Performance, 120 s, frame panel: HD 60 fps steady after the load (59.8 the first second), 0 GS memory reads, 80
+  pictures loaded (149 MB), 80,439 binds; Classic the same, 60 steady.
+- Diagnostic: `PS2X_HD_SHADOW_CHECK=1` (slow: reads GS memory back for every new image, about 31 fps there); the
+  `[mksm-hd] images` line adds "named from the copy N (checked, differing), drawn N (in the pack N)", and the first 20
+  "drawn but in the pack" lines name the drawing that marked the block (context, FRAME, ZBUF, SCISSOR).
+- Test: "textures are named from a copy of GS memory written from the uploads, never from drawn buffers" (states,
+  keys, the scissor, whole pages of depth, a 16-colour palette uploaded into a drawn block, the copy against the
+  hashes' addresses for T8, T4, CT32, CT16). 548/548.
+
+Next: the HD cache the launcher builds when it installs the pack (decoded, mipmapped, compressed for the GPU), read
+by the game during loading screens.

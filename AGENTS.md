@@ -147,7 +147,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    fields (4 samples or more, `patches/0083`). HD textures: a pack in PCSX2's format in `Packs/replacements` (where the launcher unpacks the
    HD pack) replaces the game's textures (`patches/0087`; the game sets `PS2X_HD_TEXTURES` to the folder when it finds
    one); the setting `display.textures` (`MKSM_TEXTURES=classic`, the "Textures" row of the PC rows) turns it off,
-   live; `PS2X_HD_TRACE=1` logs the misses, skips and matched pictures, `PS2X_HD_SOLID=1` paints every replacement
+   live; `PS2X_HD_TRACE=1` logs the misses, skips and matched pictures, `PS2X_HD_SHADOW_CHECK=1` checks the CPU copy of GS memory the textures are named from (`patches/0089`) against the GPU's (slow), `PS2X_HD_SOLID=1` paints every replacement
    magenta. The picture is 4:3 in a resizable window, scaled with
    bilinear filtering; `MKSM_ASPECT=16:9` (any `<w>:<h>`) or `MKSM_ASPECT=window` widens it and the game's 3D view
    while the 2D screens (menus, HUD, their backgrounds) are drawn in a 4:3 box in the middle (`MKSM_WIDE_2D=anchor`
