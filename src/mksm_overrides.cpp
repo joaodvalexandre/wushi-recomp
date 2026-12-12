@@ -27,6 +27,7 @@
 #include "text_pack.h"
 #include "settings_live.h"
 #include "settings_file.h"
+#include "runtime/gs/gs_texture_replacements.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -385,6 +386,8 @@ namespace
         {"pc_next_start", "%s (next start)"},
         {"pc_framerate", "Frame Rate Limit"},
         {"pc_monitor_rate", "Monitor"},
+        {"pc_textures", "Textures"},
+        {"pc_classic", "Classic"},
         // the front end's menu labels, drawn in the font in place of their pictures (installFontLabels)
         {"label_versus", "Versus Mode"},
         {"label_controller", "Controller"},
@@ -423,6 +426,8 @@ namespace
         kPortPcNextStart,
         kPortPcFramerate,
         kPortPcMonitorRate,
+        kPortPcTextures,
+        kPortPcClassic,
         kPortLabelVersus,
         kPortLabelController,
         kPortLabelAudio,
@@ -2708,6 +2713,12 @@ namespace
             {"display.supersampling", kPortPcSupersampling, true,
              {{"1", nullptr, kGameText | kTextOff}, {"2", "2x", kNoText}, {"4", "4x", kNoText}, {"8", "8x", kNoText}, {"16", "16x", kNoText}}},
             {"display.resolution", kPortPcProgressive, true, {{"1", "1x", kNoText}, {"2", "2x", kNoText}}},
+            // HD only with a pack (Packs/replacements); without one the row shows Classic and has nothing to change
+            {"display.textures", kPortPcTextures, true,
+             std::getenv("PS2X_HD_TEXTURES") && *std::getenv("PS2X_HD_TEXTURES")
+                 ? std::vector<PcChoice>{{"hd", "HD", kNoText}, {"classic", nullptr, kPortPcClassic}}
+                 : std::vector<PcChoice>{{mksm_settings::value("display.textures") == "classic" ? "classic" : "hd",
+                                          nullptr, kPortPcClassic}}},
             {"game.language", kPortPcLanguage, false,
              {{"en", "English", kNoText}, {"fr", "Fran\xE7" "ais", kNoText}, {"it", "Italiano", kNoText},
               {"de", "Deutsch", kNoText}, {"es", "Espa\xF1ol", kNoText}}},
@@ -2779,6 +2790,8 @@ namespace
             mksm_live::applyFramerate(value);
         else if (key == "display.supersampling" || key == "display.resolution")
             mksm_live::applyPicture();
+        else if (key == "display.textures")
+            ps2xSetTextureReplacements(value != "classic");
     }
 
     void pcOptionRowsTextLoaded(uint8_t *rdram)
@@ -5481,6 +5494,8 @@ namespace
         // twice or skipped against raylib's 60 Hz timer, no tearing; display.framerate raises the limit to 120 or the
         // monitor's refresh rate. MKSM_PACING=timer keeps the timer.
         mksm_live::applyFramerate(mksm_settings::value("display.framerate"));
+        // the HD textures of a pack (found by z_settings.cpp), on unless display.textures is classic
+        ps2xSetTextureReplacements(mksm_settings::value("display.textures") != "classic");
         // The runtime's own guest allocations (SIF command packets, GS upload packets...) go below the ELF, which
         // loads at 0x100000: the heap SetupHeap names is the one the game's own malloc manages (patches/0020).
         runtime.setPrivateGuestHeap(0x000A0000u, 0x00100000u);

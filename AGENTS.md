@@ -142,7 +142,11 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    (with the sound unit it feeds) runs on a thread of its own as well, on the host clock when the game thread falls
    behind (`patches/0062`; `PS2X_IOP_THREAD=0` keeps it on the game thread). Options of the GPU backend: `PS2X_GS_SSAA=2|4|8|16` super-samples the drawing, and
    `PS2X_GS_RESOLUTION=2` (`display.resolution`) draws the picture twice as wide and sharp, still woven from its two
-   fields (4 samples or more, `patches/0083`). The picture is 4:3 in a resizable window, scaled with
+   fields (4 samples or more, `patches/0083`). HD textures: a pack in PCSX2's format in `Packs/replacements` (where the launcher unpacks the
+   HD pack) replaces the game's textures (`patches/0087`; the game sets `PS2X_HD_TEXTURES` to the folder when it finds
+   one); the setting `display.textures` (`MKSM_TEXTURES=classic`, the "Textures" row of the PC rows) turns it off,
+   live; `PS2X_HD_TRACE=1` logs the misses, skips and matched pictures, `PS2X_HD_SOLID=1` paints every replacement
+   magenta. The picture is 4:3 in a resizable window, scaled with
    bilinear filtering; `MKSM_ASPECT=16:9` (any `<w>:<h>`) or `MKSM_ASPECT=window` widens it and the game's 3D view
    while the 2D screens (menus, HUD, their backgrounds) are drawn in a 4:3 box in the middle (`MKSM_WIDE_2D=anchor`
    keeps them at their anchors, the layout still in work; `MKSM_WIDE_2D=stretch` stretches them); F4 steps

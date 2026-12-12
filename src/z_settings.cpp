@@ -9,6 +9,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwctype>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <system_error>
@@ -55,6 +57,28 @@ namespace mksm_settings
             std::fprintf(stderr, "[mksm] settings: Classic mode, the game's menus and text as they were made\n");
         }
 
+        // An HD texture pack (PCSX2's format) in Packs/replacements beside the settings file (the launcher unpacks the
+        // pack's zips there): the GS backend opens it (PS2X_HD_TEXTURES) and display.textures switches it on or off.
+        void findTexturePack()
+        {
+            if (const char *named = std::getenv("PS2X_HD_TEXTURES"); named && *named)
+                return;
+            const std::filesystem::path folder = g_path.parent_path() / "Packs" / "replacements";
+            std::error_code error;
+            for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+            {
+                std::wstring extension = it->path().extension().wstring();
+                for (wchar_t &c : extension)
+                    c = static_cast<wchar_t>(std::towlower(c));
+                if (extension == L".png")
+                {
+                    _putenv_s("PS2X_HD_TEXTURES", folder.string().c_str());
+                    std::fprintf(stderr, "[mksm] settings: HD texture pack in %s\n", folder.string().c_str());
+                    return;
+                }
+            }
+        }
+
         void load()
         {
             g_path = findPath();
@@ -62,6 +86,7 @@ namespace mksm_settings
                 g_fromEnvironment[setting.key] = *setting.environment && std::getenv(setting.environment) != nullptr;
 
             FILE *file = _wfopen(g_path.wstring().c_str(), L"rb");
+            findTexturePack();
             if (!file)
             {
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)

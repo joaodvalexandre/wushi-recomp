@@ -2658,3 +2658,77 @@ file names into a map, without touching any pixel.
 - Needs Windows: nothing in the game uses the index yet; run `python tools/hd_pack.py stats Packs\replacements` (a folder
   or the pack's zip) and compare with the research note's measurements (section 2: 1592 T8 + palette, 1293 T4 + palette
   with 1 region, 1 CT32; no name should be listed as not parsing).
+
+## 2026-12-12 (evening) - enemy sound effects: the IOP heap leaked, the later rooms' sound banks never loaded
+
+Solves the open item "enemy sound effects missing" above (details, logs and the decision list in
+`docs/research/2026-12-12-enemy-sfx.md`, section "Windows run").
+
+- **Cause.** The game loads each sound bank into sound RAM through a 32 KB transfer buffer it takes from the IOP heap
+  (`sceSifAllocIopHeap`, 0x485790, bound to the runtime's handler) and gives back after the upload
+  (`sceSifFreeIopHeap` 0x485878 -> `sceSifFreeSysMemory` 0x485800). The frees were the game's own code, an RPC to an
+  IOP heap server the stubbed `sceSifInitIopHeap` never binds: they returned 0 and freed nothing. After the first
+  level's six banks the heap (832 KB) was full; at the Sub-Zero fight (Wasteland Map 13) the load of banks 4, 5 and
+  6 returned -10, the SNDF driver never got them, and every sound of bank `0x0CA9` (Sub-Zero's ice ball among them)
+  and `0x0FAB` was never keyed on. Banks loaded earlier (the player's, the 3D ambience) kept playing. The sound unit
+  itself was not at fault (no lost register writes, no effect-bus-only voice, no unloaded sample in a key-on).
+- **Fix.** `config/recomp.toml`: `sceSifFreeSysMemory@0x00485800` and `sceSifFreeIopHeap@0x00485878` in the stubs.
+  `patches/0088-iop-heap-first-fit.patch`: upstream's IOP heap was a bump allocator (a freed block was never used
+  again); it allocates first fit from its base now, and QueryMaxFreeMemSize reports the largest free block (test in
+  `ps2xIOP/tests/iop_import_tests.cpp`).
+- **Verified** (Map Select to Wasteland Map 13 from the save, traces and `MKSM_AUDIO_WAV`): the banks load, every
+  `0x0CA9` play is keyed on and heard by the sound unit's trace, the mix is louder in the cutscene and the fight.
+  Not verified by ear, nor in other rooms one by one.
+
+## 2026-12-12 (night) - HD textures: the replacement in the game (`patches/0087`), the Textures setting
+
+**Probe run** (`PS2X_HD_PROBE`, steps 1 to the first level): the names are right. Matches rose 8, 59, 60 (menus), 117,
+142 (level); the "none" count is render targets read as textures (CT32 at TBP 0, 2240, 4480, 9600) and a depth buffer
+read as one (PSMZ24, about 3,100); the level's textures have MXL 0 in the probe's count, 24 palette textures missed
+(T8/T4 64x64 and 128x128, not in the pack).
+
+**`patches/0087-texture-replacements`** (on 0084-0086): a hook in paraLLEl-GS (`cmake/ParallelGSTextureHook.cmake`,
+four single-line string replacements in `gs_interface.cpp` at build time: the hook, the TEX0 of each CLUT load, a call
+when a cached texture image is made, the swap of the image bound for a draw) and `TextureReplacer` in
+`gs_parallel_backend.cpp`, on with `PS2X_HD_TEXTURES=<pack folder>`:
+- every cached texture image paraLLEl-GS makes (long-term, single-sampled, a part of the texture inside it, no region
+  repeat, a format the names cover) gets a key; its PCSX2 name is made from GS memory the first time the key is seen
+  and looked up in the pack index (`gs_texture_pack_index.h`); a picture found is decoded on a worker thread (raylib's
+  PNG loader, `gs_png_decode.cpp`) and made a GPU image with its mip chain; the draws then sample it over the whole
+  texture (texel size 1 / (1 << TW), no bias, a CLAMP region of the whole texture), whatever part of the texture the
+  cached image held.
+- Three problems found by running it: (1) paraLLEl-GS clears CBP, CSM and CLD in its texture descriptor (the palette
+  is in its CLUT bank): the palette is now hashed from the TEX0 of the last CLUT load (hook line 2); before, nothing
+  matched. (2) The game uploads its textures again every frame and paraLLEl-GS makes about 370 texture images a frame;
+  one read of GS memory each (a GPU wait) gave 11 frames a second in the level. Now GS memory carries content tags,
+  one per 256-byte block, from the uploads seen in the GIF data (a block covered whole takes the upload's hash, one
+  covered in part mixes it in, a local copy gives new tags), folded per 8 KB page; a texture's key is its pages' and
+  its palette's tags with TEX0, TEXA and the CLUT load's TEX0, and a key already seen needs no read: about one read a
+  frame in the level, 60 frames a second. Drawing is not followed (the replaced textures are uploaded art). (3) Most of
+  the level's textures are images of a part of the texture, and many are mipmapped: both are replaced now (mipmapped
+  ones by the name of level 0, as this pack names them; the replacement's mip chain stands for the GS levels).
+- The PNGs keep the GS's alpha range (128 = opaque) and are sampled raw, as PCSX2 does.
+- `ps2xSetTextureReplacements(bool)` (`runtime/gs/gs_texture_replacements.h`) switches it while the game runs; off, no
+  upload is followed and nothing is bound; on again, the tags and the results are forgotten.
+- Diagnostics: `PS2X_HD_TRACE=1` (the misses with their names, the skips, the matched pictures and their binds),
+  `PS2X_HD_SOLID=1` (every replacement flat magenta: shows which surfaces are replaced). The report
+  `[mksm-hd] images:` every 10 s counts replaceable images, names, matches, pictures loaded, binds, GS memory reads,
+  keys known and new, and the skips.
+
+**The setting** `display.textures` (`MKSM_TEXTURES`, `hd` by default, or `classic`): `z_settings.cpp` sets
+`PS2X_HD_TEXTURES` when `Packs/replacements` beside `settings.ini` holds pictures (where the launcher unpacks the HD
+pack); the pause menu's Game Options and the main menu's PC Settings have a row "Textures" (HD / Classic, applied at
+once; without a pack it shows Classic and has no other choice), the F2 overlay too (only with a pack). New port strings
+`pc_textures`, `pc_classic` (`tools/text_pack.py`, `docs/TRANSLATING.md`).
+
+**Verified** (quick build, `-Tests`: ps2x 547 passed with the new tests for eligibility, the key, the block tags and
+their forgetting; IOP, vu1n 44 cases, launcher 158; `tools/tests` 65): runs to the first level with the pack
+(`PS2X_GS_RESOLUTION=2`, 4x super-sampling, captures by `PS2X_SHOT_DIR`, the save restored after each): 60 frames a
+second in the menus and the level; 80 pack pictures loaded (149 MB), about 24 draws a frame bound; with
+`PS2X_HD_SOLID=1` nearly the whole scene (walls, pillars, statue, rocks, the character, the HUD) is magenta; with the
+real pictures the menu's logo and statue and the level's carved pillars are visibly sharper than without the pack.
+PC Settings: Textures HD, Classic (45 % of the backdrop's pixels change), HD again (the same picture as the first),
+and without a pack only Classic. Not yet verified: the whole game, a long play (memory grows with the pictures loaded:
+no picture is released yet), a pack as a zip (the launcher unpacks it), the region file of the pack (skipped).
+Seen in passing: the link of `ps2x_tests` sometimes fails with LNK1235 on `ps2_runtime.lib` right after the library
+was rebuilt; building again passes (a read of the library while it was still being written or scanned).

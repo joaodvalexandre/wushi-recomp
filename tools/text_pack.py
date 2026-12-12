@@ -32,6 +32,8 @@ PORT_STRINGS = {
     "pc_next_start": "%s (next start)",
     "pc_framerate": "Frame Rate Limit",
     "pc_monitor_rate": "Monitor",
+    "pc_textures": "Textures",
+    "pc_classic": "Classic",
     "label_versus": "Versus Mode",
     "label_controller": "Controller",
     "label_audio": "Audio",

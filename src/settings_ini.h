@@ -24,6 +24,7 @@ namespace mksm_settings
         {"display.filter", "MKSM_FILTER", "bilinear", "bilinear or nearest: how the picture is scaled to the window"},
         {"display.supersampling", "PS2X_GS_SSAA", "1", "1, 2, 4, 8 or 16: samples a pixel (the GPU's work grows with it)"},
         {"display.resolution", "PS2X_GS_RESOLUTION", "1", "1 or 2: the picture's resolution; 2 is twice as wide and sharp, still woven from the two fields (super-sampling 4 or more is used)"},
+        {"display.textures", "MKSM_TEXTURES", "hd", "hd or classic: the HD textures of a pack in Packs/replacements when one is there (classic: the game's own)"},
         {"display.framerate", "MKSM_FRAMERATE", "60", "60 (one window frame per game frame), 120, 240, or monitor (the monitor's refresh rate); the game runs at 60 either way"},
         {"display.monitor", "MKSM_MONITOR", "0", "the monitor the window opens on: 1 the primary, 2 and up the others from left to right; 0 lets Windows choose"},
         {"game.language", "MKSM_LANGUAGE", "en", "en, fr, it, de, es, or the name of a text pack in Packs/lang (docs/TRANSLATING.md)"},

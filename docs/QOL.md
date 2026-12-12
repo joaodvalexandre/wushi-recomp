@@ -34,7 +34,9 @@ keeps the choices; the environment variables stay as overrides for testing.
   is fixed).
 - [ ] **Quality** - part. Super-sampling (`PS2X_GS_SSAA` 1/2/4/8/16), the window filter (`MKSM_FILTER`); the weave
   is always on (the user, 2026-12-11). Anisotropic filtering: new (paraLLEl-GS samples like the GS; would need a change there).
-- [ ] **HD textures on/off** - part (2026-12-12: step 1 of 8, the PCSX2 name probe, `patches/0084`, built and unit-tested, not yet run in the game; `docs/MKSM.md`). PCSX2-format replacement packs (`Packs/replacements`, never committed): hash the
+- [ ] **HD textures on/off** - part (2026-12-12 night: the replacement runs in the game at 60 fps, `patches/0087`, and the
+  setting `display.textures` with its "Textures" row (HD / Classic, live; Classic only without a pack) is in; waiting for
+  the user's review; left: release of unused pictures, the pack as a zip, the region file; `docs/MKSM.md`). PCSX2-format replacement packs (`Packs/replacements`, never committed): hash the
   textures as PCSX2 does and substitute at upload in the GS backend. Decided 2026-12-10 (the user): a toggle Classic /
   HD, not HD only; the game detects a pack placed in the project (the pack's zip, or its folder) and only then enables
   the toggle (HD by default when found; greyed out, Classic, without one). Downloading a pack is offered by the launcher
@@ -257,4 +259,21 @@ the host: `patches/0079`), removed when the section is done. The window title is
   ermaccer's MKSMHook mod (credited in the README; `Packs/MKSMHook.elf` is the user's copy, never committed): find how
   its features can run in the recompiled game (its hooks patch the PS2 game's code, so they would become overrides
   or a loader of its patches), and turn it on or off from the launcher. Merges with the "Add to Steam" item above.
+- [ ] **Delete the disc image after the install** (added 2026-12-12, the user's request) - new. The image is large and
+  the install has already extracted its files, so the launcher offers to delete it to free the space. Today the image
+  is still kept on purpose: the launcher sets `game.iso` (`MKSM_ISO`) to it after the install, and the runtime reads
+  from it the sectors the game asks for outside the files it searched by name (`readCdSectors`, `Support.h`: a sector
+  of a file never passed to `sceCdSearchFile`, or a sector outside any file). No such read was seen in the runs of
+  2026-12-12 up to the first level (none logged `sceCdRead unresolved LBN` without the image), which is not proof
+  for every room, mode and movie. Plan, so the image is no longer needed at all:
+  1. At install, the launcher also writes the disc's map beside the files: each file's first sector and length (it
+     reads them already, `launcher/src/iso9660.h`), and the few sectors that belong to no file (system area, volume
+     descriptors, path tables, directory records: a few hundred KB) into one small file.
+  2. At start, the game registers every file of the map by its sectors (not only the ones searched by name) and
+     serves the other sectors from the small file, so no read needs the image; `MKSM_ISO` stays as an override.
+  3. After a verified install (every file's size checked against the map), the launcher asks once "Delete the disc
+     image to free <n> GB?", No by default; only an image inside its `games` folder or the one picked for the install,
+     never another file, and `game.iso` is cleared. An install made before the map existed offers to write the map
+     first (it needs the image, so it is asked before the image is gone).
+  4. Check: a long run without the image (every area by Map Select, a movie, Ko-op) logs no unresolved read.
 - [ ] Movies - last (`MKSM_SKIP_MOVIES=0` plays them, not working yet).
