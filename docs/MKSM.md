@@ -168,7 +168,7 @@ independent of that runtime:
   checkpoint receives the VBlank within a couple of host frames).
 - **Where the time goes (host profile).** With the four hangs fixed the game's worker threads ran continuously
   and the main thread, the lowest priority, never got the CPU. A sampling profiler of the executor's host call
-  stack (`MKSM_PROFILE=host` in the override: `SuspendThread`, `StackWalk64`, names from the quick build's PDB)
+  stack (`MKSM_PROFILE=host` in the override: `SuspendThread`, a walk of the unwind tables (no locks while the thread is suspended; dbghelp's `StackWalk64` froze the game on 2026-12-12), names from the quick build's PDB)
   showed where the time really went: about 90 per cent inside the IOP interpreter
   (`IopEmulator::Impl::runCycles` -> `step` -> `executeInstruction`, `IopMemory::read32`,
   `IopImportRegistry::decode`, `servicePendingDmaInterrupts`), entered from `EeScheduler::accountCycles` on every
@@ -2523,7 +2523,7 @@ yet**: next step, run the probe on the title screen, the character select and a 
 with `MKSM_SKIP_MOVIES=1 MKSM_BOOT_MESSAGES=1`, the save backed up first) and read the share of full matches
 (pass: a few hundred in a level, none false).
 
-## 2026-12-12 - Open: enemy sound effects missing (to research)
+## 2026-12-12 - Solved: enemy sound effects missing (see the evening entry below)
 
 Reported by the owner: some sound effects of the enemies and bosses do not play, for example Sub-Zero's ice ball
 (the fight is Wasteland Map 13 in the debug Map Select, `MKSM_DEBUG_MENU=1`). The player's own sounds, the music and
@@ -2678,7 +2678,7 @@ Solves the open item "enemy sound effects missing" above (details, logs and the 
   `ps2xIOP/tests/iop_import_tests.cpp`).
 - **Verified** (Map Select to Wasteland Map 13 from the save, traces and `MKSM_AUDIO_WAV`): the banks load, every
   `0x0CA9` play is keyed on and heard by the sound unit's trace, the mix is louder in the cutscene and the fight.
-  Not verified by ear, nor in other rooms one by one.
+  Confirmed by ear by the user on 2026-12-12 (enemies heard in the fight); not checked in other rooms one by one.
 
 ## 2026-12-12 (night) - HD textures: the replacement in the game (`patches/0087`), the Textures setting
 
@@ -2732,3 +2732,23 @@ and without a pack only Classic. Not yet verified: the whole game, a long play (
 no picture is released yet), a pack as a zip (the launcher unpacks it), the region file of the pack (skipped).
 Seen in passing: the link of `ps2x_tests` sometimes fails with LNK1235 on `ps2_runtime.lib` right after the library
 was rebuilt; building again passes (a read of the library while it was still being written or scanned).
+
+## 2026-12-12 (night) - Fullscreen modes, Continue row, profiler freeze, and the native port direction
+
+- **Fullscreen modes** (`display.fullscreen_mode`, `MKSM_FULLSCREEN_MODE`: `borderless` by default, or `exclusive`;
+  rows in the F2 overlay and the launcher). Exclusive uses raylib's fullscreen at the monitor's resolution (the window's
+  size is set to it first, and given back when it ends). Neither mode is topmost: raylib and GLFW make both windows
+  topmost, and the override clears it (for the exclusive window by setting raylib's topmost flag and clearing it, which
+  makes GLFW take the window off the topmost list). Built; not yet checked by the user.
+- **Continue row**: the main menu's "fresh menu" check (which puts the cursor on Continue) counted 500 ms of wall time,
+  so a stall while moving down sent the cursor back to Continue; it now counts 15 shown frames. Built; not yet checked.
+- **`MKSM_PROFILE=host` froze the game** once (the log stopped in the front end, even the audio trace thread): dbghelp's
+  `StackWalk64` ran while the game thread was suspended, and takes locks the suspended thread can hold. The stack is
+  now walked with `RtlLookupFunctionEntry`/`RtlVirtualUnwind`, which take no lock. Built; not yet run.
+- **HD performance, measured in the user's session** (Wu Shi Map 06, `PS2X_GS_SSAA=16`, resolution 2, the Textures row
+  switched to HD during the run): 60 fps most of the time, dips to 53 and 43; the game thread idles half the frame and
+  its wait in `GS::vblank` grows from about 4 to 10-15 per cent in the dips. The replacer read GS memory back from the GPU
+  6,627 times in the run (each a GPU sync). Next: textures by asset (`docs/NATIVE_PORT.md`, phase 1).
+- **Direction**: the port moves to a native wrapper with priority over the game's code, the game's code recompiled from
+  the player's copy at install, and the game mapped (not decompiled): `docs/NATIVE_PORT.md`, `docs/map/inventory.md`,
+  `docs/research/2026-12-12-native-renderer-map.md`.

@@ -94,6 +94,15 @@ namespace mksm_settings_menu
         MKSM_RAYLIB(bool, IsAudioDeviceReady, (void), ())
         MKSM_RAYLIB(void, ToggleBorderlessWindowed, (void), ())
         MKSM_RAYLIB(bool, IsWindowState, (unsigned int flag), (flag))
+        MKSM_RAYLIB(void, ClearWindowState, (unsigned int flags), (flags))
+        MKSM_RAYLIB(void, SetWindowState, (unsigned int flags), (flags))
+        MKSM_RAYLIB(void, ToggleFullscreen, (void), ())
+        MKSM_RAYLIB(bool, IsWindowFullscreen, (void), ())
+        MKSM_RAYLIB(int, GetMonitorWidth, (int monitor), (monitor))
+        MKSM_RAYLIB(int, GetMonitorHeight, (int monitor), (monitor))
+        MKSM_RAYLIB(int, GetScreenWidth, (void), ())
+        MKSM_RAYLIB(int, GetScreenHeight, (void), ())
+        MKSM_RAYLIB(void, SetWindowSize, (int width, int height), (width, height))
 
         // raylib's values (raylib.h)
         enum Key
@@ -146,6 +155,7 @@ namespace mksm_settings_menu
         constexpr int kMouseLeft = 0;
         constexpr int kTextureFilterBilinear = 1;
         constexpr unsigned int kFlagBorderlessWindowedMode = 0x00008000;
+        constexpr unsigned int kFlagWindowTopmost = 0x00001000;
     }
 
     namespace
@@ -243,8 +253,12 @@ namespace mksm_settings_menu
             rows.push_back({"display.aspect", "Aspect ratio",
                             "The shape of the picture. Wider than 4:3 widens the 3D view too.", Apply::Live,
                             {{"4:3", "4:3"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"window", "Fill window"}}});
-            rows.push_back({"display.fullscreen", "Fullscreen", "The window fills the monitor, without borders (F11).",
+            rows.push_back({"display.fullscreen", "Fullscreen", "The window fills the monitor (F11).",
                             Apply::Live, {{"0", "Off"}, {"1", "On"}}});
+            rows.push_back({"display.fullscreen_mode", "Fullscreen mode",
+                            "Borderless: a window over the monitor, quick to switch away from. Exclusive: the game "
+                            "takes the monitor. Other windows can come in front in both.",
+                            Apply::Live, {{"borderless", "Borderless"}, {"exclusive", "Exclusive"}}});
             rows.push_back({"display.filter", "Scaling", "How the picture is scaled to the window.", Apply::Live,
                             {{"bilinear", "Smooth"}, {"nearest", "Sharp"}}});
             rows.push_back({"display.framerate", "Frame rate limit",
@@ -297,6 +311,8 @@ namespace mksm_settings_menu
                 mksm_live::applyAspect(value);
             else if (key == "display.fullscreen")
                 setFullscreen(value == "1");
+            else if (key == "display.fullscreen_mode")
+                setFullscreen(mksm_settings::value("display.fullscreen") == "1");
             else if (key == "display.filter")
                 mksm_live::applyFilter(value);
             else if (key == "display.framerate")
@@ -877,15 +893,58 @@ namespace mksm_settings_menu
                 closeMenu();
         }
 
-        // Fullscreen: a borderless window over the whole monitor (raylib's borderless windowed mode, which keeps the
-        // desktop's resolution and switches away quickly). The setting display.fullscreen opens the game that way, F11
-        // switches and saves the choice.
-        bool isFullscreen() { return rl::IsWindowState(rl::kFlagBorderlessWindowedMode); }
+        // Fullscreen, in one of two modes (display.fullscreen_mode): borderless, a window without borders over the whole
+        // monitor (raylib's borderless windowed mode, which keeps the desktop's resolution and switches away quickly),
+        // or exclusive, a window that takes the monitor (raylib's fullscreen, at the monitor's resolution). The setting
+        // display.fullscreen opens the game that way, F11 switches and saves the choice. raylib and GLFW make both
+        // windows topmost; neither is kept on top here, so other windows can be brought in front of the game (Alt+Tab,
+        // a click on the taskbar). GLFW does not minimize the exclusive window when it loses the focus (raylib sets
+        // GLFW_AUTO_ICONIFY off).
+        bool isExclusive() { return rl::IsWindowFullscreen(); }
+        bool isFullscreen() { return isExclusive() || rl::IsWindowState(rl::kFlagBorderlessWindowedMode); }
+
+        int g_windowedWidth = 0; // the window's size before the exclusive mode, given back when it ends
+        int g_windowedHeight = 0;
+
+        void leaveFullscreen()
+        {
+            if (isExclusive())
+            {
+                rl::ToggleFullscreen();
+                if (g_windowedWidth > 0 && g_windowedHeight > 0)
+                    rl::SetWindowSize(g_windowedWidth, g_windowedHeight);
+            }
+            if (rl::IsWindowState(rl::kFlagBorderlessWindowedMode))
+                rl::ToggleBorderlessWindowed();
+        }
 
         void setFullscreen(bool on)
         {
-            if (isFullscreen() != on)
-                rl::ToggleBorderlessWindowed();
+            const bool exclusive = mksm_settings::value("display.fullscreen_mode") == "exclusive";
+            const bool right = on ? (exclusive ? isExclusive() : rl::IsWindowState(rl::kFlagBorderlessWindowedMode))
+                                  : !isFullscreen();
+            if (!right)
+            {
+                leaveFullscreen();
+                if (on && exclusive)
+                {
+                    // raylib's fullscreen keeps the window's size as the screen mode: the monitor's size first
+                    g_windowedWidth = rl::GetScreenWidth();
+                    g_windowedHeight = rl::GetScreenHeight();
+                    const int monitor = rl::GetCurrentMonitor();
+                    rl::SetWindowSize(rl::GetMonitorWidth(monitor), rl::GetMonitorHeight(monitor));
+                    rl::ToggleFullscreen();
+                }
+                else if (on)
+                    rl::ToggleBorderlessWindowed();
+            }
+            if (!on)
+                return;
+            // Not topmost. The exclusive window is topmost without raylib's flag: set the flag, then clear it, which
+            // makes GLFW take the window off the topmost list.
+            if (!rl::IsWindowState(rl::kFlagWindowTopmost))
+                rl::SetWindowState(rl::kFlagWindowTopmost);
+            rl::ClearWindowState(rl::kFlagWindowTopmost);
         }
 
         // A short notice in the picture's top left corner, for the keys below that change the picture.

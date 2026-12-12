@@ -292,6 +292,8 @@ namespace
                   {{"4:3", "4:3 (original)"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"window", "Fill the window"}},
                   "Wider shapes widen the 3D view; the menus and the HUD stay a 4:3 picture in the middle for now.");
         onOffRow("Fullscreen", "display.fullscreen", "F11 switches in the game.");
+        choiceRow("Fullscreen mode", "display.fullscreen_mode", {{"borderless", "Borderless window"}, {"exclusive", "Exclusive"}},
+                  "Borderless switches away quickly; exclusive takes the monitor. Other windows can come in front in both.");
         std::vector<Choice> monitors{{"0", "Let Windows choose"}};
         static std::vector<std::string> monitorValues, monitorLabels;
         monitorValues.clear();
@@ -318,7 +320,7 @@ namespace
                   "2x is twice as wide and sharp, still interlaced (uses 4x super-sampling or more).");
         choiceRow("Scaling filter", "display.filter", {{"bilinear", "Bilinear (smooth)"}, {"nearest", "Nearest (sharp pixels)"}}, nullptr);
         if (restoreButton())
-            restoreDefaults({"display.aspect", "display.fullscreen", "display.monitor", "display.framerate", "display.supersampling",
+            restoreDefaults({"display.aspect", "display.fullscreen", "display.fullscreen_mode", "display.monitor", "display.framerate", "display.supersampling",
                              "display.resolution", "display.filter"});
     }
 

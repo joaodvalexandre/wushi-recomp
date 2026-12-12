@@ -19,7 +19,8 @@ namespace mksm_settings
 
     // The defaults are what the port does with the variable unset; a value equal to its default sets nothing.
     inline constexpr Setting kSettings[] = {
-        {"display.fullscreen", "MKSM_FULLSCREEN", "0", "1: the window fills the monitor, without borders (F11 switches)"},
+        {"display.fullscreen", "MKSM_FULLSCREEN", "0", "1: the window fills the monitor (F11 switches)"},
+        {"display.fullscreen_mode", "MKSM_FULLSCREEN_MODE", "borderless", "borderless (a window without borders over the monitor) or exclusive (the game takes the monitor); other windows can come in front in both"},
         {"display.aspect", "MKSM_ASPECT", "4:3", "4:3, 16:9 or any w:h (widens the 3D view too), or window (fills the window)"},
         {"display.filter", "MKSM_FILTER", "bilinear", "bilinear or nearest: how the picture is scaled to the window"},
         {"display.supersampling", "PS2X_GS_SSAA", "1", "1, 2, 4, 8 or 16: samples a pixel (the GPU's work grows with it)"},

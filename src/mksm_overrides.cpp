@@ -1921,24 +1921,30 @@ namespace
             if (SuspendThread(thread) == static_cast<DWORD>(-1))
                 continue;
             CONTEXT context{};
-            context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+            context.ContextFlags = CONTEXT_FULL;
             uint64_t frames[24];
             size_t frameCount = 0;
             if (GetThreadContext(thread, &context))
             {
-                STACKFRAME64 frame{};
-                frame.AddrPC.Offset = context.Rip;
-                frame.AddrPC.Mode = AddrModeFlat;
-                frame.AddrFrame.Offset = context.Rbp;
-                frame.AddrFrame.Mode = AddrModeFlat;
-                frame.AddrStack.Offset = context.Rsp;
-                frame.AddrStack.Mode = AddrModeFlat;
-                while (frameCount < 24 &&
-                       StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, thread, &frame, &context, nullptr,
-                                   SymFunctionTableAccess64, SymGetModuleBase64, nullptr) &&
-                       frame.AddrPC.Offset != 0)
+                // Walked with the unwind tables only: nothing here takes a lock or allocates while the game thread
+                // is suspended (dbghelp's StackWalk64 did, and froze the game when the thread held the heap lock).
+                while (frameCount < 24 && context.Rip != 0)
                 {
-                    frames[frameCount++] = frame.AddrPC.Offset;
+                    frames[frameCount++] = context.Rip;
+                    DWORD64 imageBase = 0;
+                    PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
+                    if (!function)
+                    {
+                        context.Rip = *reinterpret_cast<const DWORD64 *>(context.Rsp); // a leaf: its return address
+                        context.Rsp += 8;
+                    }
+                    else
+                    {
+                        void *handlerData = nullptr;
+                        DWORD64 establisher = 0;
+                        RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context.Rip, function, &context, &handlerData,
+                                         &establisher, nullptr);
+                    }
                 }
             }
             ResumeThread(thread);
@@ -4148,7 +4154,8 @@ namespace
         return 0u;
     }
     float g_mmLevel = 0.0f;         // Continue's highlight, 0 idle to 1
-    std::chrono::steady_clock::time_point g_mmLastUpdate;
+    uint64_t g_mmLastFrame = 0;     // the frame (ps2_frame_counter) of the last main menu update
+    bool g_mmUpdated = false;       // the main menu was updated once
     FeBox g_mmBoxes[kMainRows];     // the rows of this render
     FeBox g_mmLast[kMainRows];      // those of the previous one
     uint32_t g_saveUsedBefore = 0;  // the used slots before a save (bit per slot)
@@ -4430,9 +4437,11 @@ namespace
         g_fePadSwapped = false;
         if (self != kMainMenuScreen || g_fePadAddress[0] >= PS2_RAM_SIZE || g_fePadAddress[1] >= PS2_RAM_SIZE)
             return;
-        // back on the main menu after another screen (or at the first update): look at the save file again
-        const auto now = std::chrono::steady_clock::now();
-        if (now - g_mmLastUpdate > std::chrono::milliseconds(500))
+        // back on the main menu after another screen (or at the first update): look at the save file again. Counted
+        // in the frames the game showed, not in time: a stall of the window (a picture loading) is not a new menu, and
+        // the cursor stays where the player moved it.
+        const uint64_t frame = ps2_frame_counter::state().frames.load(std::memory_order_relaxed);
+        if (!g_mmUpdated || frame - g_mmLastFrame > 15u)
         {
             g_mmEnabled = continueAvailable();
             g_mmOnContinue = false;
@@ -4453,7 +4462,8 @@ namespace
             g_mmBackOnQuit = false;
             g_mmFromChild = false;
         }
-        g_mmLastUpdate = now;
+        g_mmLastFrame = frame;
+        g_mmUpdated = true;
         const uint32_t page = screenPage(rdram, self);
         if (page != 0u && page != 2u)
             return; // the game reads no input during its select and leave animations
