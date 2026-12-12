@@ -2817,3 +2817,18 @@ is decoded from its PNG; a pack changed since, or no cache, and every picture is
 
 Not done: loading a room's pictures ahead (during its loading screen); they still load the first time they are seen,
 now in a frame or two instead of a PNG decode.
+
+## 2026-12-12 (late night) - HD pictures loaded ahead, room by room (`patches/0091`)
+
+The pictures still loaded the first time each was drawn. The port's room watcher (the room manager's map number,
+polled every 100 ms; it changes before the loading screen) now always runs and tells the runtime the scene
+(`ps2xTextureReplacementsScene`); `MKSM_TRACE_ROOM=1` only adds its log lines. The runtime learns which pictures each
+scene used (`GSTextureCache::Scenes`, kept beside the pack in `Packs/replacements.scenes`, a line per scene and
+picture, appended as they are learned; pictures the pack no longer has are left out when read) and, when a scene is
+entered again, queues them at once, so they load (from the cache, or decoded) during its loading screen.
+
+- Two runs into Wu Shi Map 06 (Continue, 70 s): the first learned 80 pictures in 2 scenes (the front end 51, the room
+  29); the second queued the 51 at the start and the 29 as the room began loading ("ahead 80" in the `[mksm-hd]
+  images` line), 60 fps after the load in both.
+- Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
+- Pictures are never released yet (a long session keeps every picture it used; BC7 keeps that small).

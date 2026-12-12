@@ -5343,7 +5343,9 @@ namespace
         std::fprintf(stderr, "[mksm] MKSM_DEBUG_MENU: the pause menu's Continue opens the debug menu\n");
     }
 
-    // MKSM_TRACE_ROOM=1: the room being played, every time it changes ([mksm-room]): the map number the room manager
+    // The room being played, every time it changes: told to the HD textures (ps2xTextureReplacementsScene: the pictures
+    // a room used are loaded ahead when it is entered again, during its loading screen), and with MKSM_TRACE_ROOM=1
+    // logged ([mksm-room]): the map number the room manager
     // (0x5E32C0) holds at +4 and the room's name from the room table (0x4E1260, one record pointer per map number,
     // counted from 0: the record keeps its number at +0x48 and its name at +0x1C), with the time since the start; a host thread polls it every 100 ms. Map Select and the room pass
     // label rooms by their place in a list; this tells which room actually loaded.
@@ -5365,7 +5367,7 @@ namespace
         return text;
     }
 
-    void roomTraceLoop(PS2Runtime *runtime)
+    void roomTraceLoop(PS2Runtime *runtime, bool log)
     {
         const auto start = std::chrono::steady_clock::now();
         uint32_t last = 0xFFFFFFFFu;
@@ -5376,16 +5378,20 @@ namespace
             if (map != last)
             {
                 last = map;
-                std::string name;
-                if (map < 256u)
+                ps2xTextureReplacementsScene(map);
+                if (log)
                 {
-                    const uint32_t record = readU32(rdram, kRoomTable + 4u * map);
-                    if (record >= 0x00100000u && record < 0x02000000u)
-                        name = guestString(rdram, readU32(rdram, record + 0x1Cu));
+                    std::string name;
+                    if (map < 256u)
+                    {
+                        const uint32_t record = readU32(rdram, kRoomTable + 4u * map);
+                        if (record >= 0x00100000u && record < 0x02000000u)
+                            name = guestString(rdram, readU32(rdram, record + 0x1Cu));
+                    }
+                    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+                    std::fprintf(stderr, "[mksm-room] %7.1f s map %u (0x%02X, area %u) %s\n", seconds, map, map, map >> 5,
+                                 name.empty() ? "-" : name.c_str());
                 }
-                const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-                std::fprintf(stderr, "[mksm-room] %7.1f s map %u (0x%02X, area %u) %s\n", seconds, map, map, map >> 5,
-                             name.empty() ? "-" : name.c_str());
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
@@ -5394,10 +5400,10 @@ namespace
     void startRoomTrace(PS2Runtime &runtime)
     {
         const char *flag = std::getenv("MKSM_TRACE_ROOM");
-        if (!flag || std::atoi(flag) == 0)
-            return;
-        std::thread(roomTraceLoop, &runtime).detach();
-        std::fprintf(stderr, "[mksm-room] tracing the room being played\n");
+        const bool log = flag && std::atoi(flag) != 0;
+        std::thread(roomTraceLoop, &runtime, log).detach();
+        if (log)
+            std::fprintf(stderr, "[mksm-room] tracing the room being played\n");
     }
 
     // MKSM_TRACE_DISPLAY=1: the display registers (PMODE, SMODE1, SMODE2, DISPFB1/2, DISPLAY1/2) every time they

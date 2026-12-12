@@ -93,7 +93,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    The VU0 microprograms (VCALLMS) run translated too (`src/vu0_runtime.cpp`, `patches/0054`): `MKSM_VU0=0`,
    `MKSM_VU0=verify`, `MKSM_VU0=verify:<n>` and `MKSM_VU0_STATS=1` work as their VU1 counterparts (`[mksm-vu0]` lines).
    `MKSM_VU0_IMAGE_DIR=<folder>` saves any VU0 micro memory that is not translated, to add it to `config/vu0_images.txt`.
-   `MKSM_TRACE_ROOM=1` logs every room change (`[mksm-room]`: map number, area, name).
+   `MKSM_TRACE_ROOM=1` logs every room change (`[mksm-room]`: map number, area, name; the room watcher itself always runs, for the HD pictures).
    `MKSM_TRACE_NODE_LOOP=1` guards the two bone-parent walks against a looping list (`[mksm-nodeloop]`, see `docs/MKSM.md`).
    PC settings live in `settings.ini` beside the game folder (`MKSM_SETTINGS=<file>` names another; environment
    variables still override it): the pause menu's Game Options has PC rows after the game's own, the main menu's
@@ -147,7 +147,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    fields (4 samples or more, `patches/0083`). HD textures: a pack in PCSX2's format in `Packs/replacements` (where the launcher unpacks the
    HD pack) replaces the game's textures (`patches/0087`; the game sets `PS2X_HD_TEXTURES` to the folder when it finds
    one); the setting `display.textures` (`MKSM_TEXTURES=classic`, the "Textures" row of the PC rows) turns it off,
-   live; `PS2X_HD_TRACE=1` logs the misses, skips and matched pictures, the launcher prepares the pack for the GPU once (`Packs/replacements.cache`: every picture BC7-compressed with its mipmaps, `launcher/src/hd_cache.cpp`, format `gs_texture_cache.h` of `patches/0090`; after the HD pack download, or "Prepare the HD textures" on the Mods page; `hd_cache_tool <pack folder>` from a console), which the game reads instead of decoding PNGs while the pack is as it was made from (`PS2X_HD_CACHE=<file>` names another, `=0` ignores it); `PS2X_HD_SHADOW_CHECK=1` checks the CPU copy of GS memory the textures are named from (`patches/0089`) against the GPU's (slow), `PS2X_HD_SOLID=1` paints every replacement
+   live; `PS2X_HD_TRACE=1` logs the misses, skips and matched pictures, the launcher prepares the pack for the GPU once (`Packs/replacements.cache`: every picture BC7-compressed with its mipmaps, `launcher/src/hd_cache.cpp`, format `gs_texture_cache.h` of `patches/0090`; after the HD pack download, or "Prepare the HD textures" on the Mods page; `hd_cache_tool <pack folder>` from a console), which the game reads instead of decoding PNGs while the pack is as it was made from (`PS2X_HD_CACHE=<file>` names another, `=0` ignores it); the pictures each room used are learned (`Packs/replacements.scenes`, `patches/0091`) and loaded during its loading screen the next time; `PS2X_HD_SHADOW_CHECK=1` checks the CPU copy of GS memory the textures are named from (`patches/0089`) against the GPU's (slow), `PS2X_HD_SOLID=1` paints every replacement
    magenta. The picture is 4:3 in a resizable window, scaled with
    bilinear filtering; `MKSM_ASPECT=16:9` (any `<w>:<h>`) or `MKSM_ASPECT=window` widens it and the game's 3D view
    while the 2D screens (menus, HUD, their backgrounds) are drawn in a 4:3 box in the middle (`MKSM_WIDE_2D=anchor`
