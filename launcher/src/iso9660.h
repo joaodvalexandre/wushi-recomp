@@ -30,10 +30,12 @@ namespace iso9660
         const Entry *find(const std::string &path) const; // case-insensitive
         bool read(const Entry &entry, std::string &content) const; // a whole (small) file
         bool read(uint64_t offset, void *buffer, size_t size) const;
+        uint32_t sectors() const { return static_cast<uint32_t>(m_size / 2048); } // the whole image
 
     private:
         bool readDirectory(uint32_t lba, uint32_t size, const std::string &prefix, int depth);
         FILE *m_file = nullptr;
+        uint64_t m_size = 0;
         std::vector<Entry> m_entries;
         std::string m_error;
     };

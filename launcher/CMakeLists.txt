@@ -46,6 +46,7 @@ add_library(launcher_core STATIC src/iso9660.cpp src/launcher_core.cpp src/saves
             src/hd_cache.cpp)
 target_include_directories(launcher_core PUBLIC src "${CMAKE_CURRENT_SOURCE_DIR}/../src"
                            "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include/runtime/gs"
+                           "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include/runtime"
                            "${raylib_SOURCE_DIR}/src/external")
 target_link_libraries(launcher_core PUBLIC launcher_bc7enc)
 

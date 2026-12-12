@@ -30,7 +30,7 @@ namespace mksm_settings
         {"display.monitor", "MKSM_MONITOR", "0", "the monitor the window opens on: 1 the primary, 2 and up the others from left to right; 0 lets Windows choose"},
         {"game.language", "MKSM_LANGUAGE", "en", "en, fr, it, de, es, or the name of a text pack in Packs/lang (docs/TRANSLATING.md)"},
         {"game.classic", "MKSM_CLASSIC", "0", "1: Classic mode, the game as it was made, without the port's changes to its menus and text (no Continue or Quit Game rows, no PC settings rows, the original wording, label pictures and boot messages)"},
-        {"game.iso", "MKSM_ISO", "", "the disc image the game files were installed from (the game reads a few sectors from it)"},
+        {"game.iso", "MKSM_ISO", "", "the disc image the game files were installed from (not needed once the launcher wrote game\\disc.map)"},
         {"launcher.close_on_play", "", "1", "1 closes the launcher when the game starts"},
         {"launcher.reopen_after_game", "", "1", "1: a launcher closed for the game (or the game started by Steam) opens again when the game closes"},
         {"launcher.update_reminders", "", "1", "1: when the launcher starts and a new release is out, it asks to update (0 after Never remind me)"},

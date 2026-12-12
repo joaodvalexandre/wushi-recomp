@@ -2833,6 +2833,30 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-12 (night) - the disc image no longer needed after the install (`patches/0094`)
+
+Asked for: delete the disc image after the install (3.4 GB). The runtime gives the files the game finds by name
+(`sceCdSearchFile`) pseudo LBNs and served any other sector from `MKSM_ISO`. Now a disc map does that: the launcher
+writes `game\disc.map` and `game\disc.sectors` at install (`cd_disc_map.h`, shared by the runtime and the launcher):
+every sector of the disc is a file's (served from the extracted file), stored or zero. The PAL disc: 1,642,960
+sectors, 27 files, 78 sectors in no file that are not zero (system area, volume descriptors, directories: 156 KB),
+10,466 zero. `readCdSectors` reads from the image when one is set and present, else from the map. The pseudo LBNs now
+start past the disc's last sector (rounded up to 0x10000: 0x1A0000 for this disc) instead of at 0x100000, inside the
+DVD's own range, where a real read past 0x100000 would have been served from a found file.
+
+The launcher writes the map after copying the files and checks it (each file of the map present with its size); an
+install made before writes it while `game.iso` still names the image. After an install it asks once "Delete the disc
+image ... to free 3.1 GB?" (Keep it the default), and the Game files page offers "Delete the disc image" with a
+confirmation; only the image `game.iso` names, an `.iso` that opens as the PAL disc; `game.iso` is then cleared.
+
+- The launcher of the build tree, with `MKSM_ISO` set, wrote the real disc's map (41 lines, 159,744 bytes of stored
+  sectors).
+- Without the image (no `MKSM_ISO`, `iso` empty): Continue into Wu Shi Map 06, 100 s, 60 fps after the load, a correct
+  picture; the map read, no unresolved read and no read from the map (the game read no sector outside its files in this
+  run). Not yet checked without the image: every area by Map Select, movies, Ko-op.
+- Tests: "a disc map serves the disc's own sectors from the extracted files, stored sectors and zeros" (552/552), the
+  launcher's install test writes and verifies the map (190 checks).
+
 ## 2026-12-12 (night) - HD pictures released from GPU memory (`patches/0093`)
 
 Every picture made a GPU image stayed to the end of the session. Each picture now records when it was last drawn

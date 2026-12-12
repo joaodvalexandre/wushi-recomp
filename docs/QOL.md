@@ -259,7 +259,8 @@ the host: `patches/0079`), removed when the section is done. The window title is
   ermaccer's MKSMHook mod (credited in the README; `Packs/MKSMHook.elf` is the user's copy, never committed): find how
   its features can run in the recompiled game (its hooks patch the PS2 game's code, so they would become overrides
   or a loader of its patches), and turn it on or off from the launcher. Merges with the "Add to Steam" item above.
-- [ ] **Delete the disc image after the install** (added 2026-12-12, the user's request) - new. The image is large and
+- [ ] **Delete the disc image after the install** (added 2026-12-12, the user's request) - part (2026-12-12 night: steps 1-3 done,
+  `patches/0094` and the launcher; step 4 checked up to Wu Shi Map 06 only, see `docs/MKSM.md`). The image is large and
   the install has already extracted its files, so the launcher offers to delete it to free the space. Today the image
   is still kept on purpose: the launcher sets `game.iso` (`MKSM_ISO`) to it after the install, and the runtime reads
   from it the sectors the game asks for outside the files it searched by name (`readCdSectors`, `Support.h`: a sector

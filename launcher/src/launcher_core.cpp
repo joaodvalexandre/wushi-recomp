@@ -1,8 +1,10 @@
 #include "launcher_core.h"
 
 #include "settings_ini.h"
+#include "cd_disc_map.h"
 
 #include <cstdio>
+#include <fstream>
 #include <cstdlib>
 #include <system_error>
 
@@ -236,11 +238,83 @@ namespace launcher
         m_state = State::Running;
         m_thread = std::thread([this, image, game]() {
             std::string failure;
-            const bool ok = iso9660::extractAll(*image, game, m_progress, failure);
+            bool ok = iso9660::extractAll(*image, game, m_progress, failure);
+            if (ok) // the map of the disc, so that the game needs no image (the image may then be deleted)
+                ok = writeDiscMap(*image, game, failure) && discMapVerified(game, &failure);
             std::lock_guard<std::mutex> lock(m_mutex);
             m_message = ok ? "The game is installed." : "The install stopped: " + failure + ".";
             m_state = ok ? State::Done : State::Failed;
         });
+        return true;
+    }
+
+    bool writeDiscMap(const iso9660::Image &image, const std::filesystem::path &game, std::string &error)
+    {
+        std::vector<PS2DiscMap::FileOnDisc> files;
+        for (const iso9660::Entry &e : image.entries())
+            if (!e.directory)
+                files.push_back({e.path, static_cast<uint32_t>(e.offset / PS2DiscMap::kSector), e.size});
+        const std::filesystem::path mapFile = PS2DiscMap::Map::pathFor(game);
+        const std::filesystem::path sectorsFile = PS2DiscMap::Map::sectorsFor(game);
+        PS2DiscMap::Map map;
+        {
+            std::ofstream blob(sectorsFile.string() + ".part", std::ios::binary | std::ios::trunc);
+            const bool built = blob && PS2DiscMap::build(files, image.sectors(), [&](uint32_t lbn, uint8_t *out) {
+                return image.read(uint64_t(lbn) * PS2DiscMap::kSector, out, PS2DiscMap::kSector);
+            }, map, blob);
+            blob.close();
+            if (!built || !blob)
+            {
+                error = "the disc's map could not be written";
+                return false;
+            }
+            std::ofstream out(mapFile.string() + ".part", std::ios::binary | std::ios::trunc);
+            map.write(out);
+            out.close();
+            if (!out)
+            {
+                error = "the disc's map could not be written";
+                return false;
+            }
+        }
+        std::error_code code;
+        std::filesystem::rename(sectorsFile.string() + ".part", sectorsFile, code);
+        if (!code)
+            std::filesystem::rename(mapFile.string() + ".part", mapFile, code);
+        if (code)
+        {
+            error = "the disc's map could not be written";
+            return false;
+        }
+        return true;
+    }
+
+    bool discMapVerified(const std::filesystem::path &game, std::string *why)
+    {
+        auto fail = [&](const std::string &reason) {
+            if (why)
+                *why = reason;
+            return false;
+        };
+        std::ifstream in(PS2DiscMap::Map::pathFor(game));
+        PS2DiscMap::Map map;
+        if (!in || !map.read(in))
+            return fail("the disc's map is missing");
+        std::error_code code;
+        uint64_t stored = 0;
+        for (const PS2DiscMap::Range &r : map.ranges)
+        {
+            if (r.kind == PS2DiscMap::Range::Stored)
+                stored = std::max<uint64_t>(stored, r.blobSector + r.sectors);
+            if (r.kind != PS2DiscMap::Range::File)
+                continue;
+            const uint64_t size = std::filesystem::file_size(game / std::filesystem::u8path(r.path), code);
+            if (code || size != r.bytes)
+                return fail("the file " + r.path + " is missing or has another size");
+        }
+        const uint64_t blob = std::filesystem::file_size(PS2DiscMap::Map::sectorsFor(game), code);
+        if (stored && (code || blob < stored * PS2DiscMap::kSector))
+            return fail("the disc's stored sectors are missing");
         return true;
     }
 

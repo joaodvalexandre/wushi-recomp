@@ -53,6 +53,8 @@ namespace iso9660
             m_error = "the file cannot be opened";
             return false;
         }
+        std::error_code sizeError;
+        m_size = std::filesystem::file_size(file, sizeError);
         // the primary volume descriptor, among the descriptors from sector 16
         for (uint32_t sector = 16; sector < 32; ++sector)
         {

@@ -473,6 +473,77 @@ namespace
             setStatus(error);
     }
 
+    // The disc image the install was made from (game.iso), while it is still there and is the PAL disc: once the
+    // install and its disc map are verified the game no longer needs it, and the launcher offers to delete it. Never
+    // another file: only the image named by game.iso, an .iso that opens as the PAL disc.
+    struct DiscImageState
+    {
+        double checkedAt = -100.0;
+        std::filesystem::path image;  // empty when there is none to delete
+        uint64_t bytes = 0;
+        bool mapVerified = false;
+        bool askAfterInstall = false; // the question after an install
+    } g_discImage;
+
+    void checkDiscImage(bool now = false)
+    {
+        if (!now && GetTime() - g_discImage.checkedAt < 3.0)
+            return;
+        g_discImage.checkedAt = GetTime();
+        g_discImage.image.clear();
+        g_discImage.mapVerified = false;
+        if (!g_app.gameReady || g_app.installer.state() == launcher::Installer::State::Running)
+            return;
+        const std::string named = g_app.settings.get("game.iso");
+        std::error_code error;
+        const std::filesystem::path image = named.empty() ? std::filesystem::path() : std::filesystem::u8path(named);
+        std::string extension = image.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const bool present = !image.empty() && extension == ".iso" && std::filesystem::is_regular_file(image, error);
+        g_discImage.mapVerified = launcher::discMapVerified(g_app.paths.game);
+        if (!present)
+            return;
+        iso9660::Image disc;
+        std::string cnf;
+        const iso9660::Entry *entry = nullptr;
+        if (!disc.open(image) || !(entry = disc.find("SYSTEM.CNF")) || !disc.read(*entry, cnf) ||
+            iso9660::bootExecutable(cnf) != launcher::kGameElf)
+            return;
+        if (!g_discImage.mapVerified)
+        {
+            // an install made before the map existed: written now, while the image is here
+            std::string why;
+            if (launcher::writeDiscMap(disc, g_app.paths.game, why))
+                g_discImage.mapVerified = launcher::discMapVerified(g_app.paths.game);
+        }
+        g_discImage.image = image;
+        g_discImage.bytes = std::filesystem::file_size(image, error);
+    }
+
+    void deleteDiscImage()
+    {
+        std::error_code error;
+        const std::filesystem::path image = g_discImage.image;
+        if (image.empty() || !g_discImage.mapVerified)
+            return;
+        if (!std::filesystem::remove(image, error) || error)
+        {
+            setStatus("The disc image could not be deleted: " + error.message() + ".");
+            return;
+        }
+        g_app.settings.set("game.iso", "");
+        saveSettings();
+        setStatus("The disc image was deleted.");
+        checkDiscImage(true);
+    }
+
+    std::string gigabytes(uint64_t bytes)
+    {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%.1f GB", double(bytes) / (1024.0 * 1024.0 * 1024.0));
+        return text;
+    }
+
     void gameFilesPage()
     {
         heading("Game files");
@@ -522,6 +593,17 @@ namespace
         const launcher::Installer::State state = installer.state();
         if (state == launcher::Installer::State::Done || state == launcher::Installer::State::Failed)
             ImGui::TextUnformatted(installer.message().c_str());
+        checkDiscImage();
+        if (!g_discImage.image.empty() && g_discImage.mapVerified)
+        {
+            ImGui::Spacing();
+            ImGui::TextWrapped("The game no longer needs its disc image %s (%s): its files are installed.",
+                               g_discImage.image.filename().u8string().c_str(), gigabytes(g_discImage.bytes).c_str());
+            if (ImGui::Button("Delete the disc image") &&
+                launcher::askYesNo("Delete the disc image", "Delete " + g_discImage.image.filename().u8string() + " to free " +
+                                                                gigabytes(g_discImage.bytes) + "? The game keeps working without it."))
+                deleteDiscImage();
+        }
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
@@ -1884,6 +1966,31 @@ namespace
             ImGui::EndPopup();
         }
 
+        // after an install: the disc image is no longer needed, delete it? (Keep it is the default)
+        if (g_discImage.askAfterInstall && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+        {
+            g_discImage.askAfterInstall = false;
+            ImGui::OpenPopup("Disc image");
+        }
+        if (ImGui::BeginPopupModal("Disc image", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::Text("The game is installed. Delete the disc image %s to free %s?",
+                        g_discImage.image.filename().u8string().c_str(), gigabytes(g_discImage.bytes).c_str());
+            ImGui::TextUnformatted("The game no longer needs it. You can also delete it later, on the Game files page.");
+            ImGui::Spacing();
+            const bool keep = ImGui::Button("Keep it", ImVec2(120.0f, 0.0f));
+            ImGui::SetItemDefaultFocus();
+            if (keep)
+                ImGui::CloseCurrentPopup();
+            ImGui::SameLine();
+            if (ImGui::Button("Delete it", ImVec2(120.0f, 0.0f)))
+            {
+                deleteDiscImage();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+
         // the start's check found a new release: asked once per start, unless the player chose Never remind me (the
         // Updates page turns the question on again)
         static bool askedUpdate = false;
@@ -2110,10 +2217,13 @@ int main(int argc, char **argv)
             g_app.settings.set("game.iso", g_app.chosenImage.u8string());
             saveSettings();
             setStatus(g_app.installer.message());
+            checkDiscImage(true); // the image may now be deleted: asked once
+            g_discImage.askAfterInstall = !g_discImage.image.empty() && g_discImage.mapVerified;
         }
         else if (state != lastState && state == launcher::Installer::State::Failed)
             setStatus(g_app.installer.message());
         lastState = state;
+        checkDiscImage(); // an install without its disc map gets one while its image is here
         // an update that put the game's program in place
         if (g_updater.state() != lastUpdate && g_updater.state() == updates::Updater::State::Installed)
             g_app.paths.runner = launcher::findRunner(g_app.paths.root, launcher::launcherFolder());

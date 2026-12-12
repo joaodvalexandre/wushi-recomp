@@ -10,6 +10,7 @@
 
 #include "bc7decomp.h"
 #include "gs_texture_cache.h"
+#include "cd_disc_map.h"
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -163,6 +164,27 @@ namespace
         CHECK(installer.state() == launcher::Installer::State::Done);
         CHECK(launcher::gameInstalled(scratch / "game3"));
 
+        // the install writes the disc's map: the game reads the disc's own sectors without the image
+        CHECK(image.sectors() == 30);
+        std::string why;
+        CHECK(launcher::discMapVerified(scratch / "game3", &why));
+        {
+            std::ifstream in(PS2DiscMap::Map::pathFor(scratch / "game3"));
+            PS2DiscMap::Map map;
+            CHECK(map.read(in) && map.totalSectors == 30);
+            CHECK(map.find(21) && map.find(21)->path == "SLES_535.24" && map.find(23) && map.find(23)->path == "IOP/A.IRX");
+            std::vector<uint8_t> sectors(8 * 2048);
+            CHECK(map.readSectors(scratch / "game3", 16, 8, sectors.data()));
+            CHECK(std::memcmp(sectors.data(), bytes.data() + 16 * 2048, sectors.size()) == 0); // descriptors, directories, files
+        }
+        CHECK(!launcher::discMapVerified(game, &why) && why.find("map") != std::string::npos); // extracted alone: no map
+        CHECK(launcher::writeDiscMap(image, game, error) && launcher::discMapVerified(game));
+        {
+            std::ofstream shorter(game / "IOP" / "A.IRX", std::ios::binary | std::ios::trunc);
+            shorter << "ir";
+        }
+        CHECK(!launcher::discMapVerified(game, &why) && why.find("A.IRX") != std::string::npos);
+
         // not an image
         const std::filesystem::path junk = scratch / "junk.iso";
         {
@@ -171,7 +193,7 @@ namespace
         }
         iso9660::Image bad;
         CHECK(!bad.open(junk));
-        std::string why;
+        why.clear();
         CHECK(!launcher::gameInstalled(scratch / "nothing", &why) && !why.empty());
     }
 

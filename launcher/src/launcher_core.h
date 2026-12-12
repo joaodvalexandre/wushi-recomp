@@ -67,6 +67,12 @@ namespace launcher
         std::string m_message;
     };
 
+    // The map of the disc beside its extracted files (game\disc.map and disc.sectors, the format of the runtime's
+    // cd_disc_map.h): the game reads the disc's own sectors from it, so the image is not needed after the install.
+    bool writeDiscMap(const iso9660::Image &image, const std::filesystem::path &game, std::string &error);
+    // The install matches its map: the map reads and every file it names is in game with its size; false with why.
+    bool discMapVerified(const std::filesystem::path &game, std::string *why = nullptr);
+
     // Starts the game: the runner with the game's executable; false with the reason. With wait, returns when the
     // game has closed (the launcher's --play, which Steam starts, so that Steam sees the game running).
     bool startGame(const Paths &paths, std::string &error, bool wait = false);
