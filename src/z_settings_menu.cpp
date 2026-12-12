@@ -9,6 +9,7 @@
 // (Rectangle, CloseWindow, DrawText...), others raylib.h itself (main.cpp), with which a declaration here on other
 // types clashes. Each function is called through a name of its own that the linker resolves to raylib's
 // (/alternatename), behind an inline wrapper in the namespace rl.
+#include "host_stats.h"
 #include "ps2_frame_counter.h"
 #include "ps2_host_overlay.h"
 #include "ps2_host_pacing.h"
@@ -465,6 +466,8 @@ namespace mksm_settings_menu
                     State made;
                     const char *flag = std::getenv("MKSM_FRAME_INFO");
                     made.enabled = flag && *flag && *flag != '0';
+                    if (made.enabled)
+                        host_stats::start(); // CPU, RAM and GPU use for the panel
                     const char *video = std::getenv("MKSM_VIDEO");
                     if (video && std::string(video) == "pal")
                         made.nominal = 1.0 / 50.0;
@@ -591,7 +594,9 @@ namespace mksm_settings_menu
                 const rl::Color ink{235, 235, 235, 255}, soft{185, 185, 185, 255}, faint{130, 130, 130, 255};
                 const rl::Color grid{255, 255, 255, 45}, warn{255, 196, 87, 255};
                 const rl::Color gameColour{86, 156, 255, 255}, windowColour{255, 159, 64, 255};
-                const float width = 410.0f, height = 262.0f;
+                const host_stats::Snapshot use = host_stats::latest();
+                const float usage = use.valid ? 4.0f * kLine + 4.0f + 74.0f : 0.0f; // the resources' lines and graph
+                const float width = use.valid ? 500.0f : 410.0f, height = 262.0f + usage;
                 const float x = std::max(8.0f, windowWidth - width - 8.0f), y = 8.0f;
                 rl::DrawRectangleRec({x, y, width, height}, {0, 0, 0, 185});
                 char line[128];
@@ -646,6 +651,73 @@ namespace mksm_settings_menu
                               picture.width, picture.height);
                 label(line, val, ty, soft);
                 ty += kLine + 6.0f;
+
+                // resources: CPU (the process, the machine, the port's threads in % of one processor), GPU, RAM
+                const rl::Color cpuColour{120, 220, 120, 255}, gpuColour{230, 110, 200, 255}, ramColour{200, 200, 90, 255};
+                if (use.valid)
+                {
+                    rl::DrawRectangleRec({col, ty + 6.0f, 10.0f, 3.0f}, cpuColour);
+                    label("CPU", col + 16.0f, ty, ink);
+                    std::snprintf(line, sizeof(line), "%3.0f%% of %u threads  (machine %3.0f%%); by thread, %% of one:",
+                                  use.cpuProcess, use.processors, use.cpuMachine);
+                    label(line, val, ty, ink);
+                    ty += kLine;
+                    std::string threads;
+                    for (size_t i = 0; i < use.threadCount; ++i)
+                    {
+                        if (i && use.threads[i].percent < 1.0f) // idle (the game thread is always shown)
+                            continue;
+                        char one[40];
+                        std::snprintf(one, sizeof(one), "%s%s %.0f", threads.empty() ? "" : "  ", use.threads[i].name,
+                                      use.threads[i].percent);
+                        threads += one;
+                    }
+                    const bool gameBusy = use.threadCount && use.threads[0].percent > 90.0f; // the game thread bounds the rate
+                    label(threads.c_str(), val, ty, gameBusy ? warn : soft);
+                    ty += kLine;
+                    rl::DrawRectangleRec({col, ty + 6.0f, 10.0f, 3.0f}, gpuColour);
+                    label("GPU", col + 16.0f, ty, ink);
+                    if (use.gpuKnown)
+                        std::snprintf(line, sizeof(line), "%3.0f%%  (3D %3.0f%%)  video memory %llu MB", use.gpu, use.gpu3d,
+                                      static_cast<unsigned long long>(use.vram >> 20));
+                    else
+                        std::snprintf(line, sizeof(line), "not measured (no GPU counters)");
+                    label(line, val, ty, use.gpu > 95.0f ? warn : ink);
+                    ty += kLine;
+                    rl::DrawRectangleRec({col, ty + 6.0f, 10.0f, 3.0f}, ramColour);
+                    label("RAM", col + 16.0f, ty, ink);
+                    std::snprintf(line, sizeof(line), "%llu MB in use (private %llu MB)  PC %llu of %llu GB",
+                                  static_cast<unsigned long long>(use.workingSet >> 20),
+                                  static_cast<unsigned long long>(use.privateBytes >> 20),
+                                  static_cast<unsigned long long>((use.systemTotal - use.systemAvailable + (1ull << 29)) >> 30),
+                                  static_cast<unsigned long long>((use.systemTotal + (1ull << 29)) >> 30));
+                    label(line, val, ty, ink);
+                    ty += kLine + 4.0f;
+
+                    // their graph: 0 to 100%, the last minute, newest on the right
+                    const float ux = x + 34.0f, uy = ty, uw = width - 44.0f, uh = 64.0f;
+                    auto toU = [&](float percent) { return uy + uh - std::clamp(percent, 0.0f, 100.0f) / 100.0f * uh; };
+                    rl::DrawLineEx({ux, uy + uh}, {ux + uw, uy + uh}, 1.0f, grid);
+                    rl::DrawLineEx({ux, toU(50.0f)}, {ux + uw, toU(50.0f)}, 1.0f, grid);
+                    rl::DrawLineEx({ux, uy}, {ux + uw, uy}, 1.0f, grid);
+                    label("100", x + 4.0f, uy - 8.0f, faint);
+                    label("50", x + 8.0f, toU(50.0f) - 8.0f, faint);
+                    label("%", x + 8.0f, uy + 8.0f, faint);
+                    auto usageSeries = [&](const float *values, size_t count, rl::Color colour) {
+                        if (count < 2)
+                            return;
+                        const float step = uw / static_cast<float>(host_stats::kHistory - 1);
+                        const float start = ux + uw - step * static_cast<float>(count - 1);
+                        for (size_t i = 1; i < count; ++i)
+                            rl::DrawLineEx({start + step * (i - 1), toU(values[i - 1])}, {start + step * i, toU(values[i])},
+                                           2.0f, colour);
+                    };
+                    usageSeries(use.ramHistory, use.historyCount, ramColour);
+                    if (use.gpuKnown)
+                        usageSeries(use.gpuHistory, use.historyCount, gpuColour);
+                    usageSeries(use.cpuHistory, use.historyCount, cpuColour);
+                    ty += uh + 10.0f;
+                }
 
                 // the graph: 0 to 50 ms, newest on the right
                 const float gx = x + 34.0f, gy = ty, gw = width - 44.0f, gh = y + height - 10.0f - ty;

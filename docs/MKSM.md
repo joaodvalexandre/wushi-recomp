@@ -2832,3 +2832,20 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
   images` line), 60 fps after the load in both.
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures are never released yet (a long session keeps every picture it used; BC7 keeps that small).
+
+## 2026-12-12 (late night) - CPU, GPU and RAM use in the frame panel (`patches/0092`)
+
+Asked for: the resources the game uses in `MKSM_FRAME_INFO`'s panel, to see where it spends them. `src/z_stats.cpp`
+(`host_stats.h`) samples twice a second on a thread of its own: the process's CPU time (% of the machine) and the
+machine's, each thread's CPU time by the name it was given (% of one processor: the game, GS, VIF1, IOP, window and HD
+loader threads, the rest as "other"), the working set and private bytes with the PC's memory, and the GPU from
+Windows' performance counters as the Task Manager reads them (`\GPU Engine(pid_<pid>_*)\Utilization Percentage`,
+the busiest engine type and the 3D one; `\GPU Process Memory(pid_<pid>_*)\Dedicated Usage`). The panel shows them
+in lines and a graph of the last minute (CPU, GPU, RAM in %). `patches/0092` names the runtime's threads
+(`GsThread`, `Vif1Thread`, `IopThread`, `WindowThread`, `HdTextureLoader`; `GameThread` was named already).
+`windows.h` is included there without GDI and USER (`NOGDI`, `NOUSER`): the file shares a unity batch with
+`main.cpp` and `ps2_debug_panel.cpp`, which include raylib.
+
+- Wu Shi Map 06 with HD (960x720 window, 144 Hz, cap 240): the process 12% of 16 threads (machine 20%); GS thread 66%,
+  game 49%, window 44%, VIF1 19%, IOP 8%, other 27; GPU 30% (3D), 892 MB of video memory; 1.2 GB in use. The game
+  thread is not the limit there; the GS thread is the busiest.
