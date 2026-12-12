@@ -2787,3 +2787,33 @@ buffer the GPU draws into: never replaced).
 
 Next: the HD cache the launcher builds when it installs the pack (decoded, mipmapped, compressed for the GPU), read
 by the game during loading screens.
+
+## 2026-12-12 (late night) - The HD pack's cache, made by the launcher (`patches/0090`)
+
+Asked for: the HD textures prepared ahead, by the launcher when it installs the pack, so the game never loses frames
+loading them. The launcher (`launcher/src/hd_cache.cpp`, in `launcher_core`) makes `Packs/replacements.cache` beside
+the pack: each PNG decoded (raylib's stb_image), its full mip chain made (2x2 average, edges clamped) and every level
+compressed to BC7 (bc7enc from bc7enc_rdo, vendored in `launcher/third_party/bc7enc`, uber level 0, 16 partitions), on
+all processors but one. The file's format is the runtime's (`gs_texture_cache.h`): a 64-byte header with the pack's
+fingerprint (FNV-1a of its pictures' paths, sizes and write times, in key order), the data, then a 64-byte entry per
+picture (its pack key, size, levels, format, offset). The game (0090) opens it when the fingerprint matches the pack
+as it finds it, and its loader thread reads a picture's levels instead of decoding the PNG; the GS thread makes a
+`VK_FORMAT_BC7_UNORM_BLOCK` image with the levels given (no mipmaps made on the GPU). A picture the GPU cannot make
+is decoded from its PNG; a pack changed since, or no cache, and every picture is decoded as before.
+
+- Launcher: made at once after the HD pack download, or with "Prepare the HD textures" on the Mods page, which shows
+  the state (looked at on a thread every 5 s: not prepared, the pack changed since, prepared) and a progress bar with
+  Cancel; written to `.cache.part` and renamed when complete. `hd_cache_tool <pack folder>` (`check <folder>`) does
+  the same from a console.
+- The real pack (2,886 pictures, 2.4 GB of PNG): made in 109 s on this PC (16 threads), 2,598 MB, 0 failed.
+- In the game, Wu Shi Map 06 (Continue, 120 s, frame panel): "cache: 2886 pictures ready", all 80 pictures loaded
+  from the cache, 49 MB on the GPU (149 MB as RGBA with GPU-made mipmaps), 60 fps steady after the load, the picture
+  as with the PNGs.
+- Tests: ps2xTest "a pack's cache holds its pictures' levels, and is used only for the pack it was made from"
+  (written, read back, another fingerprint refused, a picture written again changes it); launcher_tests (the mip
+  chain, BC7 decoded back within a few levels, a pack with an unreadable picture made and read back as the game reads
+  it, a pack changed after: out of date). 549/549, launcher 181 checks.
+- `PS2X_HD_CACHE=<file>` names another cache, `=0` ignores it; `PS2X_HD_SOLID` ignores it too.
+
+Not done: loading a room's pictures ahead (during its loading screen); they still load the first time they are seen,
+now in a frame or two instead of a PNG decode.

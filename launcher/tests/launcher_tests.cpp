@@ -1,5 +1,6 @@
 // Tests of the launcher's model: the ISO 9660 reader and extraction (on a small image built here), SYSTEM.CNF's boot
 // line, the settings file's text (src/settings_ini.h, shared with the game) and the game folder check.
+#include "hd_cache.h"
 #include "iso9660.h"
 #include "launcher_core.h"
 #include "saves.h"
@@ -7,7 +8,16 @@
 #include "updates.h"
 #include "settings_ini.h"
 
+#include "bc7decomp.h"
+#include "gs_texture_cache.h"
+
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -612,6 +622,83 @@ namespace
     }
 }
 
+namespace
+{
+    // The HD pack's cache: the mip chain, BC7 close to the picture, a pack's cache made and read back as the game reads it
+    void testHdCache(const std::filesystem::path &scratch)
+    {
+        const uint8_t four[4 * 4] = {0, 0, 0, 0, 100, 100, 100, 100, 200, 200, 200, 200, 255, 255, 255, 255};
+        const auto chain = hdcache::mipChain(four, 2, 2);
+        CHECK(chain.size() == 2 && chain[1].size() == 4 && chain[1][0] == 139); // (0 + 100 + 200 + 255 + 2) / 4
+        CHECK(hdcache::mipChain(four, 4, 1).size() == 3);                         // 4x1, 2x1, 1x1
+
+        // a 12x10 picture of gradients with alpha: BC7 decodes back close to it
+        const uint32_t w = 12, h = 10;
+        std::vector<uint8_t> picture(w * h * 4);
+        for (uint32_t y = 0; y < h; ++y)
+            for (uint32_t x = 0; x < w; ++x)
+            {
+                uint8_t *p = &picture[(y * w + x) * 4];
+                p[0] = static_cast<uint8_t>(x * 20);
+                p[1] = static_cast<uint8_t>(y * 25);
+                p[2] = static_cast<uint8_t>(128 + x * 5);
+                p[3] = static_cast<uint8_t>(x < 6 ? 255 : 64);
+            }
+        std::vector<uint8_t> blocks(static_cast<size_t>(GSTextureCache::levelBytes(GSTextureCache::BC7, w, h)));
+        hdcache::compressBc7(picture.data(), w, h, blocks.data());
+        int worst = 0;
+        long total = 0, samples = 0;
+        for (uint32_t by = 0; by < (h + 3) / 4; ++by)
+            for (uint32_t bx = 0; bx < (w + 3) / 4; ++bx)
+            {
+                uint8_t decoded[16 * 4];
+                CHECK(bc7decomp::unpack_bc7(&blocks[(by * ((w + 3) / 4) + bx) * 16], reinterpret_cast<bc7decomp::color_rgba *>(decoded)));
+                for (uint32_t y = 0; y < 4 && by * 4 + y < h; ++y)
+                    for (uint32_t x = 0; x < 4 && bx * 4 + x < w; ++x)
+                        for (int c = 0; c < 4; ++c)
+                        {
+                            const int e = std::abs(int(decoded[(y * 4 + x) * 4 + c]) -
+                                                   int(picture[((by * 4 + y) * w + bx * 4 + x) * 4 + c]));
+                            worst = std::max(worst, e);
+                            total += e;
+                            ++samples;
+                        }
+            }
+        // steep gradients and a hard alpha edge in a block: BC7 at its fastest settings stays within a few levels
+        CHECK(worst <= 24 && double(total) / double(samples) < 4.5);
+
+        // a pack of two pictures (one not a picture at all): the cache holds the one, the game's reader reads it
+        const std::filesystem::path pack = scratch / "Packs" / "replacements";
+        std::filesystem::create_directories(pack);
+        CHECK(hdcache::check(pack) == hdcache::State::NoPack);
+        const std::string good = "0123456789abcdef-00000102.png";
+        CHECK(stbi_write_png((pack / good).string().c_str(), int(w), int(h), 4, picture.data(), int(w * 4)) != 0);
+        std::ofstream(pack / "fedcba9876543210-00000102.png", std::ios::binary) << "not a picture";
+        CHECK(hdcache::check(pack) == hdcache::State::Missing);
+        hdcache::Progress progress;
+        std::string error;
+        CHECK(hdcache::build(pack, progress, error, 2));
+        CHECK(progress.total == 2 && progress.done == 2 && progress.failed == 1);
+        CHECK(hdcache::check(pack) == hdcache::State::Ready);
+        CHECK(!std::filesystem::exists(GSTextureCache::pathFor(pack).string() + ".part"));
+
+        GSTexturePack::PackIndex index;
+        GSTexturePack::scanFolder(pack, index);
+        GSTextureCache::Reader reader;
+        CHECK(reader.open(GSTextureCache::pathFor(pack), GSTextureCache::fingerprint(index), error) && reader.count() == 1);
+        GSTexturePack::ReplacementName name;
+        CHECK(GSTexturePack::parseReplacementName(good, name));
+        const GSTextureCache::FileEntry *entry = reader.find(GSTexturePack::keyOf(name));
+        std::vector<uint8_t> data;
+        CHECK(entry && entry->width == w && entry->height == h && entry->levels == 4 && entry->format == GSTextureCache::BC7 &&
+              reader.read(*entry, data) && std::equal(blocks.begin(), blocks.end(), data.begin()));
+
+        // the pack changed: out of date until made again
+        std::ofstream(pack / "00000000000000aa-00000102.png", std::ios::binary) << "new";
+        CHECK(hdcache::check(pack) == hdcache::State::Stale);
+    }
+}
+
 int main()
 {
     const std::filesystem::path scratch = std::filesystem::temp_directory_path() / "wushi_launcher_tests";
@@ -628,6 +715,7 @@ int main()
     testSteam(scratch);
     testUpdates();
     testChangedFiles(scratch);
+    testHdCache(scratch);
     std::filesystem::remove_all(scratch, error);
     std::printf("launcher tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

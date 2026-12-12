@@ -1,6 +1,7 @@
 // The Wu Shi Recomp launcher (docs/QOL.md, section 7): a banner with the logo and Play, tabs under it for the
 // settings (settings.ini, shared with the game: src/settings_ini.h), the saves, the mods, updates, Steam and the
 // game files (the first-run install from the player's disc image).
+#include "hd_cache.h"
 #include "launcher_core.h"
 #include "saves.h"
 #include "steam_shortcuts.h"
@@ -936,6 +937,120 @@ namespace
     HdDownload g_hook("mksmhook", "MKSMHook");
     bool downloading() { return g_hd.state == HdDownload::State::Working || g_hook.state == HdDownload::State::Working; }
 
+    // The HD pack's cache (hd_cache.h): every picture made ready for the GPU once, so the game never decodes one while it
+    // runs. Made after the HD pack is installed, or from the Mods page; its state looked at on a thread (the pack is
+    // thousands of files).
+    struct HdCacheJob
+    {
+        enum class Phase { Idle, Checking, Building };
+        std::thread thread;
+        std::atomic<Phase> phase{Phase::Idle};
+        std::atomic<int> state{-1}; // an hdcache::State, -1 not known yet
+        hdcache::Progress progress;
+        mutable std::mutex mutex;
+        std::string message;
+        std::chrono::steady_clock::time_point checked{};
+
+        ~HdCacheJob()
+        {
+            progress.cancel = true;
+            if (thread.joinable())
+                thread.join();
+        }
+        std::string text() const
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            return message;
+        }
+        void say(const std::string &text)
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            message = text;
+        }
+        bool busy() const { return phase != Phase::Idle; }
+        void launch(Phase what)
+        {
+            if (busy())
+                return;
+            if (thread.joinable())
+                thread.join();
+            phase = what;
+            thread = std::thread([this, what]() {
+                const std::filesystem::path pack = packsFolder() / "replacements";
+                if (what == Phase::Building)
+                {
+                    progress.cancel = false;
+                    std::string error;
+                    const auto start = std::chrono::steady_clock::now();
+                    if (hdcache::build(pack, progress, error))
+                    {
+                        const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start).count();
+                        say("The HD textures are ready (" + std::to_string(progress.done - progress.failed) + " pictures, " +
+                            megabytes(progress.bytes) + ", made in " + std::to_string(seconds) + " s)." +
+                            (progress.failed ? " " + std::to_string(progress.failed) + " could not be read; the game decodes those itself." : std::string()));
+                    }
+                    else
+                        say(error + (progress.cancel ? std::string() : " The game reads the pack's pictures without it (it may stutter "
+                                                                         "when it loads them). Is the game running? Close it and try again."));
+                }
+                state = int(hdcache::check(pack));
+                checked = std::chrono::steady_clock::now();
+                phase = Phase::Idle;
+            });
+        }
+        // the state, looked at again every few seconds (a pack installed or changed by hand)
+        void refresh()
+        {
+            if (!busy() && std::chrono::steady_clock::now() - checked > std::chrono::seconds(5))
+            {
+                checked = std::chrono::steady_clock::now();
+                launch(Phase::Checking);
+            }
+        }
+    };
+    HdCacheJob g_hdCache;
+
+    void hdCacheControls()
+    {
+        g_hdCache.refresh();
+        const int state = g_hdCache.state;
+        if (g_hdCache.phase == HdCacheJob::Phase::Building)
+        {
+            ImGui::TextUnformatted("Preparing the HD textures for the GPU (once; the game then loads them without decoding)...");
+            const uint64_t total = g_hdCache.progress.total, done = g_hdCache.progress.done;
+            const std::string label = std::to_string(done) + " of " + std::to_string(total) + " pictures";
+            ImGui::ProgressBar(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total)) : 0.0f,
+                               ImVec2(ImGui::GetContentRegionAvail().x - 110.0f, 0.0f), label.c_str());
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel##hdcache", ImVec2(90.0f, 0.0f)))
+                g_hdCache.progress.cancel = true;
+            return;
+        }
+        if (state < 0 || state == int(hdcache::State::NoPack))
+            return;
+        if (state == int(hdcache::State::Ready))
+            ImGui::TextUnformatted("The HD textures are prepared for the GPU.");
+        else
+        {
+            ImGui::TextColored(kGold, "%s", state == int(hdcache::State::Stale)
+                                                ? "The texture pack changed since its textures were prepared for the GPU."
+                                                : "The HD textures are not prepared for the GPU yet.");
+            note("Preparing them takes a few minutes, once: the game then loads each picture ready, instead of decoding it "
+                 "while it plays (which can cost frames). It needs about as much free space as the pack.");
+        }
+        ImGui::BeginDisabled(downloading());
+        if (ImGui::Button(state == int(hdcache::State::Ready) ? "Prepare them again" : "Prepare the HD textures"))
+            g_hdCache.launch(HdCacheJob::Phase::Building);
+        ImGui::EndDisabled();
+        const std::string last = g_hdCache.text();
+        if (!last.empty())
+        {
+            ImGui::SameLine(0.0f, 16.0f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kDim, "%s", last.c_str());
+        }
+    }
+
     // A download's button, or its progress and Cancel while it runs, and its last message
     void downloadControls(HdDownload &job, const char *button)
     {
@@ -1006,6 +1121,7 @@ namespace
              "on GitHub (about 2.5 GB, and as much again while it unpacks) into Packs\\replacements. The game's support for "
              "it (the Classic / HD choice) is being built.");
         downloadControls(g_hd, "Download the HD pack");
+        hdCacheControls();
 
         ImGui::Spacing();
         heading("MKSMHook");
@@ -2005,7 +2121,10 @@ int main(int argc, char **argv)
         // the HD pack just installed
         static HdDownload::State lastHd = HdDownload::State::Idle;
         if (g_hd.state != lastHd && g_hd.state == HdDownload::State::Done)
+        {
             refreshSteamArtwork();
+            g_hdCache.launch(HdCacheJob::Phase::Building); // its pictures made ready for the GPU at once
+        }
         lastHd = g_hd.state;
 
         BeginDrawing();

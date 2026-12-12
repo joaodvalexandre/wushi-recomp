@@ -35,9 +35,19 @@ add_library(launcher_imgui STATIC
 target_include_directories(launcher_imgui PUBLIC "${imgui_SOURCE_DIR}" "${rlimgui_SOURCE_DIR}")
 target_link_libraries(launcher_imgui PUBLIC raylib)
 
-# the model, without a window: shared by the launcher and its tests
-add_library(launcher_core STATIC src/iso9660.cpp src/launcher_core.cpp src/saves.cpp src/steam_shortcuts.cpp src/updates.cpp)
-target_include_directories(launcher_core PUBLIC src "${CMAKE_CURRENT_SOURCE_DIR}/../src")
+# bc7enc (third_party/bc7enc, MIT or public domain): the HD pack's cache is compressed to BC7 (src/hd_cache.cpp)
+add_library(launcher_bc7enc STATIC third_party/bc7enc/bc7enc.cpp third_party/bc7enc/bc7decomp.cpp)
+target_include_directories(launcher_bc7enc PUBLIC third_party/bc7enc)
+
+# the model, without a window: shared by the launcher and its tests. The HD cache's format and the pack's names are the
+# game runtime's (PS2Recomp's gs_texture_cache.h, gs_texture_pack_index.h: standard C++ only); PNGs are read with
+# raylib's copy of stb_image.
+add_library(launcher_core STATIC src/iso9660.cpp src/launcher_core.cpp src/saves.cpp src/steam_shortcuts.cpp src/updates.cpp
+            src/hd_cache.cpp)
+target_include_directories(launcher_core PUBLIC src "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+                           "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include/runtime/gs"
+                           "${raylib_SOURCE_DIR}/src/external")
+target_link_libraries(launcher_core PUBLIC launcher_bc7enc)
 
 add_executable(WuShiLauncher WIN32 src/main.cpp src/win_dialogs.cpp src/steam_windows.cpp src/launcher.rc)
 target_link_libraries(WuShiLauncher PRIVATE launcher_core launcher_imgui comdlg32 shell32 advapi32)
@@ -51,6 +61,9 @@ endif()
 set_source_files_properties(src/launcher.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../assets/icon.ico")
 
 add_executable(launcher_tests tests/launcher_tests.cpp)
+# the HD cache made from a pack folder, from a console (the launcher makes it when it installs the HD pack)
+add_executable(hd_cache_tool tools/hd_cache_tool.cpp)
+target_link_libraries(hd_cache_tool PRIVATE launcher_core)
 target_link_libraries(launcher_tests PRIVATE launcher_core)
 if(MSVC)
     target_compile_options(launcher_tests PRIVATE /utf-8)

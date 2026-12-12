@@ -47,7 +47,7 @@ function Build-Launcher([string]$deps, [bool]$runTests) {
         if (Test-Path -LiteralPath $source) { $arguments += "-DFETCHCONTENT_SOURCE_DIR_$($pair[0])=$($source.Replace('\', '/'))" }
     }
     Run 'cmake' $arguments
-    Run 'cmake' @('--build', $out, '--target', 'WuShiLauncher', '--target', 'launcher_tests')
+    Run 'cmake' @('--build', $out, '--target', 'WuShiLauncher', '--target', 'launcher_tests', '--target', 'hd_cache_tool')
     if ($runTests) { Run (Join-Path $out 'launcher_tests.exe') @() }
     Write-Host ("  launcher: {0}" -f (Join-Path $out 'WuShiLauncher.exe'))
 }
