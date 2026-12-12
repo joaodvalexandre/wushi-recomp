@@ -2831,7 +2831,24 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
   29); the second queued the 51 at the start and the 29 as the room began loading ("ahead 80" in the `[mksm-hd]
   images` line), 60 fps after the load in both.
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
-- Pictures are never released yet (a long session keeps every picture it used; BC7 keeps that small).
+- Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
+
+## 2026-12-12 (night) - HD pictures released from GPU memory (`patches/0093`)
+
+Every picture made a GPU image stayed to the end of the session. Each picture now records when it was last drawn
+(the replacement hook, `onReplacement`), and every 2 s the GS thread lets go of the ones `GSTextureResidency`
+(`gs_texture_residency.h`) picks: a picture not drawn for 5 minutes that the room it is in did not use before
+(`PS2X_HD_IDLE=<seconds>`, 0 never). There is no budget by default (the owner's choice: GPU memory is there to be
+used); `PS2X_HD_BUDGET_MB=<MB>` sets one, over which the pictures drawn longest ago are released (outside the room
+first, never one drawn in the last 5 s) down to 7/8 of it. A released picture loads again the next time it is drawn,
+or when its room is entered, from the pack's cache on disk (which nothing here touches); the original texture is drawn
+meanwhile. paraLLEl-GS holds the images a render pass samples (`held_images`) until the GPU is done, so the handle is
+dropped at once. The `[mksm-hd] images` line adds "again" (loaded again), "in GPU memory" and "released".
+
+- Tombs Map 1 front end, 90 s, `PS2X_HD_BUDGET_MB=16` (the room uses 27 MB, to force it): released 42, loaded again 35,
+  16 MB held, 60 fps once loaded; the menu's pictures drawn in HD after the reloads (screenshot).
+- The same with `PS2X_HD_IDLE=10` and no budget: nothing released, every picture belonged to the scene.
+- Test: "the pictures idle longest are released over the budget, the scene's last, recent ones never". 551/551.
 
 ## 2026-12-12 (late night) - CPU, GPU and RAM use in the frame panel (`patches/0092`)
 
