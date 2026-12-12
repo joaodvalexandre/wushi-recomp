@@ -413,6 +413,6 @@ mapped only where the game's physics glue calls it: see the questions.
 
 ## 8. Files
 
-- `inventory/classified.tsv` in the work folder (`MKSM_MAP_DIR`, by default `../mksm-map`): one line per function; it
-  holds the game's strings, so it stays outside the repository, with Ghidra's project and exports.
+- `inventory/classified.tsv` in the work folder (`MKSM_MAP_DIR`, by default `../mksm-decomp`, the private wushi-decomp repository): one line per function; it
+  holds the game's strings, so it stays outside this repository.
 - `tools/map/classify.py`: the tables (`REGIONS`, `MANUAL_GAME`, `GC_TABLE`, `CURATED`) and the rules; `tools/map/inventory_doc.py`: this file.

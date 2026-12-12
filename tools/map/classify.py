@@ -27,11 +27,11 @@ import os
 import re
 import sys
 
-# The repository (docs/map, config/recomp.toml) and the mapping work folder outside it (MKSM_MAP_DIR, by default
-# ../mksm-map beside the repository): Ghidra's project and its exports, inventory/functions.tsv and pseudo/, which
-# hold the game's code and data and are never committed.
+# The repository (docs/map, config/recomp.toml) and the decomp folder outside it (MKSM_MAP_DIR, by default
+# ../mksm-decomp beside the repository, the private wushi-decomp repository): inventory/functions.tsv and pseudo/,
+# which hold the game's code and are never committed here.
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.environ.get('MKSM_MAP_DIR') or os.path.join(os.path.dirname(REPO), 'mksm-map')
+ROOT = os.environ.get('MKSM_MAP_DIR') or os.path.join(os.path.dirname(REPO), 'mksm-decomp')
 DEFAULT_TOML = os.path.join(REPO, 'config', 'recomp.toml')
 
 # --------------------------------------------------------------------------------------------------------------------

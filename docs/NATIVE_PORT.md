@@ -43,9 +43,12 @@ or change it.
   qhull 1,731, CRI 2,378, Sony SDK 447, C library 283), with the names found so far. `tools/map/classify.py`
   regenerates it.
 - `docs/research/2026-12-12-native-renderer-map.md`: textures, models, the frame, 2D.
-- The work folder (`MKSM_MAP_DIR`, by default `D:\Projects\Recomps\mksm-map`, outside the repository): Ghidra 12.2
-  with the Emotion Engine extension (`D:\Projects\Recomps\tools`), its project and exports (`tools/map/ghidra/`
-  holds the export scripts).
+- The decomp folder `D:\Projects\Recomps\mksm-decomp` (`MKSM_MAP_DIR`), the private repository `wushi-decomp`: our own
+  source of the game and its full map (Ghidra's pseudo-C of every function, the classified function list, module
+  maps, the cleaned-up source as it is written). Everything derived from the game's code goes there, never here.
+- Ghidra 12.2 with the Emotion Engine extension in `D:\Projects\Recomps\tools`; its project in
+  `D:\Projects\Recomps\mksm-ghidra` (it holds the game's program: never committed anywhere); `tools/map/ghidra/`
+  holds the export scripts.
 
 ## Phases
 
