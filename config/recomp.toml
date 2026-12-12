@@ -175,6 +175,12 @@ stubs = [
   "sceIoctl@0x004850E8",
   "sceSifInitIopHeap@0x00485708",
   "sceSifAllocIopHeap@0x00485790",
+  # Hand edit: the frees that go with it. The game's own code (an RPC to the IOP heap server, which the stubbed
+  # sceSifInitIopHeap never binds) returned 0 and freed nothing, so every 32 KB transfer buffer a sound bank load
+  # takes from the IOP heap stayed allocated: after the first level the heap was full and the next rooms' banks
+  # never loaded (their sound effects silent: Sub-Zero's ice ball, docs/research/2026-12-12-enemy-sfx.md).
+  "sceSifFreeSysMemory@0x00485800",
+  "sceSifFreeIopHeap@0x00485878",
   "_sceSifLoadModule@0x00485D50",
   "sceSifResetIop@0x00485FC0",
   "sceSifSyncIop@0x00486118",
