@@ -46,6 +46,12 @@ keeps the choices; the environment variables stay as overrides for testing.
   frame per vertical blank of the game, with vertical sync, section 2), 120, 240 or Monitor (every refresh, vertical
   sync). A limit above the monitor's refresh rate draws without vertical sync (may tear). The game runs at 60 and 100 %
   speed with every choice (measured in a level, walking and fighting); the higher limits draw its pictures more often.
+- [ ] **Widescreen as OpenShao does it** (added 2026-12-13, the user's request: study first, implement later) - studied:
+  `docs/research/2026-12-13-openshao-aspect-map.md` maps OpenShao's aspect logic (2D in a 4:3 box with a short list
+  of exceptions: full-screen fades and shades to the edges, backdrops covering, the HUD anchored by each sprite's
+  callback, the tutorial band, movies at their own shape, a scissor on the box) onto the PS2 code, with an order of
+  work: fades and full-width fills, movies at 4:3 (`0x272740`), the HUD by callback (`+0x204`), HUD text by producer,
+  the tutorial band, the scissor, the backdrops.
 - [x] ~~**Widescreen and ultrawide, 4:3 default**~~ (2026-12-10) - done: the Aspect ratio row (4:3, 16:10, 16:9, 21:9,
   Fill window; `display.aspect`, `MKSM_ASPECT`), F4 steps through them, F11 or the Fullscreen row
   (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor. The 3D view widens; every 2D screen keeps its 4:3
