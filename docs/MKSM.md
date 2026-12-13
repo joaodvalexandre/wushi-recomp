@@ -3072,3 +3072,11 @@ in lines and a graph of the last minute (CPU, GPU, RAM in %). `patches/0092` nam
 - Wu Shi Map 06 with HD (960x720 window, 144 Hz, cap 240): the process 12% of 16 threads (machine 20%); GS thread 66%,
   game 49%, window 44%, VIF1 19%, IOP 8%, other 27; GPU 30% (3D), 892 MB of video memory; 1.2 GB in use. The game
   thread is not the limit there; the GS thread is the busiest.
+
+## 2026-12-13 (cloud): pad bindings review
+
+`readState`'s button, stick and Esc logic is now `PS2PadBindings::compose` (header, testable without raylib) and the
+device rule `deviceAfter`; patch `0110` fixes player 2's gamepad changing player 1's prompt device, a vanished
+gamepad leaving gamepad prompts, and a gamepad button on a stick binding not counting as the gamepad used. Verified
+by `ps2x_tests` on Linux (557/557). Not verified: the real devices. Findings left open (held keys across a menu
+change, the 250 ms window at low frame rates): `docs/research/2026-12-13-pad-bindings-review.md`.
