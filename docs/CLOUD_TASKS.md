@@ -400,7 +400,7 @@ number after it.
    judge. Tests in `tools/tests/`: synthetic icons and a synthetic page written by the test; every icon inside its
    cell, nothing outside the cells changed, deterministic output. Never add the pack, a font page or any game art to
    the repository. Document it in `AGENTS.md`'s layout table.
-32. [ ] **Review of the pad bindings (`patches/0096`-`0100`).** In the patched tree, `ps2xRuntime/include/runtime/ps2_pad_bindings.h`,
+32. [x] **Review of the pad bindings (`patches/0096`-`0100`).** In the patched tree, `ps2xRuntime/include/runtime/ps2_pad_bindings.h`,
    `ps2xRuntime/src/lib/ps2_pad.cpp` and `ps2xTest/src/pad_input_tests.cpp`: the binding parser (key and gamepad
    button names, Esc refused), the menu bindings used while `markMenu` was called in the last 250 ms, the stick keys
    (opposite keys cancel, play only), Esc latched to the context where its press began, and `lastInputDevice` /

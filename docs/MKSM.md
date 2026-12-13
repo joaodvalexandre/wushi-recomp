@@ -3080,3 +3080,11 @@ version, CRC of the record, empty record, slot out of 1..9; a backup before the 
 Verified on Linux: `python3 -I -m unittest discover -s tools/tests` passes (70 tests); the test builds
 `launcher/src/saves.cpp` with g++ (it needs no Windows) through `tools/tests/slot_file_cpp_helper.cpp` and checks that
 the file the launcher exports equals the tool's byte for byte, and that importing each other's file gives the same save.
+
+## 2026-12-13 (cloud): pad bindings review
+
+`readState`'s button, stick and Esc logic is now `PS2PadBindings::compose` (header, testable without raylib) and the
+device rule `deviceAfter`; patch `0110` fixes player 2's gamepad changing player 1's prompt device, a vanished
+gamepad leaving gamepad prompts, and a gamepad button on a stick binding not counting as the gamepad used. Verified
+by `ps2x_tests` on Linux (557/557). Not verified: the real devices. Findings left open (held keys across a menu
+change, the 250 ms window at low frame rates): `docs/research/2026-12-13-pad-bindings-review.md`.
