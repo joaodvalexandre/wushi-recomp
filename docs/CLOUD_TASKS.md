@@ -386,19 +386,20 @@ number after it.
    Direct3D 8 calls translated to a modern API: what a native renderer for this port can learn from it). Widescreen
    is already mapped (`docs/research/2026-12-13-openshao-aspect-map.md`): skip it. Write `docs/research/<date>-openshao-ideas.md`. No
    code change.
-31. [ ] **Our own controller and key prompt icons (a tool).** The prompts the game draws in its text (`=` Cross, `~`
+31. [ ] **Prompt icons placed into the font page (a tool).** The prompts the game draws in its text (`=` Cross, `~`
    Triangle, `*` Square, `|` Circle, `@` L1, `$` R1, `#` L2, `^` R2, the back-quote the right stick, `]` the left stick,
-   `{` `}` `<` `>` the d-pad) are glyphs of the game's font page. The owner wants new, updated icons drawn by us for
-   PlayStation and Xbox controllers, and keycaps in the same style for keyboard keys (Classic mode keeps the original
-   PS2 glyphs). Write `tools/prompt_icons.py` (Pillow; skip its tests when Pillow is missing): it draws each icon from
-   shapes (circles, rounded rectangles, the PlayStation symbols as lines, the Xbox letters A B X Y in a plain font,
-   LB RB LT RT, sticks with an arrow ring, a keycap with any text), white-outlined on transparency so it reads on any
-   background, at any cell size, from a cell list in JSON (`{"glyph": "=", "x": .., "y": .., "w": .., "h": ..}`: the
-   owner fills in the real cells from the font page on Windows) into a page PNG of a given size, plus a preview sheet
-   of every icon for the owner to judge. Two sets: `playstation`, `xbox`, and `keys` taking a list of key names. Never
-   copy any game's or OpenShao's art, and put no output in the repository (it goes to `Packs/`, git-ignored). Tests in
-   `tools/tests/`: deterministic output, every cell drawn inside its box, nothing outside the cells, the sizes.
-   Document it in `AGENTS.md`'s layout table.
+   `{` `}` `<` `>` the d-pad) are glyphs of the game's font page. The owner chose (2026-12-13) the icons of Julio
+   Cacko's "Input Prompts" pack (CC0 1.0, `https://juliocacko.itch.io/free-input-prompts`): PlayStation and Xbox in
+   the default style with the coloured buttons, the keyboard in the default style; Classic mode keeps the original PS2
+   glyphs. The pack itself is placed on Windows (not in the cloud). Write `tools/prompt_icons.py` (Pillow; skip its
+   tests when Pillow is missing): `compose --page <font page PNG> --cells <cells.json> --icons <folder> --map
+   <map.json> --out <PNG>` draws, into a copy of the font page, each mapped icon (`{"=": "ps_cross.png", ...}`)
+   fitted into its glyph's cell (`{"glyph": "=", "x": .., "y": .., "w": .., "h": ..}` in the page's pixels, the
+   page possibly larger than the game's 256x256: scale the cells by the ratio), keeping the aspect, centred, the
+   cell cleared to transparency first; `sheet` writes a preview of every mapped icon with its glyph for the owner to
+   judge. Tests in `tools/tests/`: synthetic icons and a synthetic page written by the test; every icon inside its
+   cell, nothing outside the cells changed, deterministic output. Never add the pack, a font page or any game art to
+   the repository. Document it in `AGENTS.md`'s layout table.
 32. [ ] **Review of the pad bindings (`patches/0096`-`0100`).** In the patched tree, `ps2xRuntime/include/runtime/ps2_pad_bindings.h`,
    `ps2xRuntime/src/lib/ps2_pad.cpp` and `ps2xTest/src/pad_input_tests.cpp`: the binding parser (key and gamepad
    button names, Esc refused), the menu bindings used while `markMenu` was called in the last 250 ms, the stick keys
