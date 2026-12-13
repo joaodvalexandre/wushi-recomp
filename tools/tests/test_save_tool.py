@@ -212,6 +212,88 @@ class SaveToolTest(unittest.TestCase):
         self.assertEqual(st.part_of(st.SLOTS_OFFSET + st.SLOT_SIZE + 0x10), "slot 2 +0x10")
         self.assertEqual(st.main(["diff", self.path, other]), 0)
 
+    # ---- .mksmslot files
+    def slot_record(self, n):
+        a, b = st.slot_range(n - 1)
+        return bytes(self.data[a:b])
+
+    def test_export_layout(self):
+        out = os.path.join(self.dir.name, "one.mksmslot")
+        self.assertEqual(st.main(["export-slot", self.path, "2", out]), 0)
+        raw = open(out, "rb").read()
+        rec = self.slot_record(2)
+        self.assertEqual(len(raw), 16 + st.SLOT_SIZE)
+        self.assertEqual(raw[:8], b"MKSMSLOT")
+        self.assertEqual(struct.unpack_from("<I", raw, 8)[0], 1)
+        self.assertEqual(struct.unpack_from("<I", raw, 12)[0], reference_crc(rec))
+        self.assertEqual(raw[16:], rec)
+
+    def test_export_refuses_empty_and_bad_slot(self):
+        out = os.path.join(self.dir.name, "x.mksmslot")
+        self.assertEqual(st.main(["export-slot", self.path, "5", out]), 1)
+        self.assertEqual(st.main(["export-slot", self.path, "10", out]), 1)
+        self.assertFalse(os.path.exists(out))
+
+    def test_import_writes_slot_fixes_crc_and_backs_up(self):
+        out = os.path.join(self.dir.name, "one.mksmslot")
+        st.main(["export-slot", self.path, "1", out])
+        self.assertEqual(st.main(["import-slot", self.path, out, "4"]), 0)
+        after = open(self.path, "rb").read()
+        a, b = st.slot_range(3)
+        self.assertEqual(after[a:b], self.slot_record(1))
+        self.assertEqual(st.stored_crc(after), reference_crc(after[4:]))
+        self.assertEqual(len(self.backups()), 1)
+
+    def test_import_refusals_write_nothing(self):
+        good = os.path.join(self.dir.name, "g.mksmslot")
+        st.main(["export-slot", self.path, "1", good])
+        raw = bytearray(open(good, "rb").read())
+        cases = {}
+        cases["short"] = bytes(raw[:-1])
+        bad = bytearray(raw); bad[0] ^= 1; cases["magic"] = bytes(bad)
+        bad = bytearray(raw); bad[8] = 2; cases["version"] = bytes(bad)
+        bad = bytearray(raw); bad[100] ^= 1; cases["crc"] = bytes(bad)
+        empty = bytearray(16 + st.SLOT_SIZE)
+        empty[:8] = b"MKSMSLOT"; struct.pack_into("<I", empty, 8, 1)
+        struct.pack_into("<I", empty, 12, reference_crc(bytes(empty[16:])))
+        cases["empty"] = bytes(empty)
+        before = open(self.path, "rb").read()
+        for name, content in cases.items():
+            f = os.path.join(self.dir.name, name)
+            open(f, "wb").write(content)
+            self.assertEqual(st.main(["import-slot", self.path, f, "3"]), 1, name)
+        self.assertEqual(st.main(["import-slot", self.path, good, "0"]), 1)
+        self.assertEqual(open(self.path, "rb").read(), before)
+        self.assertEqual(self.backups(), [])
+
+    def test_matches_the_launcher_byte_for_byte(self):
+        import shutil
+        import subprocess
+        gxx = shutil.which("g++") or shutil.which("c++")
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        if not gxx:
+            self.skipTest("no C++ compiler")
+        helper = os.path.join(self.dir.name, "helper")
+        r = subprocess.run([gxx, "-std=c++17", "-I", os.path.join(root, "launcher", "src"),
+                            os.path.join(root, "tools", "tests", "slot_file_cpp_helper.cpp"),
+                            os.path.join(root, "launcher", "src", "saves.cpp"), "-o", helper],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            self.skipTest("launcher/src/saves.cpp does not compile here: " + r.stderr[-200:])
+        cpp_out = os.path.join(self.dir.name, "cpp.mksmslot")
+        py_out = os.path.join(self.dir.name, "py.mksmslot")
+        subprocess.run([helper, "export", self.path, "2", cpp_out], check=True)
+        st.main(["export-slot", self.path, "2", py_out])
+        self.assertEqual(open(cpp_out, "rb").read(), open(py_out, "rb").read())
+        # the launcher imports what the tool wrote, and the tool what the launcher wrote: same save bytes
+        a = os.path.join(self.dir.name, "a")
+        b = os.path.join(self.dir.name, "b")
+        for f in (a, b):
+            open(f, "wb").write(self.data)
+        subprocess.run([helper, "import", py_out, a, "6", os.path.join(self.dir.name, "cppbak")], check=True)
+        st.main(["import-slot", b, cpp_out, "6"])
+        self.assertEqual(open(a, "rb").read(), open(b, "rb").read())
+
 
 if __name__ == "__main__":
     unittest.main()

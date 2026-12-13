@@ -410,7 +410,7 @@ number after it.
    of what the game thread and the window thread both touch. Add tests for every case that can run without a window
    (the logic split from raylib if needed, behaviour byte for byte); fix what is clearly wrong as patch `0110` with a
    test; write `docs/research/<date>-pad-bindings-review.md`.
-33. [ ] **`.mksmslot` files in `tools/save_tool.py`.** The launcher exports one saved game as a `.mksmslot` file
+33. [x] (cloud 2026-12-13, branch `cloud/2026-12-13-mksmslot`) **`.mksmslot` files in `tools/save_tool.py`.** The launcher exports one saved game as a `.mksmslot` file
    (`launcher/src/saves.cpp`, `exportSlot` / `readSlotFile` / `importSlot`): 16 bytes of header (`MKSMSLOT`, the
    version 1 as a little-endian word, the CRC of the record: reflected polynomial 0xEDB88320, initial value 0, no
    final xor, as the save file's), then the 0x5430-byte record, whose word +0x84 is 1. Add `export-slot <save> <n>

@@ -8,7 +8,10 @@ Layout (docs/MKSM.md, "Save data layout"; 198,876 bytes, little endian):
 Saved game: word +0x84 is 1 when used; an empty one is all zeros with 0xFFFFFFFF at +0xD8.
 
 Commands: info, verify, fix-crc, delete <n> (1-based), copy-slot <src file> <n> <dst file> <m>, parts, diff <a> <b>,
-backup. Standard library only.
+backup, export-slot <save> <n> <file>, import-slot <save> <file> <n>. Standard library only.
+
+A .mksmslot file (the launcher's export, launcher/src/saves.cpp): 16 bytes of header ("MKSMSLOT", the version 1 and the
+CRC of the record, both little-endian words), then the 0x5430-byte saved game, whose word +0x84 is 1.
 Every command that writes first copies the file to saves/backups/<name>.bak-<timestamp> in the repository (never
 next to the save: the game takes any other file in the save's folder for a damaged save and offers to create new save
 data), then writes through a temporary file renamed over the original.
@@ -290,6 +293,66 @@ def cmd_copy_slot(args):
     return 0
 
 
+SLOT_MAGIC = b"MKSMSLOT"
+SLOT_VERSION = 1
+SLOT_HEADER = 16
+
+
+def slot_file_bytes(record):
+    """The .mksmslot file for one saved game record (bytes of SLOT_SIZE)."""
+    return SLOT_MAGIC + struct.pack("<II", SLOT_VERSION, crc_of(record)) + bytes(record)
+
+
+def parse_slot_file(raw):
+    """Returns (record, None) or (None, reason) with the launcher's checks."""
+    if len(raw) != SLOT_HEADER + SLOT_SIZE or raw[:8] != SLOT_MAGIC or struct.unpack_from("<I", raw, 8)[0] != SLOT_VERSION:
+        return None, "not a saved game file of this game"
+    record = bytes(raw[SLOT_HEADER:])
+    if struct.unpack_from("<I", raw, 12)[0] != crc_of(record):
+        return None, "the saved game file is damaged"
+    if struct.unpack_from("<I", record, USED_OFFSET)[0] != 1:
+        return None, "the saved game file holds no saved game"
+    return record, None
+
+
+def cmd_export_slot(args):
+    data = read_file(args.save)
+    if not check_size(data):
+        print("refusing: size %d, expected %d" % (len(data), FILE_SIZE))
+        return 1
+    if not 1 <= args.slot <= SLOT_COUNT:
+        print("slots must be 1..%d" % SLOT_COUNT)
+        return 1
+    if not slot_used(data, args.slot - 1):
+        print("slot %d is not in use, nothing written" % args.slot)
+        return 1
+    start, end = slot_range(args.slot - 1)
+    with open(args.file, "wb") as f:
+        f.write(slot_file_bytes(bytes(data[start:end])))
+    print("slot %d exported to %s" % (args.slot, args.file))
+    return 0
+
+
+def cmd_import_slot(args):
+    with open(args.file, "rb") as f:
+        record, reason = parse_slot_file(f.read())
+    if record is None:
+        print("refusing: %s" % reason)
+        return 1
+    data = read_file(args.save)
+    if not check_size(data):
+        print("refusing: size %d, expected %d" % (len(data), FILE_SIZE))
+        return 1
+    if not 1 <= args.slot <= SLOT_COUNT:
+        print("slots must be 1..%d" % SLOT_COUNT)
+        return 1
+    start, end = slot_range(args.slot - 1)
+    data[start:end] = record
+    set_crc(data)
+    print("%s imported into slot %d; backup: %s" % (args.file, args.slot, write_safely(args.save, bytes(data))))
+    return 0
+
+
 def cmd_backup(args):
     print("backup: %s" % make_backup(args.file))
     return 0
@@ -319,6 +382,16 @@ def main(argv=None):
     s.add_argument("file")
     s.add_argument("slot", type=int)
     s.set_defaults(fn=cmd_delete)
+    s = sub.add_parser("export-slot")
+    s.add_argument("save")
+    s.add_argument("slot", type=int)
+    s.add_argument("file")
+    s.set_defaults(fn=cmd_export_slot)
+    s = sub.add_parser("import-slot")
+    s.add_argument("save")
+    s.add_argument("file")
+    s.add_argument("slot", type=int)
+    s.set_defaults(fn=cmd_import_slot)
     args = p.parse_args(argv)
     return args.fn(args)
 
