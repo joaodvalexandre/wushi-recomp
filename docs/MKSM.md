@@ -2875,8 +2875,8 @@ written out: on the keyboard the first key of the binding (the menu bindings whi
 a PlayStation pad keeps the icons (the arrows always do). The setting `controls.prompts` (`MKSM_PROMPTS`): auto
 follows the device used last (`PSPadBackend::lastInputDevice`, `lastGamepadName`, patch 0100: a key, Esc or a key
 on a stick; a gamepad button or a stick past half), playstation, xbox, keyboard; Classic mode keeps the icons. The
-launcher's Controls page has the row. Like OpenShao (the Xbox version's recompilation), which shows key names on the
-keyboard and the game's icons on a controller. Next: icon pictures for Xbox pads (the Xbox version's own, from a
+launcher's Controls page has the row. (Corrected 2026-12-14 from OpenShao's source: OpenShao has no prompts per device, it presents an emulated Xbox pad
+and the game always draws its own Xbox glyphs; key names appear only in its settings rows. Ours are our own.) Next: icon pictures for Xbox pads (the Xbox version's own, from a
 player's copy) and keycaps for the keyboard in the same style, as a swap of the font page's picture.
 
 - Runs (Wu Shi Map 06 by Continue, the statue's prompt and the pause menu): keyboard "R-SHIFT Activate" and
