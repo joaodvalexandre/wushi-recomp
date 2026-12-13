@@ -356,7 +356,7 @@ Esc reserved for the game's pause and Back (`0099`), the on-screen button prompt
 reserved for the native renderer, written on Windows at the same time: a cloud patch takes `0110` or the next free
 number after it.
 
-29. [ ] **A native renderer at the window's resolution: what drawing the GS on the GPU takes (research).** The owner
+29. [x] **A native renderer at the window's resolution: what drawing the GS on the GPU takes (research).** The owner
    decided (2026-12-13) to replace paraLLEl-GS with a native renderer, so the picture is drawn at the window's or the
    monitor's resolution (1x) and at twice it (2x), not at the PS2's 640x448 (`docs/NATIVE_PORT.md`, phase 3;
    `docs/research/2026-12-12-native-renderer-map.md`). Its first stage draws the game's GS primitives (the GIF data
@@ -375,6 +375,9 @@ number after it.
    `docs/research/<date>-gs-hardware-renderer.md`: a feature table (feature, PCSX2's file and function, GPU
    mapping, upscaling notes), the minimal set to draw a typical 3D frame and a 2D menu, and the order to build it.
    Research only: no code, nothing copied from PCSX2 (GPL-3, compatible, but write our own words; name the files).
+   Done 2026-12-13 (cloud) from knowledge only: the cloud could not read PCSX2's code (fetch refused), so every PCSX2
+   statement is marked medium or low in `docs/research/2026-12-13-gs-hardware-renderer.md`; check the file and function
+   names on Windows before relying on them.
 30. [ ] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
    GPL-2.0-or-later) is a static recompilation of the Xbox release of the same game. The owner wants our code
    compared with theirs to improve ours, **taking ideas only: no code, text or art copied** (write everything in your

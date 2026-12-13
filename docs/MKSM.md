@@ -3072,3 +3072,13 @@ in lines and a graph of the last minute (CPU, GPU, RAM in %). `patches/0092` nam
 - Wu Shi Map 06 with HD (960x720 window, 144 Hz, cap 240): the process 12% of 16 threads (machine 20%); GS thread 66%,
   game 49%, window 44%, VIF1 19%, IOP 8%, other 27; GPU 30% (3D), 892 MB of video memory; 1.2 GB in use. The game
   thread is not the limit there; the GS thread is the busiest.
+
+## 2026-12-13 (cloud): GS hardware renderer research
+
+`docs/research/2026-12-13-gs-hardware-renderer.md`: feature table of the GS against a modern GPU API (ranked with the
+design note's census), upscaling problems, the texture cache a single game needs, the API choice (OpenGL 4.5 in
+raylib's context) and an eleven-step order. **Not verified against PCSX2's source**: the cloud's fetch of github.com
+was refused, so PCSX2 statements come from knowledge (medium/low) and its function names may have drifted; the
+repository-side statements come from the repo's own docs and code. Open questions for the first dumps: alpha above
+0x80 under the design's raw/128 storage, frame mask 7F000000, the Z24 page order when depth is read as colour, the
+pixel-centre convention, mipmapped draws.
