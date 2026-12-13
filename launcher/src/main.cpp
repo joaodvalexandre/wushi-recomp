@@ -627,6 +627,8 @@ namespace
                 ImGui::PushID(slot);
                 const bool waiting = g_controls.capturing == i && g_controls.slot == slot;
                 std::string text = waiting ? (slot < 2 ? "press a key..." : "press a button...") : slotName(b, slot);
+                if (!waiting && slot == 2 && b.pads.empty() && action.kind == control_actions::Stick)
+                    text = action.index < PS2PadBindings::RightStickUp ? "Left stick" : "Right stick"; // always works
                 bool isShared = false;
                 if (slot < 2 && size_t(slot) < b.keys.size())
                     isShared = shared(true, b.keys[size_t(slot)]);
