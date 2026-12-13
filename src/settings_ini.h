@@ -61,6 +61,7 @@ namespace mksm_settings
         {"controls.menu_accept", "PS2X_PAD_MENU_CROSS", "X SPACE PAD_SOUTH", "the keys and gamepad buttons that accept in the menus"},
         {"controls.menu_back", "PS2X_PAD_MENU_TRIANGLE", "V KP_1 PAD_NORTH", "the keys and gamepad buttons that go back in the menus"},
         {"controls.menu_delete", "PS2X_PAD_MENU_SQUARE", "Z KP_0 PAD_WEST", "the keys and gamepad buttons that delete the highlighted saved game (Load Game)"},
+        {"controls.prompts", "MKSM_PROMPTS", "auto", "the button prompts in the game's text: auto (the device used last: the keys' names on the keyboard, Xbox names on a gamepad, the game's icons on a PlayStation pad), playstation, xbox or keyboard"},
         {"controls.player2", "PS2X_PAD_PLAYER2", "pad2", "pad2: player 2 (Ko-op, Versus) plays on the second gamepad; pad1: on the first gamepad, player 1 on the keyboard"},
         {"launcher.close_on_play", "", "1", "1 closes the launcher when the game starts"},
         {"launcher.reopen_after_game", "", "1", "1: a launcher closed for the game (or the game started by Steam) opens again when the game closes"},

@@ -29,6 +29,7 @@
 #include "settings_file.h"
 #include "runtime/gs/gs_texture_replacements.h"
 #include "runtime/ps2_pad.h"
+#include "runtime/ps2_pad_bindings.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -5536,9 +5537,14 @@ namespace
             .count();
     }
 
+    std::atomic<int64_t> g_menuMarkedAt{0};
+
+    bool menuOpen() { return menuClockMs() - g_menuMarkedAt.load() <= 250; }
+
     void markMenuOpen(const char *by)
     {
         PSPadBackend::markMenu();
+        g_menuMarkedAt = menuClockMs();
         if (!g_traceMenu)
             return;
         const int64_t now = menuClockMs();
@@ -5587,6 +5593,183 @@ namespace
 
     void playMenuBefore(uint8_t *, R5900Context *) { markMenuOpen("play menu"); }
     void playMenuAfter(uint8_t *, R5900Context *) {}
+
+    // Button prompts that follow the player's controls (controls.prompts, MKSM_PROMPTS = auto, playstation, xbox or
+    // keyboard): the game's text names the pad's buttons with characters its font draws as PlayStation icons ("=" Cross,
+    // "|" Circle, "*" Square, "~" Triangle, "@" L1, "$" R1, "#" L2, "^" R2, "`" the right stick, "]" the left stick;
+    // the arrows "{ } < >" stay, they read the same everywhere). Every box, footer and prompt fetches its string by
+    // id through 0x1E7158 (docs/research/2026-12-13-ingame-messages-and-prompts.md); its result is swapped for a copy
+    // in guest memory with the characters written out: on the keyboard the bound key ("Press SPACE to continue",
+    // the menu bindings while a menu is open), on another gamepad than a PlayStation one the Xbox names (A, B, X, Y,
+    // LB, RB, LT, RT, LS, RS). auto follows the device used last (patches/0100) and a gamepad's name; PlayStation
+    // keeps the game's icons. A copy keeps its place (the game may hold the pointer) and is written again when the
+    // style or the menu state changes.
+    GuestHook g_textGetHook{0x001E7158u, 0x001E71B8u, 0x3C03004Du, "the game text fetch", nullptr, 0u};
+    enum class PromptStyle { PlayStation, Xbox, Keyboard };
+    int g_promptSetting = -1; // -1 auto, else a PromptStyle
+    constexpr uint32_t kPromptSlots = 128u, kPromptSlotSize = 224u;
+    uint32_t g_promptBuffer = 0;
+    struct PromptSlot
+    {
+        uint32_t source = 0;
+        uint32_t key = 0xFFFFFFFFu; // the style and menu state its text was written for
+    };
+    std::vector<PromptSlot> g_promptSlots;
+    std::unordered_map<uint32_t, uint32_t> g_promptSlotOf; // source string -> slot
+    uint32_t g_promptNext = 0;
+    PS2PadBindings::Map g_promptPlay, g_promptMenu;
+    constexpr const char *kPromptChars = "=|*~@$#^`]";
+
+    PromptStyle promptStyle()
+    {
+        if (g_promptSetting >= 0)
+            return static_cast<PromptStyle>(g_promptSetting);
+        switch (PSPadBackend::lastInputDevice())
+        {
+        case PSPadBackend::InputDevice::Gamepad:
+        {
+            std::string name = PSPadBackend::lastGamepadName();
+            for (char &c : name)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            for (const char *sony : {"playstation", "dualshock", "dualsense", "ps3", "ps4", "ps5", "sony", "wireless controller"})
+                if (name.find(sony) != std::string::npos)
+                    return PromptStyle::PlayStation;
+            return PromptStyle::Xbox;
+        }
+        default:
+            return PromptStyle::Keyboard; // also before the first press
+        }
+    }
+
+    std::string promptKeyName(int code)
+    {
+        const char *name = PS2PadBindings::keyName(code);
+        if (!name)
+            return {};
+        static const std::unordered_map<std::string, const char *> shorter = {
+            {"LEFT_SHIFT", "L-SHIFT"}, {"RIGHT_SHIFT", "R-SHIFT"}, {"LEFT_CONTROL", "L-CTRL"}, {"RIGHT_CONTROL", "R-CTRL"},
+            {"LEFT_ALT", "L-ALT"}, {"RIGHT_ALT", "R-ALT"}, {"BACKSPACE", "BKSP"}, {"ESCAPE", "ESC"}, {"PAGE_UP", "PG UP"},
+            {"PAGE_DOWN", "PG DN"}, {"LEFT_BRACKET", "["}, {"RIGHT_BRACKET", "]"}, {"APOSTROPHE", "'"}, {"COMMA", ","},
+            {"PERIOD", "."}, {"SLASH", "/"}, {"SEMICOLON", ";"}, {"MINUS", "-"}, {"EQUAL", "="}, {"GRAVE", "`"}};
+        if (const auto it = shorter.find(name); it != shorter.end())
+            return it->second;
+        std::string text = name;
+        if (text.rfind("KP_", 0) == 0)
+            text = "NUM " + text.substr(3);
+        for (char &c : text)
+            c = c == '_' ? ' ' : c;
+        return text;
+    }
+
+    // the text for one prompt character; empty keeps the character
+    std::string promptFor(char c, PromptStyle style, bool menu)
+    {
+        using namespace PS2PadBindings;
+        int button = -1, stick = -1;
+        const char *xbox = nullptr;
+        switch (c)
+        {
+        case '=': button = Cross, xbox = "A"; break;
+        case '|': button = Circle, xbox = "B"; break;
+        case '*': button = Square, xbox = "X"; break;
+        case '~': button = Triangle, xbox = "Y"; break;
+        case '@': button = L1, xbox = "LB"; break;
+        case '$': button = R1, xbox = "RB"; break;
+        case '#': button = L2, xbox = "LT"; break;
+        case '^': button = R2, xbox = "RT"; break;
+        case '`': stick = RightStickUp, xbox = "RS"; break;
+        case ']': stick = LeftStickUp, xbox = "LS"; break;
+        default: return {};
+        }
+        if (style == PromptStyle::Xbox)
+            return xbox;
+        const Map &map = menu ? g_promptMenu : g_promptPlay;
+        if (button >= 0)
+            return map.buttons[button].keys.empty() ? std::string() : promptKeyName(map.buttons[button].keys[0]);
+        // a stick: its four keys ("WASD"), or the names apart
+        std::string keys[4];
+        bool single = true;
+        for (int i = 0; i < 4; ++i)
+        {
+            const Binding &b = g_promptPlay.sticks[stick + i];
+            keys[i] = b.keys.empty() ? std::string() : promptKeyName(b.keys[0]);
+            single = single && keys[i].size() == 1;
+        }
+        if (keys[0].empty() || keys[1].empty() || keys[2].empty() || keys[3].empty())
+            return {};
+        // up, left, down, right: as WASD reads
+        return single ? keys[0] + keys[2] + keys[1] + keys[3] : keys[0] + "/" + keys[2] + "/" + keys[1] + "/" + keys[3];
+    }
+
+    void textGetBefore(uint8_t *, R5900Context *) {}
+
+    void textGetAfter(uint8_t *rdram, R5900Context *ctx)
+    {
+        const PromptStyle style = promptStyle();
+        if (style == PromptStyle::PlayStation || g_promptBuffer == 0u)
+            return;
+        const uint32_t source = getRegU32(ctx, 2) & 0x1FFFFFFFu;
+        if (source == 0u || source >= PS2_RAM_SIZE)
+            return;
+        const char *text = reinterpret_cast<const char *>(rdram + source);
+        const size_t length = strnlen(text, PS2_RAM_SIZE - source);
+        if (std::strpbrk(std::string(text, length).c_str(), kPromptChars) == nullptr)
+            return;
+        const bool menu = style == PromptStyle::Keyboard && menuOpen();
+        const uint32_t key = static_cast<uint32_t>(style) | (menu ? 0x10u : 0u);
+        uint32_t slot;
+        if (const auto it = g_promptSlotOf.find(source); it != g_promptSlotOf.end())
+            slot = it->second;
+        else
+        {
+            slot = g_promptNext;
+            g_promptNext = (g_promptNext + 1u) % kPromptSlots;
+            if (g_promptSlots[slot].source != 0u)
+                g_promptSlotOf.erase(g_promptSlots[slot].source);
+            g_promptSlots[slot] = PromptSlot{source, 0xFFFFFFFFu};
+            g_promptSlotOf[source] = slot;
+        }
+        PromptSlot &entry = g_promptSlots[slot];
+        const uint32_t address = g_promptBuffer + slot * kPromptSlotSize;
+        if (entry.key != key)
+        {
+            std::string out;
+            for (size_t i = 0; i < length; ++i)
+            {
+                const std::string with = promptFor(text[i], style, menu);
+                out += with.empty() ? std::string(1, text[i]) : with;
+            }
+            if (out.size() + 1u > kPromptSlotSize)
+                return; // too long for a slot: the icons stay
+            std::memcpy(rdram + address, out.c_str(), out.size() + 1u);
+            entry.key = key;
+        }
+        setReturnU32(ctx, address);
+    }
+
+    void installButtonPrompts(PS2Runtime &runtime)
+    {
+        const std::string setting = mksm_settings::value("controls.prompts");
+        const char *env = std::getenv("MKSM_PROMPTS");
+        const std::string choice = env && *env ? env : setting;
+        g_promptSetting = choice == "playstation" ? static_cast<int>(PromptStyle::PlayStation)
+                        : choice == "xbox"        ? static_cast<int>(PromptStyle::Xbox)
+                        : choice == "keyboard"    ? static_cast<int>(PromptStyle::Keyboard)
+                                                  : -1;
+        if (g_promptSetting == static_cast<int>(PromptStyle::PlayStation))
+            return; // the game's own icons
+        g_promptPlay = PS2PadBindings::fromEnvironment();
+        g_promptMenu = PS2PadBindings::menuFromEnvironment(g_promptPlay);
+        g_promptBuffer = runtime.guestMalloc(kPromptSlots * kPromptSlotSize, 16u);
+        if (g_promptBuffer == 0u)
+        {
+            std::fprintf(stderr, "[mksm] no guest memory for the button prompts\n");
+            return;
+        }
+        g_promptSlots.assign(kPromptSlots, PromptSlot{});
+        if (installGuestHook(runtime, g_textGetHook, hookedCall<textGetBefore, textGetAfter, &g_textGetHook>))
+            std::fprintf(stderr, "[mksm] button prompts: %s\n", choice.empty() ? "auto" : choice.c_str());
+    }
 
     void installMenuControls(PS2Runtime &runtime)
     {
@@ -5648,6 +5831,7 @@ namespace
         installFontLabels(runtime);
         installWide2d(runtime);
         installMenuControls(runtime);
+        installButtonPrompts(runtime);
         installUnlockAll(runtime);
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);

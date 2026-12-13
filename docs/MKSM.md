@@ -2833,6 +2833,26 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - button prompts of the player's controls (`patches/0100`)
+
+Asked for: the prompts show the controller in use and the bound keys. The game's text names buttons with characters
+its font draws as PlayStation icons (`=` Cross, `|` Circle, `*` Square, `~` Triangle, `@` L1, `$` R1, `#` L2, `^` R2,
+`` ` `` the right stick, `]` the left stick), and every box, footer and prompt fetches its string by id through
+`0x1E7158` (research of 2026-12-13). The override module wraps it: a string with such characters is copied into a
+guest buffer (128 slots of 224 bytes, a slot per source string, so a pointer the game keeps stays valid) with them
+written out: on the keyboard the first key of the binding (the menu bindings while a menu is open: "Press SPACE",
+"X Select V Exit"), on a gamepad that is not a PlayStation one the Xbox names (A, B, X, Y, LB, RB, LT, RT, LS, RS);
+a PlayStation pad keeps the icons (the arrows always do). The setting `controls.prompts` (`MKSM_PROMPTS`): auto
+follows the device used last (`PSPadBackend::lastInputDevice`, `lastGamepadName`, patch 0100: a key, Esc or a key
+on a stick; a gamepad button or a stick past half), playstation, xbox, keyboard; Classic mode keeps the icons. The
+launcher's Controls page has the row. Like OpenShao (the Xbox version's recompilation), which shows key names on the
+keyboard and the game's icons on a controller. Next: icon pictures for Xbox pads (the Xbox version's own, from a
+player's copy) and keycaps for the keyboard in the same style, as a swap of the font page's picture.
+
+- Runs (Wu Shi Map 06 by Continue, the statue's prompt and the pause menu): keyboard "R-SHIFT Activate" and
+  "X Select V Exit Navigate"; `MKSM_PROMPTS=xbox` "RT Activate" and "A Select Y Exit". Tests 553/553 (patch 0100:
+  no device before any input), launcher 354 checks. Not yet seen: a switch between a pad and the keyboard by hand.
+
 ## 2026-12-13 - the menu controls in the boxes of play; translations in the Language row
 
 Asked for: Raiden's messages, unlock notices and the like answered with the menu controls' Accept. A read of the

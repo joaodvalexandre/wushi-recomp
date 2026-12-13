@@ -690,6 +690,10 @@ namespace
                 ImGui::TextColored(kGold, "%s is also a key of the game window (F1-F4, F11).", key.name);
                 break;
             }
+        choiceRow("Button prompts", "controls.prompts",
+                  {{"auto", "Follow the device in use"}, {"playstation", "PlayStation icons"}, {"xbox", "Xbox buttons"},
+                   {"keyboard", "Keyboard keys"}},
+                  "What the game's messages and menus show for a button: on the keyboard the bound key's name.");
         choiceRow("Player 2", "controls.player2",
                   {{"pad2", "Second gamepad"}, {"pad1", "First gamepad (player 1 on the keyboard)"}},
                   "For Ko-op and Versus.");
@@ -698,6 +702,7 @@ namespace
             for (const control_actions::Action &action : control_actions::kActions)
                 g_app.settings.set(control_actions::settingKey(action), control_actions::defaults(action));
             g_app.settings.set("controls.player2", "pad2");
+            g_app.settings.set("controls.prompts", "auto");
             saveSettings();
             g_controls.capturing = -1;
         }

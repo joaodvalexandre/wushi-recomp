@@ -50,7 +50,8 @@ namespace mksm_settings
                 return;
             static const char *const kOriginal[][2] = {{"MKSM_PC_TEXT", "0"},    {"MKSM_CONTINUE", "0"},
                                                        {"MKSM_FONT_LABELS", "0"}, {"MKSM_PC_OPTIONS", "0"},
-                                                       {"MKSM_BOOT_MESSAGES", "1"}};
+                                                       {"MKSM_BOOT_MESSAGES", "1"},
+                                                       {"MKSM_PROMPTS", "playstation"}};
             for (const auto &setting : kOriginal)
                 if (!std::getenv(setting[0]))
                     _putenv_s(setting[0], setting[1]);

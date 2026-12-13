@@ -219,7 +219,7 @@ namespace
         for (const mksm_settings::Setting &setting : mksm_settings::kSettings)
         {
             const std::string key = setting.key;
-            if (key.rfind("controls.", 0) == 0 && key != "controls.player2")
+            if (key.rfind("controls.", 0) == 0 && key != "controls.player2" && key != "controls.prompts")
                 CHECK(keys.count(key.substr(9)) == 1);
         }
         CHECK(control_actions::liveIn(control_actions::kActions[0], false) &&

@@ -1,0 +1,140 @@
+diff --git a/ps2xRuntime/include/runtime/ps2_pad.h b/ps2xRuntime/include/runtime/ps2_pad.h
+index d0f9e68..5d9faf4 100644
+--- a/ps2xRuntime/include/runtime/ps2_pad.h
++++ b/ps2xRuntime/include/runtime/ps2_pad.h
+@@ -3,6 +3,7 @@
+ 
+ #include <cstddef>
+ #include <cstdint>
++#include <string>
+ 
+ class PSPadBackend
+ {
+@@ -12,6 +13,11 @@ public:
+ 
+     bool readState(int port, int slot, uint8_t *data, size_t size);
+     static void reloadBindings(); // MKSM: PS2X_PAD_<BUTTON> read again at the next read (ps2_pad_bindings.h)
++    // MKSM: the device the player used last (a key or a gamepad button or stick), for button prompts that follow it,
++    // and the name of that gamepad (raylib's GetGamepadName)
++    enum class InputDevice { None, Keyboard, Gamepad };
++    static InputDevice lastInputDevice();
++    static std::string lastGamepadName();
+     static void markMenu(); // MKSM: a menu is open: the menu bindings (PS2X_PAD_MENU_<BUTTON>) apply for the next 250 ms
+ };
+ 
+diff --git a/ps2xRuntime/src/lib/ps2_pad.cpp b/ps2xRuntime/src/lib/ps2_pad.cpp
+index ea69fec..a404dec 100644
+--- a/ps2xRuntime/src/lib/ps2_pad.cpp
++++ b/ps2xRuntime/src/lib/ps2_pad.cpp
+@@ -62,6 +62,9 @@ namespace
+     PS2PadBindings::Map g_bindings;
+     PS2PadBindings::Map g_menuBindings;
+     std::atomic<int64_t> g_menuUntil{0};
++    std::atomic<int> g_lastDevice{0}; // PSPadBackend::InputDevice
++    std::mutex g_gamepadNameMutex;
++    std::string g_lastGamepadName;
+ 
+     int64_t nowMs()
+     {
+@@ -98,6 +101,17 @@ void PSPadBackend::reloadBindings()
+     g_bindingsStale = true;
+ }
+ 
++PSPadBackend::InputDevice PSPadBackend::lastInputDevice()
++{
++    return static_cast<InputDevice>(g_lastDevice.load());
++}
++
++std::string PSPadBackend::lastGamepadName()
++{
++    std::lock_guard<std::mutex> lock(g_gamepadNameMutex);
++    return g_lastGamepadName;
++}
++
+ void PSPadBackend::markMenu()
+ {
+     g_menuUntil = nowMs() + 250;
+@@ -122,16 +136,19 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+     const bool useGamepad = gamepad >= 0 && IsGamepadAvailable(gamepad);
+ 
+     uint16_t btns = 0xFFFFu;
++    bool keyUsed = false, padUsed = false; // MKSM: the device used last
+     for (int i = 0; i < PS2PadBindings::Count; ++i)
+     {
+         const PS2PadBindings::Binding &b = bindings.buttons[i];
+         bool down = false;
+         if (keyboard)
+             for (int key : b.keys)
+-                down = down || IsKeyDown(key);
++                if (IsKeyDown(key))
++                    down = keyUsed = true;
+         if (useGamepad)
+             for (int button : b.pads)
+-                down = down || IsGamepadButtonDown(gamepad, button);
++                if (IsGamepadButtonDown(gamepad, button))
++                    down = padUsed = true;
+         if (down)
+             btns &= static_cast<uint16_t>(~PS2PadBindings::kButtons[i].mask);
+     }
+@@ -146,6 +163,7 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+         data[7] = static_cast<uint8_t>(128 + ly * 127);
+         data[4] = static_cast<uint8_t>(128 + rx * 127);
+         data[5] = static_cast<uint8_t>(128 + ry * 127);
++        padUsed = padUsed || lx * lx + ly * ly > 0.25f || rx * rx + ry * ry > 0.25f;
+     }
+ 
+     // MKSM: Esc, a key of its own (ps2_pad_bindings.h kEscapeKey); held, it keeps the button of the place it was
+@@ -173,7 +191,8 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+             const PS2PadBindings::Binding &b = bindings.sticks[i + side];
+             if (keyboard)
+                 for (int key : b.keys)
+-                    pushed[side] = pushed[side] || IsKeyDown(key);
++                    if (IsKeyDown(key))
++                        pushed[side] = keyUsed = true;
+             if (useGamepad)
+                 for (int button : b.pads)
+                     pushed[side] = pushed[side] || IsGamepadButtonDown(gamepad, button);
+@@ -185,6 +204,20 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+         }
+     }
+ 
++    if (keyboard && IsKeyDown(KEY_ESCAPE))
++        keyUsed = true;
++    if (keyUsed)
++        g_lastDevice = static_cast<int>(InputDevice::Keyboard);
++    else if (padUsed)
++    {
++        if (g_lastDevice.exchange(static_cast<int>(InputDevice::Gamepad)) != static_cast<int>(InputDevice::Gamepad))
++        {
++            const char *name = GetGamepadName(gamepad);
++            std::lock_guard<std::mutex> lock(g_gamepadNameMutex);
++            g_lastGamepadName = name ? name : "";
++        }
++    }
++
+     data[2] = static_cast<uint8_t>(btns & 0xFF);
+     data[3] = static_cast<uint8_t>(btns >> 8);
+     return true;
+diff --git a/ps2xTest/src/pad_input_tests.cpp b/ps2xTest/src/pad_input_tests.cpp
+index ac9fd84..80f8c82 100644
+--- a/ps2xTest/src/pad_input_tests.cpp
++++ b/ps2xTest/src/pad_input_tests.cpp
+@@ -3,6 +3,7 @@
+ #include "ps2_syscalls.h"
+ #include "Stubs/Pad.h"
+ #include "runtime/ps2_pad_bindings.h"
++#include "runtime/ps2_pad.h"
+ #include <cstdlib>
+ 
+ #include <vector>
+@@ -662,6 +663,10 @@ void register_pad_input_tests()
+             for (int i = 0; i < Count; ++i)
+                 t.IsTrue(std::string(kButtons[i].defaults).find("ESCAPE") == std::string::npos, "no default has Esc");
+ 
++            // MKSM: patch 0100: no device is "used last" before a key, button or stick moved
++            t.IsTrue(PSPadBackend::lastInputDevice() == PSPadBackend::InputDevice::None && PSPadBackend::lastGamepadName().empty(),
++                     "no device used yet");
++
+             // MKSM: patch 0098: keys on the sticks, and the d-pad's own defaults in menus
+             t.IsTrue(format(d.sticks[LeftStickUp]) == "W" && format(d.sticks[RightStickRight]) == "L",
+                      "the left stick on WASD, the right on IJKL");
