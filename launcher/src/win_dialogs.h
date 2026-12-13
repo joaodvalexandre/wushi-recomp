@@ -15,6 +15,12 @@ namespace launcher
     bool askYesNo(const std::string &title, const std::string &text);
     // The system's Open dialog for a mod: a zip, a text pack (.txt) or MKSMHook (.elf); empty when cancelled.
     std::filesystem::path chooseModFile();
+    // The system's Open dialog for one saved game (.mksmslot); empty when cancelled.
+    std::filesystem::path chooseSlotFile();
+    // The system's Save dialog for one saved game, starting with the given name; empty when cancelled.
+    std::filesystem::path chooseSlotFileToWrite(const std::string &name);
+    // Whether the game (bin\ps2EntryRunner.exe) is running: the launcher does not write the save then.
+    bool gameRunning();
     // The launcher's own folder.
     std::filesystem::path launcherFolder();
     // A file built into the launcher (launcher.rc: the logo, the lettering); empty when missing.

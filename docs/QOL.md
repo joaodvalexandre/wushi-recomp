@@ -243,7 +243,9 @@ the host: `patches/0079`), removed when the section is done. The window title is
   from the Steam folder found in the registry, handle several Steam users, and offer the Steam Deck / controller
   layout (the game should start in Big Picture without the console window). The tool could also live as a script
   first (`tools/add_to_steam.py`, testable on synthetic VDF files on Linux).
-- [ ] **Save manager in the launcher** (added 2026-12-11, the user's request; later) - new. The game keeps more than
+- [ ] **Save manager in the launcher** (added 2026-12-11, the user's request; later) - part (2026-12-13: copy a saved
+  game to another slot or out of a backup, export and import one saved game (`.mksmslot`), the parts' check sums, no
+  writes while the game runs; left: the unlocks' layout, a Time column). The game keeps more than
   the gameplay saves: one file holds the nine saved games and another part (or file) the settings, the unlockables
   and the rest of the profile (the world data and header table, docs/research/2026-12-11-sound-options-and-language.md
   A4). A manager page that shows both: each saved game (character, progress, as the Continue row reads them), the

@@ -2833,6 +2833,23 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - the launcher's save manager
+
+From the design of 2026-12-12 (`docs/research/2026-12-12-save-manager.md`), the Saves page now: copies a saved game to
+another slot (Copy..., the target picked from the nine, a used one asked first), brings one saved game back from a
+backup ("Saved games in it...", the rest of the save kept), keeps one saved game in a file of its own and puts it back
+into any slot (Export... and Import...: `.mksmslot`, "MKSMSLOT", version 1, the record's CRC-32 and the 0x5430-byte
+record; refused when damaged, empty or not such a file), and shows the three parts of the file before the slots
+(header, options, world data) with their check sums, for bug reports. While the game runs (`ps2EntryRunner.exe` in
+the process list) the page writes nothing: the game keeps the save in memory and writes it whole. Every write backs
+the save up first, as before (`saves::copySlot`, `exportSlot`, `readSlotFile`, `importSlot`, `parts`).
+
+- Tests (launcher, synthetic saves): export of an empty slot refused, export and import into slot 9 (the record
+  identical, the CRC right), a damaged file refused, a whole save refused as a slot file, the parts' ranges; 354
+  checks.
+- The page drawn with a three-slot save (screenshot): rows with Copy, Export, Delete, empty rows with Import. Not
+  yet done by hand: a copy and an import loaded in the game.
+
 ## 2026-12-13 - Esc is the game's own key (`patches/0099`)
 
 Asked for: Esc must not close the game, and must be kept from the controls. raylib's exit key was Esc (and Esc was

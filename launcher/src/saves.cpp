@@ -111,6 +111,21 @@ namespace saves
         return static_cast<int>(std::count_if(slots.begin(), slots.end(), [](const Slot &slot) { return slot.used; }));
     }
 
+    namespace
+    {
+        Slot describe(const uint8_t *record)
+        {
+            Slot slot;
+            slot.used = le32(record + kUsedOffset) == 1u;
+            slot.coop = le32(record + kCoopOffset) != 0u;
+            slot.map = le32(record + kMapOffset);
+            slot.player = le32(record + kPlayerOffset);
+            slot.progress = le32(record + kProgressOffset);
+            slot.experience = le32(record + kExperienceOffset);
+            return slot;
+        }
+    }
+
     std::filesystem::path saveFilePath(const std::filesystem::path &mc0) { return mc0 / kSaveName / kSaveName; }
 
     SaveFile read(const std::filesystem::path &file)
@@ -125,16 +140,7 @@ namespace saves
             return save;
         save.crcOk = le32(data.data()) == crc(data.data() + 4, data.size() - 4u);
         for (uint32_t i = 0; i < kSlotCount; ++i)
-        {
-            const uint8_t *record = data.data() + kSlotsOffset + i * kSlotSize;
-            Slot &slot = save.slots[i];
-            slot.used = le32(record + kUsedOffset) == 1u;
-            slot.coop = le32(record + kCoopOffset) != 0u;
-            slot.map = le32(record + kMapOffset);
-            slot.player = le32(record + kPlayerOffset);
-            slot.progress = le32(record + kProgressOffset);
-            slot.experience = le32(record + kExperienceOffset);
-        }
+            save.slots[i] = describe(data.data() + kSlotsOffset + i * kSlotSize);
         return save;
     }
 
@@ -267,6 +273,117 @@ namespace saves
             return false;
         }
         return true;
+    }
+
+    bool exportSlot(const std::filesystem::path &file, int slot, const std::filesystem::path &out, std::string &error)
+    {
+        std::vector<uint8_t> data;
+        if (!readBytes(file, data) || data.size() != kFileSize)
+        {
+            error = "the save file is missing or not of the right size";
+            return false;
+        }
+        if (slot < 1 || slot > static_cast<int>(kSlotCount))
+        {
+            error = "no such saved game";
+            return false;
+        }
+        const uint8_t *record = data.data() + kSlotsOffset + static_cast<uint32_t>(slot - 1) * kSlotSize;
+        if (le32(record + kUsedOffset) != 1u)
+        {
+            error = "that saved game is empty";
+            return false;
+        }
+        std::vector<uint8_t> bytes(kSlotFileHeader + kSlotSize, 0);
+        std::memcpy(bytes.data(), "MKSMSLOT", 8);
+        put32(bytes.data() + 8, 1u);
+        put32(bytes.data() + 12, crc(record, kSlotSize));
+        std::memcpy(bytes.data() + kSlotFileHeader, record, kSlotSize);
+        if (!writeBytes(out, bytes))
+        {
+            error = "the file could not be written";
+            return false;
+        }
+        return true;
+    }
+
+    namespace
+    {
+        bool slotRecord(const std::filesystem::path &in, std::vector<uint8_t> &bytes, std::string &error)
+        {
+            if (!readBytes(in, bytes) || bytes.size() != kSlotFileHeader + kSlotSize ||
+                std::memcmp(bytes.data(), "MKSMSLOT", 8) != 0 || le32(bytes.data() + 8) != 1u)
+            {
+                error = "not a saved game file of this game";
+                return false;
+            }
+            const uint8_t *record = bytes.data() + kSlotFileHeader;
+            if (le32(bytes.data() + 12) != crc(record, kSlotSize))
+            {
+                error = "the saved game file is damaged";
+                return false;
+            }
+            if (le32(record + kUsedOffset) != 1u)
+            {
+                error = "the saved game file holds no saved game";
+                return false;
+            }
+            return true;
+        }
+    }
+
+    bool readSlotFile(const std::filesystem::path &in, Slot &slot, std::string &error)
+    {
+        std::vector<uint8_t> bytes;
+        if (!slotRecord(in, bytes, error))
+            return false;
+        const uint8_t *record = bytes.data() + kSlotFileHeader;
+        slot = describe(record);
+        return true;
+    }
+
+    bool importSlot(const std::filesystem::path &in, const std::filesystem::path &file, int toSlot,
+                    const std::filesystem::path &backupFolder, std::string &error)
+    {
+        std::vector<uint8_t> bytes, target;
+        if (!slotRecord(in, bytes, error))
+            return false;
+        if (!readBytes(file, target) || target.size() != kFileSize)
+        {
+            error = "the save file is missing or not of the right size";
+            return false;
+        }
+        if (toSlot < 1 || toSlot > static_cast<int>(kSlotCount))
+        {
+            error = "no such saved game";
+            return false;
+        }
+        if (backup(file, backupFolder, error).empty())
+            return false;
+        std::memcpy(target.data() + kSlotsOffset + static_cast<uint32_t>(toSlot - 1) * kSlotSize, bytes.data() + kSlotFileHeader,
+                    kSlotSize);
+        put32(target.data(), crc(target.data() + 4, target.size() - 4u));
+        if (!writeBytes(file, target))
+        {
+            error = "the save file could not be written (is the game running?)";
+            return false;
+        }
+        return true;
+    }
+
+    std::vector<Part> parts(const std::filesystem::path &file)
+    {
+        std::vector<Part> list = {{"Header", 0x4u, 0x40u}, {"Options", 0x44u, 0x660u}, {"World data (unlocks)", 0x6A4u, 0xC84u}};
+        std::vector<uint8_t> data;
+        if (!readBytes(file, data) || data.size() != kFileSize)
+            return {};
+        for (Part &part : list)
+        {
+            const uint8_t *p = data.data() + part.offset;
+            part.crc = crc(p, part.size);
+            part.empty = std::all_of(p, p + part.size, [](uint8_t b) { return b == 0; });
+        }
+        return list;
     }
 
     namespace

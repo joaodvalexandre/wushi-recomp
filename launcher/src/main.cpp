@@ -881,6 +881,14 @@ namespace
         double readAt = -100.0;
         std::vector<saves::CardFolder> cardFolders; // the chosen card's saves of this game
         std::filesystem::path card;
+        bool gameRunning = false; // the save is not written while the game runs (it writes it whole from memory)
+        // a saved game to copy, waiting for its target slot: from a save file (this one or a backup) or a .mksmslot
+        std::filesystem::path copyFrom;
+        int copySlot = 0; // 0: copyFrom is a .mksmslot file
+        std::string copyLabel;
+        bool openCopy = false, openBackupSlots = false;
+        saves::SaveFile backupSave;
+        std::filesystem::path backupFile;
     } g_saves;
 
     std::filesystem::path backupFolder() { return g_app.paths.root / "saves" / "backups"; }
@@ -893,8 +901,110 @@ namespace
         g_saves.readAt = GetTime();
         g_saves.save = saves::read(saves::saveFilePath(mc0Folder()));
         g_saves.backups = saves::listBackups(backupFolder());
+        g_saves.gameRunning = launcher::gameRunning();
         if (g_saves.rooms.empty())
             g_saves.rooms = saves::roomNames(g_app.paths.game / launcher::kGameElf);
+    }
+
+    // a .mksmslot file into saved game `slot` (asked first when it is used)
+    void importSlotFile(const std::filesystem::path &file, int slot)
+    {
+        const std::filesystem::path in = launcher::chooseSlotFile();
+        if (in.empty())
+            return;
+        saves::Slot described;
+        std::string error;
+        if (!saves::readSlotFile(in, described, error))
+        {
+            setStatus("Not imported: " + error + ".");
+            return;
+        }
+        if (g_saves.save.slots[size_t(slot - 1)].used &&
+            !launcher::askYesNo("Replace a saved game", "Saved game " + std::to_string(slot) + " is used. Replace it? A backup of the save file is made first."))
+            return;
+        setStatus(saves::importSlot(in, file, slot, backupFolder(), error)
+                      ? "Saved game " + std::to_string(slot) + " brought in from " + in.filename().u8string() + "."
+                      : "Not imported: " + error + ".");
+        readSaves(true);
+    }
+
+    // the popups of a copy: the backup's saved games, then the target slot
+    void copySlotPopups(const std::filesystem::path &file)
+    {
+        if (g_saves.openBackupSlots)
+        {
+            ImGui::OpenPopup("Saved games of the backup");
+            g_saves.openBackupSlots = false;
+        }
+        if (ImGui::BeginPopupModal("Saved games of the backup", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextUnformatted(g_saves.backupFile.filename().u8string().c_str());
+            ImGui::Spacing();
+            if (!g_saves.backupSave.sizeOk)
+                ImGui::TextDisabled("This backup is not a save file of the right size.");
+            for (uint32_t i = 0; i < saves::kSlotCount; ++i)
+            {
+                const saves::Slot &slot = g_saves.backupSave.slots[i];
+                if (!slot.used)
+                    continue;
+                const std::string name = saves::characterName(slot.player);
+                const auto room = g_saves.rooms.find(slot.map);
+                const std::string text = std::to_string(i + 1) + ".  " + (name.empty() ? "-" : name) + ", " +
+                                         (room != g_saves.rooms.end() ? room->second : "-") + ", " + std::to_string(slot.progress) + " %";
+                if (ImGui::Selectable(text.c_str(), false, 0, ImVec2(420.0f, 26.0f)))
+                {
+                    g_saves.copyFrom = g_saves.backupFile;
+                    g_saves.copySlot = static_cast<int>(i + 1);
+                    g_saves.copyLabel = "saved game " + std::to_string(i + 1) + " of the backup";
+                    g_saves.openCopy = true;
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            ImGui::Spacing();
+            if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f)))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        if (g_saves.openCopy)
+        {
+            ImGui::OpenPopup("Copy a saved game");
+            g_saves.openCopy = false;
+        }
+        if (ImGui::BeginPopupModal("Copy a saved game", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::Text("Copy %s to:", g_saves.copyLabel.c_str());
+            ImGui::Spacing();
+            for (uint32_t i = 0; i < saves::kSlotCount; ++i)
+            {
+                const int target = static_cast<int>(i + 1);
+                if (g_saves.copyFrom == file && g_saves.copySlot == target)
+                    continue;
+                const saves::Slot &slot = g_saves.save.slots[i];
+                std::string text = "Slot " + std::to_string(target) + ":  ";
+                if (slot.used)
+                {
+                    const std::string name = saves::characterName(slot.player);
+                    text += (name.empty() ? "-" : name) + ", " + std::to_string(slot.progress) + " % (replaced)";
+                }
+                else
+                    text += "empty";
+                if (ImGui::Selectable(text.c_str(), false, 0, ImVec2(360.0f, 26.0f)) &&
+                    (!slot.used || launcher::askYesNo("Replace a saved game", "Saved game " + std::to_string(target) +
+                                                                                  " is used. Replace it? A backup of the save file is made first.")))
+                {
+                    std::string error;
+                    setStatus(saves::copySlot(g_saves.copyFrom, g_saves.copySlot, file, target, backupFolder(), error)
+                                  ? "Copied " + g_saves.copyLabel + " to slot " + std::to_string(target) + " (a backup is in saves\\backups)."
+                                  : "Not copied: " + error + ".");
+                    readSaves(true);
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+            ImGui::Spacing();
+            if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f)))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
     }
 
     void savesPage()
@@ -903,8 +1013,12 @@ namespace
         const std::filesystem::path file = saves::saveFilePath(mc0Folder());
         heading("Saved games");
         ImGui::SameLine(0.0f, 16.0f);
-        ImGui::TextDisabled("Close the game before changing them here.");
+        if (g_saves.gameRunning)
+            ImGui::TextColored(kGold, "The game is running: close it to change the saved games here.");
+        else
+            ImGui::TextDisabled("Copy a saved game to another slot, or keep one in a file of its own.");
         const saves::SaveFile &save = g_saves.save;
+        ImGui::BeginDisabled(g_saves.gameRunning);
         if (!save.exists)
             ImGui::TextUnformatted("No save data yet: the game makes it the first time it saves.");
         else if (!save.sizeOk)
@@ -922,7 +1036,7 @@ namespace
                 ImGui::TableSetupColumn("Progress", ImGuiTableColumnFlags_WidthFixed, 80.0f);
                 ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthFixed, 80.0f);
                 ImGui::TableSetupColumn("Experience", ImGuiTableColumnFlags_WidthFixed, 100.0f);
-                ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+                ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 225.0f);
                 ImGui::TableHeadersRow();
                 for (uint32_t i = 0; i < saves::kSlotCount; ++i)
                 {
@@ -934,6 +1048,15 @@ namespace
                     {
                         ImGui::TableNextColumn();
                         ImGui::TextDisabled("empty");
+                        for (int column = 0; column < 4; ++column)
+                            ImGui::TableNextColumn();
+                        ImGui::TableNextColumn();
+                        ImGui::PushID(static_cast<int>(i));
+                        if (ImGui::SmallButton("Import..."))
+                            importSlotFile(file, static_cast<int>(i + 1));
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("Put a saved game kept in a file (.mksmslot) here");
+                        ImGui::PopID();
                         continue;
                     }
                     ImGui::TableNextColumn();
@@ -950,6 +1073,27 @@ namespace
                     ImGui::Text("%u", slot.experience);
                     ImGui::TableNextColumn();
                     ImGui::PushID(static_cast<int>(i));
+                    if (ImGui::SmallButton("Copy..."))
+                    {
+                        g_saves.copyFrom = file;
+                        g_saves.copySlot = static_cast<int>(i + 1);
+                        g_saves.copyLabel = "saved game " + std::to_string(i + 1) + (name.empty() ? "" : " (" + name + ")");
+                        g_saves.openCopy = true;
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Export..."))
+                    {
+                        const std::filesystem::path out = launcher::chooseSlotFileToWrite(
+                            (name.empty() ? std::string("saved-game") : name) + " - " + std::to_string(slot.progress) + "%.mksmslot");
+                        std::string error;
+                        if (!out.empty())
+                            setStatus(saves::exportSlot(file, static_cast<int>(i + 1), out, error)
+                                          ? "Saved game " + std::to_string(i + 1) + " kept in " + out.filename().u8string() + "."
+                                          : "Not exported: " + error + ".");
+                    }
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("Keep this saved game in a file of its own (.mksmslot)");
+                    ImGui::SameLine();
                     if (ImGui::SmallButton("Delete") &&
                         launcher::askYesNo("Delete saved game", "Delete saved game " + std::to_string(i + 1) +
                                                                     "? A backup of the save file is made first."))
@@ -966,7 +1110,19 @@ namespace
                 ImGui::EndTable();
             }
             ImGui::PopStyleVar();
+            if (ImGui::TreeNode("Parts of the save file"))
+            {
+                ImGui::TextDisabled("Their check sums, to tell what a change touched (a bug report can name them).");
+                for (const saves::Part &part : saves::parts(file))
+                {
+                    ImGui::TextUnformatted(part.name);
+                    ImGui::SameLine(220.0f);
+                    ImGui::Text("%08X%s", part.crc, part.empty ? "  (empty)" : "");
+                }
+                ImGui::TreePop();
+            }
         }
+        copySlotPopups(file);
         ImGui::Spacing();
         ImGui::BeginDisabled(!save.exists);
         if (ImGui::Button("Back up now"))
@@ -1020,6 +1176,14 @@ namespace
                                                                                      : "Not restored: " + error + ".");
                 readSaves(true);
             }
+            if (ImGui::Button("Saved games in it..."))
+            {
+                g_saves.backupFile = picked->file;
+                g_saves.backupSave = saves::read(picked->file);
+                g_saves.openBackupSlots = true;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Bring back one saved game of this backup, keeping the rest of the save as it is");
             ImGui::TextDisabled("%zu backups, the newest first.", g_saves.backups.size());
         }
         ImGui::PopItemWidth();
@@ -1076,6 +1240,7 @@ namespace
             ImGui::PopID();
         }
         ImGui::EndGroup();
+        ImGui::EndDisabled(); // the game running
     }
 
     std::filesystem::path packsFolder() { return g_app.paths.root / "Packs"; }

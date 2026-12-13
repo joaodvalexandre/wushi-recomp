@@ -365,6 +365,35 @@ namespace
             std::filesystem::remove_all(backups);
             writeAll(file, makeSave());
         }
+        // one saved game in a file of its own, and back into another slot
+        {
+            const std::filesystem::path slotFile = scratch / "kung-lao.mksmslot";
+            CHECK(!saves::exportSlot(file, 1, slotFile, error) && error == "that saved game is empty");
+            CHECK(saves::exportSlot(file, 2, slotFile, error));
+            CHECK(std::filesystem::file_size(slotFile) == saves::kSlotFileHeader + saves::kSlotSize);
+            saves::Slot described;
+            CHECK(saves::readSlotFile(slotFile, described, error) && described.used && described.coop && described.map == 0x65 &&
+                  described.experience == 1234);
+            CHECK(saves::importSlot(slotFile, file, 9, backups, error));
+            const saves::SaveFile after = saves::read(file);
+            CHECK(after.crcOk && after.usedCount() == 2 && after.slots[8].experience == 1234);
+            CHECK(readAll(file).compare(saves::kSlotsOffset + 8 * saves::kSlotSize, saves::kSlotSize, readAll(file),
+                                        saves::kSlotsOffset + saves::kSlotSize, saves::kSlotSize) == 0);
+            std::string damaged = readAll(slotFile);
+            damaged[saves::kSlotFileHeader + 0x100] ^= 0x55;
+            writeAll(scratch / "damaged.mksmslot", std::vector<uint8_t>(damaged.begin(), damaged.end()));
+            CHECK(!saves::importSlot(scratch / "damaged.mksmslot", file, 3, backups, error) && error == "the saved game file is damaged");
+            CHECK(!saves::readSlotFile(file, described, error)); // a whole save is not a saved game file
+            CHECK(!saves::importSlot(slotFile, file, 10, backups, error));
+            // the parts
+            const std::vector<saves::Part> partList = saves::parts(file);
+            CHECK(partList.size() == 3 && partList[0].offset == 4 && partList[2].offset + partList[2].size == saves::kSlotsOffset);
+            CHECK(saves::parts(scratch / "missing").empty());
+            std::filesystem::remove(slotFile);
+            std::filesystem::remove(scratch / "damaged.mksmslot");
+            std::filesystem::remove_all(backups);
+            writeAll(file, makeSave());
+        }
         CHECK(!saves::deleteSlot(file, 1, backups, error)); // empty
         CHECK(saves::listBackups(backups).empty());
         CHECK(saves::deleteSlot(file, 2, backups, error));

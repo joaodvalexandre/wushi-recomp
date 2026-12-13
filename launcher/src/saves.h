@@ -69,6 +69,29 @@ namespace saves
     bool copySlot(const std::filesystem::path &from, int fromSlot, const std::filesystem::path &to, int toSlot,
                   const std::filesystem::path &backupFolder, std::string &error);
 
+    // One saved game in a file of its own (.mksmslot), to keep it apart or give it to someone: "MKSMSLOT", a version
+    // (1, little endian), the record's CRC-32 (crc() of the record), then the record (kSlotSize bytes).
+    constexpr const char *kSlotFileExtension = ".mksmslot";
+    constexpr uint32_t kSlotFileHeader = 16u;
+    // Writes saved game `slot` (1 to 9) of `file` to `out`; refuses an empty one.
+    bool exportSlot(const std::filesystem::path &file, int slot, const std::filesystem::path &out, std::string &error);
+    // Reads a .mksmslot file's record (checked: header, size, CRC, used) and describes it.
+    bool readSlotFile(const std::filesystem::path &in, Slot &slot, std::string &error);
+    // Puts the saved game of a .mksmslot file into saved game `toSlot` of `file`, after a backup of it.
+    bool importSlot(const std::filesystem::path &in, const std::filesystem::path &file, int toSlot,
+                    const std::filesystem::path &backupFolder, std::string &error);
+
+    // The parts of the save file (docs/research/2026-12-12-save-manager.md), for the page and bug reports: each part's
+    // CRC-32 (crc()) and whether it is all zeros.
+    struct Part
+    {
+        const char *name;
+        uint32_t offset, size;
+        uint32_t crc = 0;
+        bool empty = true;
+    };
+    std::vector<Part> parts(const std::filesystem::path &file);
+
     // The game's sound settings, in its options block at the start of the save file (0x44 to 0x6A3, copied to and
     // from RAM 0x5C3F80; docs/research/2026-12-11-sound-options-and-language.md). The game applies them at boot.
     constexpr uint32_t kMusicOffset = 0x48u;   // float, 0 to 1

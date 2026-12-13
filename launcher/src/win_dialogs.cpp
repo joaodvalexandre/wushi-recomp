@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 
 namespace launcher
 {
@@ -43,6 +44,44 @@ namespace launcher
     std::filesystem::path chooseMemoryCard()
     {
         return chooseFile(L"PCSX2 memory card (*.ps2)\0*.ps2\0All files (*.*)\0*.*\0", L"Choose a PCSX2 memory card");
+    }
+
+    std::filesystem::path chooseSlotFile()
+    {
+        return chooseFile(L"Saved game (*.mksmslot)\0*.mksmslot\0All files (*.*)\0*.*\0", L"Choose a saved game");
+    }
+
+    std::filesystem::path chooseSlotFileToWrite(const std::string &name)
+    {
+        wchar_t file[MAX_PATH * 4] = L"";
+        const std::wstring initial = wide(name);
+        wcsncpy_s(file, initial.c_str(), _TRUNCATE);
+        OPENFILENAMEW dialog{};
+        dialog.lStructSize = sizeof(dialog);
+        dialog.hwndOwner = GetActiveWindow();
+        dialog.lpstrFilter = L"Saved game (*.mksmslot)\0*.mksmslot\0";
+        dialog.lpstrDefExt = L"mksmslot";
+        dialog.lpstrFile = file;
+        dialog.nMaxFile = static_cast<DWORD>(sizeof(file) / sizeof(file[0]));
+        dialog.lpstrTitle = L"Save the saved game as";
+        dialog.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        if (!GetSaveFileNameW(&dialog))
+            return {};
+        return std::filesystem::path(file);
+    }
+
+    bool gameRunning()
+    {
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snapshot == INVALID_HANDLE_VALUE)
+            return false;
+        PROCESSENTRY32W entry{};
+        entry.dwSize = sizeof(entry);
+        bool running = false;
+        for (BOOL more = Process32FirstW(snapshot, &entry); more && !running; more = Process32NextW(snapshot, &entry))
+            running = _wcsicmp(entry.szExeFile, L"ps2EntryRunner.exe") == 0;
+        CloseHandle(snapshot);
+        return running;
     }
 
     std::filesystem::path chooseModFile()
