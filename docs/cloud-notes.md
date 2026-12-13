@@ -28,5 +28,17 @@ The held-key-across-a-menu-change behaviour and the wall-clock 250 ms window (se
 `scripts\build.cmd -Tests`; in Ko-op press buttons on pad 2: player 1's prompts must stay on the keyboard's icons;
 unplug the gamepad: the prompts return to the keyboard.
 
+# Cloud notes - 2026-12-13, task 29 (GS hardware renderer research)
+
+Branch `cloud/2026-12-13-gs-hw-renderer`, from `origin/vu1-native`. Research only, no code.
+
+## Done
+`docs/research/2026-12-13-gs-hardware-renderer.md`. Limit: PCSX2's code could not be fetched from the cloud, so its
+parts are from knowledge (marked M/L in the note).
+
+## Verify on Windows
+Open the PCSX2 files named in the note's feature table and correct any name that moved; run the six cheap checks at
+the end of the note on a `MKSM_GS_DUMP`.
+
 ## Board
 Nothing changes.

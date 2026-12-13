@@ -3088,3 +3088,13 @@ device rule `deviceAfter`; patch `0110` fixes player 2's gamepad changing player
 gamepad leaving gamepad prompts, and a gamepad button on a stick binding not counting as the gamepad used. Verified
 by `ps2x_tests` on Linux (557/557). Not verified: the real devices. Findings left open (held keys across a menu
 change, the 250 ms window at low frame rates): `docs/research/2026-12-13-pad-bindings-review.md`.
+
+## 2026-12-13 (cloud): GS hardware renderer research
+
+`docs/research/2026-12-13-gs-hardware-renderer.md`: feature table of the GS against a modern GPU API (ranked with the
+design note's census), upscaling problems, the texture cache a single game needs, the API choice (OpenGL 4.5 in
+raylib's context) and an eleven-step order. **Not verified against PCSX2's source**: the cloud's fetch of github.com
+was refused, so PCSX2 statements come from knowledge (medium/low) and its function names may have drifted; the
+repository-side statements come from the repo's own docs and code. Open questions for the first dumps: alpha above
+0x80 under the design's raw/128 storage, frame mask 7F000000, the Z24 page order when depth is read as colour, the
+pixel-centre convention, mipmapped draws.
