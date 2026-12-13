@@ -11,7 +11,7 @@
 #include "bc7decomp.h"
 #include "gs_texture_cache.h"
 #include "cd_disc_map.h"
-#include "ps2_pad_bindings.h"
+#include "control_actions.h"
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -198,17 +199,31 @@ namespace
         CHECK(!launcher::gameInstalled(scratch / "nothing", &why) && !why.empty());
     }
 
-    // the settings table's controls rows are the runtime's bindings, with the same defaults
+    // the settings table's controls rows are the Controls page's actions, each the runtime's binding of its button
+    // (the menu ones its menu binding), with the same defaults
     void testControls()
     {
-        for (const PS2PadBindings::ButtonInfo &button : PS2PadBindings::kButtons)
+        std::set<std::string> keys;
+        for (const control_actions::Action &action : control_actions::kActions)
         {
-            const mksm_settings::Setting *setting = mksm_settings::findSetting(std::string("controls.") + button.name);
-            CHECK(setting && std::string(setting->environment) == button.environment &&
-                  std::string(setting->defaultValue) == button.defaults);
+            CHECK(keys.insert(action.key).second);
+            const mksm_settings::Setting *setting = mksm_settings::findSetting(control_actions::settingKey(action));
+            CHECK(setting && std::string(setting->environment) == control_actions::environment(action) &&
+                  std::string(setting->defaultValue) == control_actions::defaults(action));
+            CHECK(!action.menu || PS2PadBindings::menuButton(action.button));
             PS2PadBindings::Binding b;
-            CHECK(PS2PadBindings::parse(button.defaults, b) && PS2PadBindings::format(b) == button.defaults);
+            CHECK(PS2PadBindings::parse(control_actions::defaults(action), b) &&
+                  PS2PadBindings::format(b) == control_actions::defaults(action));
         }
+        // every controls row is an action, besides player2
+        for (const mksm_settings::Setting &setting : mksm_settings::kSettings)
+        {
+            const std::string key = setting.key;
+            if (key.rfind("controls.", 0) == 0 && key != "controls.player2")
+                CHECK(keys.count(key.substr(9)) == 1);
+        }
+        CHECK(control_actions::liveIn(control_actions::kActions[0], false) &&
+              !control_actions::liveIn(control_actions::kActions[0], true)); // move up: the menus have their own
         CHECK(mksm_settings::findSetting("controls.player2") != nullptr);
     }
 

@@ -2833,6 +2833,31 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - controls by the game's actions, menus apart (`patches/0097`)
+
+Asked for: the controls named by the game's actions, not by the PS2's buttons, and the menu controls apart from the
+gameplay ones. The settings are now `controls.<action>` (`jump`, `quick_attack`, `launch_attack`, `power_attack`,
+`special`, `throw`, `block`, `fatality`, `camera_mode`, `game_menu`, `pause`, `move_*`), each setting the
+`PS2X_PAD_<BUTTON>` of the button that does it (`launcher/src/control_actions.h`; the names from the game's tutorial
+text: Cross jump, Square quick attacks, Triangle launching attacks, Circle power attacks, R1 special moves and wall
+runs, R2 throw / pick up / activate, L2 lock-on and block, L1 fatality, R3 camera modes, Start the game menu, Select
+the pause menu; L3 does nothing and has no row). The menus have their own: `controls.menu_up/down/left/right`,
+`menu_accept` (Cross), `menu_back` (Triangle, the pause menu's "Exit" and the front end's "Back"), `menu_delete`
+(Square, the port's Delete on Load Game), from `PS2X_PAD_MENU_<BUTTON>` (`ps2_pad_bindings.h`: the d-pad and the four
+face buttons, their defaults the gameplay's; the other buttons keep their gameplay binding in menus). The pad reads
+the menu bindings while `PSPadBackend::markMenu()` was called in the last 250 ms: the override module calls it from
+the front end's screen render (0x377EB8, every front-end frame) and the engine's list drawing (0x1981A8, the pause
+menu), both hooks now installed always. `MKSM_TRACE_MENU=1` logs each switch (`[mksm-menu]`). The launcher's Controls
+page has two parts, Gameplay controls and Menu controls, with gamepad buttons shown by place (Bottom face button,
+Left bumper, Right stick click, Back / View); a key or button shared by two actions live at the same time shows gold.
+In-game messages ("Press X to continue") are not menus: the Jump keys answer them.
+
+- Tests: the bindings test checks the menu variables and fallbacks (553/553); the launcher checks that each action's
+  setting is its button's (menu) variable with the same default, and every controls row is an action (302 checks).
+- Run (`MKSM_TRACE_MENU=1`, Continue then Select twice): menu controls on at the front end, off when Wu Shi Map 06
+  loaded (31.6 s), on when the pause menu opened (list), off when it closed. The Controls page drawn (screenshot).
+  Not checked by hand yet: a remapped menu key against a remapped gameplay key in the game.
+
 ## 2026-12-13 - remappable controls (`patches/0096`)
 
 The game reads the pad through upstream's `PSPadBackend::readState` (`ps2_pad.cpp`; `Pad.cpp`'s own mapping is only

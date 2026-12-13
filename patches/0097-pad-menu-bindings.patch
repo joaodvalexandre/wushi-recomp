@@ -1,0 +1,162 @@
+diff --git a/ps2xRuntime/include/runtime/ps2_pad.h b/ps2xRuntime/include/runtime/ps2_pad.h
+index 96c2585..d0f9e68 100644
+--- a/ps2xRuntime/include/runtime/ps2_pad.h
++++ b/ps2xRuntime/include/runtime/ps2_pad.h
+@@ -12,6 +12,7 @@ public:
+ 
+     bool readState(int port, int slot, uint8_t *data, size_t size);
+     static void reloadBindings(); // MKSM: PS2X_PAD_<BUTTON> read again at the next read (ps2_pad_bindings.h)
++    static void markMenu(); // MKSM: a menu is open: the menu bindings (PS2X_PAD_MENU_<BUTTON>) apply for the next 250 ms
+ };
+ 
+ #endif
+diff --git a/ps2xRuntime/include/runtime/ps2_pad_bindings.h b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+index 0d60d84..3379a47 100644
+--- a/ps2xRuntime/include/runtime/ps2_pad_bindings.h
++++ b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+@@ -201,6 +201,39 @@ namespace PS2PadBindings
+         }
+         return m;
+     }
++
++    // MKSM: menus have bindings of their own, used while the game says a menu is open (PSPadBackend::markMenu): the
++    // d-pad and the four face buttons, from PS2X_PAD_MENU_<BUTTON> (the same defaults as the gameplay's); the other
++    // buttons keep their gameplay binding in menus too.
++    inline bool menuButton(int button) { return button >= Up && button <= Triangle; }
++
++    inline std::string menuEnvironment(int button)
++    {
++        return std::string("PS2X_PAD_MENU_") + (kButtons[button].environment + std::strlen("PS2X_PAD_"));
++    }
++
++    inline Map menuFromEnvironment(const Map &gameplay, std::string *problems = nullptr)
++    {
++        Map m = gameplay;
++        const Map base = defaults();
++        for (int i = 0; i < Count; ++i)
++        {
++            if (!menuButton(i))
++                continue;
++            m.buttons[i] = base.buttons[i];
++            const std::string name = menuEnvironment(i);
++            const char *v = std::getenv(name.c_str());
++            if (!v)
++                continue;
++            Binding b;
++            std::string bad;
++            if (parse(v, b, &bad))
++                m.buttons[i] = b;
++            else if (problems)
++                *problems += std::string(problems->empty() ? "" : ", ") + name + ": " + bad;
++        }
++        return m;
++    }
+ }
+ 
+ #endif
+diff --git a/ps2xRuntime/src/lib/ps2_pad.cpp b/ps2xRuntime/src/lib/ps2_pad.cpp
+index 29df615..4d03dd6 100644
+--- a/ps2xRuntime/src/lib/ps2_pad.cpp
++++ b/ps2xRuntime/src/lib/ps2_pad.cpp
+@@ -2,6 +2,7 @@
+ #include "ps2_host_backend.h"
+ #include "runtime/ps2_pad_bindings.h" // MKSM
+ #include <atomic>
++#include <chrono>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+@@ -32,7 +33,7 @@ namespace
+ }
+ 
+ // MKSM: the bindings of ps2_pad_bindings.h (PS2X_PAD_<BUTTON>, read again after reloadBindings()); the keyboard and the
+-// gamepad press together; player 1 (port 0) has the keyboard and the first gamepad, player 2 (port 1) the second
++// gamepad press together; while a menu is open (markMenu() in the last 250 ms) the menu bindings apply; player 1 (port 0) has the keyboard and the first gamepad, player 2 (port 1) the second
+ // gamepad (PS2X_PAD_PLAYER2=pad1: the first gamepad, player 1 keeping the keyboard alone).
+ static_assert(KEY_SPACE == 32 && KEY_A == 65 && KEY_ESCAPE == 256 && KEY_F1 == 290 && KEY_KP_0 == 320 &&
+                   KEY_LEFT_SHIFT == 340 && KEY_KB_MENU == 348,
+@@ -59,22 +60,33 @@ namespace
+     std::atomic<bool> g_bindingsStale{true};
+     std::mutex g_bindingsMutex;
+     PS2PadBindings::Map g_bindings;
++    PS2PadBindings::Map g_menuBindings;
++    std::atomic<int64_t> g_menuUntil{0};
++
++    int64_t nowMs()
++    {
++        return std::chrono::duration_cast<std::chrono::milliseconds>(
++                   std::chrono::steady_clock::now().time_since_epoch())
++            .count();
++    }
+     bool g_player2FirstPad = false;
+ 
+-    const PS2PadBindings::Map &currentBindings()
++    const PS2PadBindings::Map &currentBindings(bool menu)
+     {
+         if (g_bindingsStale.exchange(false))
+         {
+             std::string problems;
+             PS2PadBindings::Map map = PS2PadBindings::fromEnvironment(&problems);
++            PS2PadBindings::Map menu = PS2PadBindings::menuFromEnvironment(map, &problems);
+             const char *player2 = std::getenv("PS2X_PAD_PLAYER2");
+             std::lock_guard<std::mutex> lock(g_bindingsMutex);
+             g_bindings = map;
++            g_menuBindings = menu;
+             g_player2FirstPad = player2 && std::strcmp(player2, "pad1") == 0;
+             if (!problems.empty())
+                 std::fprintf(stderr, "[pad] bindings not understood, defaults kept: %s\n", problems.c_str());
+         }
+-        return g_bindings;
++        return menu ? g_menuBindings : g_bindings;
+     }
+ }
+ 
+@@ -83,6 +95,11 @@ void PSPadBackend::reloadBindings()
+     g_bindingsStale = true;
+ }
+ 
++void PSPadBackend::markMenu()
++{
++    g_menuUntil = nowMs() + 250;
++}
++
+ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+ {
+     if (!data || size < 32)
+@@ -95,7 +112,7 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+     data[3] = 0xFF;
+     data[4] = data[5] = data[6] = data[7] = kPadStickCenter;
+ 
+-    const PS2PadBindings::Map &bindings = currentBindings();
++    const PS2PadBindings::Map &bindings = currentBindings(nowMs() < g_menuUntil.load());
+     const bool keyboard = port == 0;
+     const int gamepad = port == 0 ? (g_player2FirstPad ? -1 : 0) : (g_player2FirstPad ? 0 : port);
+     const bool useGamepad = gamepad >= 0 && IsGamepadAvailable(gamepad);
+diff --git a/ps2xTest/src/pad_input_tests.cpp b/ps2xTest/src/pad_input_tests.cpp
+index 316d2c7..c2f65bc 100644
+--- a/ps2xTest/src/pad_input_tests.cpp
++++ b/ps2xTest/src/pad_input_tests.cpp
+@@ -636,6 +636,23 @@ void register_pad_input_tests()
+             t.IsTrue(m.buttons[Circle] == d.buttons[Circle] && problems.find("PS2X_PAD_CIRCLE") != std::string::npos,
+                      "a variable that does not parse: the default kept, the problem named");
+             t.IsTrue(m.buttons[Square] == d.buttons[Square], "the others: their defaults");
++
++            // MKSM: patch 0097: the menus' own bindings
++            t.IsTrue(menuEnvironment(Cross) == "PS2X_PAD_MENU_CROSS", "a menu button's variable");
++            t.IsTrue(menuButton(Up) && menuButton(Triangle) && !menuButton(L1) && !menuButton(Start),
++                     "the menus rebind the d-pad and the face buttons");
++            setVariable("PS2X_PAD_MENU_TRIANGLE", "BACKSPACE PAD_EAST");
++            setVariable("PS2X_PAD_MENU_SQUARE", "NOT_A_KEY");
++            problems.clear();
++            const Map menu = menuFromEnvironment(m, &problems);
++            setVariable("PS2X_PAD_MENU_TRIANGLE", nullptr);
++            setVariable("PS2X_PAD_MENU_SQUARE", nullptr);
++            t.IsTrue(format(menu.buttons[Triangle]) == "BACKSPACE PAD_EAST", "a menu button from its variable");
++            t.IsTrue(menu.buttons[Cross] == d.buttons[Cross], "a menu button without a variable: its default, not the gameplay's");
++            t.IsTrue(menu.buttons[Square] == d.buttons[Square] && problems.find("PS2X_PAD_MENU_SQUARE") != std::string::npos,
++                     "a menu variable that does not parse: the default kept, the problem named");
++            t.IsTrue(menu.buttons[L1] == m.buttons[L1] && menu.buttons[Start] == m.buttons[Start],
++                     "the other buttons: the gameplay's bindings");
+         });
+     });
+ }

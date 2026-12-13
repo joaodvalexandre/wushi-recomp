@@ -28,6 +28,7 @@
 #include "settings_live.h"
 #include "settings_file.h"
 #include "runtime/gs/gs_texture_replacements.h"
+#include "runtime/ps2_pad.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -2923,8 +2924,11 @@ namespace
 
     void optionDrawBefore(uint8_t *, R5900Context *) {}
 
+    void markMenuOpen(const char *by);
+
     void listDrawBefore(uint8_t *rdram, R5900Context *ctx)
     {
+        markMenuOpen("list");
         const uint32_t descriptor = getRegU32(ctx, 5) & 0x1FFFFFFFu;
         if (descriptor != kOptionListDescriptor || g_pcRowTable == 0u || g_windowTable == 0u ||
             readU32(rdram, kOptionListRows) != g_pcRowTable)
@@ -3787,6 +3791,7 @@ namespace
 
     void screenRenderBefore(uint8_t *rdram, R5900Context *ctx)
     {
+        markMenuOpen("screen");
         if ((getRegU32(ctx, 4) & 0x1FFFFFFFu) == kConfirmDialog && g_quitDialog && g_quitTitle != 0u)
             if (const uint32_t entry = textEntry(rdram, kTextDialogTitle))
             {
@@ -5494,6 +5499,57 @@ namespace
         std::fprintf(stderr, "[mksm-threads] watching the threads every %s s\n", every);
     }
 
+    // The menus have controls of their own (the launcher's Controls page, settings menu.*; patches/0097): the pad
+    // reads the menu bindings while a menu was drawn in the last 250 ms. A menu is the front end's screens (rendered
+    // through 0x377EB8 every frame, also the dialogs) and any list the engine draws (0x1981A8: the pause menu, the
+    // in-game menus). Both hooks do nothing else when their features are off. MKSM_TRACE_MENU=1 logs each start
+    // and end of a menu stretch ([mksm-menu], with the hook that marked it).
+    bool g_traceMenu = false;
+    std::atomic<int64_t> g_menuLastMark{0};
+
+    int64_t menuClockMs()
+    {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    }
+
+    void markMenuOpen(const char *by)
+    {
+        PSPadBackend::markMenu();
+        if (!g_traceMenu)
+            return;
+        const int64_t now = menuClockMs();
+        const int64_t last = g_menuLastMark.exchange(now);
+        if (now - last > 250)
+            std::fprintf(stderr, "[mksm-menu] menu controls on (%s, screen 0x%06X)\n", by, g_lastScreen);
+    }
+
+    void menuTraceLoop()
+    {
+        bool on = false;
+        for (;;)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            const bool now = menuClockMs() - g_menuLastMark.load() <= 250;
+            if (on && !now)
+                std::fprintf(stderr, "[mksm-menu] menu controls off\n");
+            on = now;
+        }
+    }
+
+    void installMenuControls(PS2Runtime &runtime)
+    {
+        const char *trace = std::getenv("MKSM_TRACE_MENU");
+        g_traceMenu = trace && std::strcmp(trace, "0") != 0;
+        if (!g_listDrawHook.original)
+            installGuestHook(runtime, g_listDrawHook, hookedCall<listDrawBefore, listDrawAfter, &g_listDrawHook>);
+        if (!g_screenRenderHook.original)
+            installGuestHook(runtime, g_screenRenderHook,
+                             hookedCall<screenRenderBefore, screenRenderAfter, &g_screenRenderHook>);
+        if (g_traceMenu)
+            std::thread(menuTraceLoop).detach();
+    }
+
     void applyMksmOverrides(PS2Runtime &runtime)
     {
         // The VU1 programs translated ahead of time (vu1_runtime.cpp, MKSM_VU1).
@@ -5537,6 +5593,7 @@ namespace
         installPcOptionRows(runtime);
         installFontLabels(runtime);
         installWide2d(runtime);
+        installMenuControls(runtime);
         installUnlockAll(runtime);
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);

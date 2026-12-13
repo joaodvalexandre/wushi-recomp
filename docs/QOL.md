@@ -77,8 +77,8 @@ the host: `patches/0079`), removed when the section is done. The window title is
 ## 3. Controls
 
 - [ ] **Remappable controller, keyboard and mouse** (primary and alternate key per action) - part (2026-12-13):
-  keyboard and gamepad remappable (`patches/0096`; two keys and a gamepad button per PS2 button in `settings.ini`,
-  the launcher's Controls page); the keyboard and the gamepad press together; player 2 on the second gamepad. Left:
+  keyboard and gamepad remappable (`patches/0096`, `0097`; two keys and a gamepad button per game action in
+  `settings.ini`, gameplay and menu controls apart, the launcher's Controls page); the keyboard and the gamepad press together; player 2 on the second gamepad. Left:
   a controls page in the game's own menus, the sticks on keys, the mouse.
 - [ ] **Mouse in the game's menus** (added 2026-12-09, the user's request) - new. Pointer hover highlights an entry,
   left click accepts, right click goes back, wheel scrolls lists (Load Game, Kontent). The menus are tables of
