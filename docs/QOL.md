@@ -91,7 +91,8 @@ the host: `patches/0079`), removed when the section is done. The window title is
   key names on the keyboard, Xbox names on other pads, `patches/0100`, `controls.prompts`; left: icon pictures, the
   Xbox version's from a player's copy, keycaps for the keyboard in the same style). The icons in the
   game's text and HUD (Cross, R2 Activate, the pause menu's footer) show the controller in use (Xbox or PlayStation
-  icons) or, on the keyboard, the bound key's name. Research: docs/research/2026-12-13-ingame-messages-and-prompts.md.
+  icons) or, on the keyboard, the bound key's name. Research: docs/research/2026-12-13-ingame-messages-and-prompts.md; the icons (Julio Cacko's
+  Input Prompts, CC0, chosen 2026-12-13): docs/research/2026-12-13-prompt-icons.md.
 - [ ] **In-game messages answered with the menu controls** (added 2026-12-13, the user's request) - new. Raiden's
   hints, unlock notices and "Press X to continue" boxes during play take Accept from the menu controls, not Jump.
 - [ ] **Mouse in the game's menus** (added 2026-12-09, the user's request) - new. Pointer hover highlights an entry,

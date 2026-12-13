@@ -5847,8 +5847,32 @@ namespace
 
     void textGetBefore(uint8_t *, R5900Context *) {}
 
+    // MKSM_TRACE_FONT=1: once, the glyph cell of each prompt character in the normal and large fonts ([mksm-font]:
+    // the character, the glyph index from the maps 0x52D810 / 0x52D910, its rectangle at font + 0x6EFC, u0,v0-u1,v1 normalized)
+    void traceFontCells(const uint8_t *rdram)
+    {
+        static const bool on = [] { const char *t = std::getenv("MKSM_TRACE_FONT"); return t && std::atoi(t) != 0; }();
+        static bool done = false;
+        if (!on || done || rdram[0x0052D810u + '='] == 0u)
+            return;
+        done = true;
+        static const struct { uint32_t font, map; const char *name; } kFonts[] = {
+            {0x006DD130u, 0x0052D810u, "normal"}, {0x006CC350u, 0x0052D910u, "large"}};
+        for (const auto &font : kFonts)
+            for (const char c : std::string("=~*|#$^@`]{}<>?"))
+            {
+                const uint32_t glyph = rdram[font.map + static_cast<uint8_t>(c)];
+                float r[4];
+                for (int i = 0; i < 4; ++i)
+                    r[i] = readF32(rdram, font.font + 0x6EFCu + glyph * 16u + i * 4u);
+                std::fprintf(stderr, "[mksm-font] %s '%c' glyph %u rect %.2f,%.2f-%.2f,%.2f\n", font.name, c, glyph, r[0], r[1],
+                             r[2], r[3]);
+            }
+    }
+
     void textGetAfter(uint8_t *rdram, R5900Context *ctx)
     {
+        traceFontCells(rdram);
         const PromptStyle style = promptStyle();
         if (style == PromptStyle::PlayStation || g_promptBuffer == 0u)
             return;

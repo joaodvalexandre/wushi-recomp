@@ -2882,6 +2882,12 @@ player's copy) and keycaps for the keyboard in the same style, as a swap of the 
 - Runs (Wu Shi Map 06 by Continue, the statue's prompt and the pause menu): keyboard "R-SHIFT Activate" and
   "X Select V Exit Navigate"; `MKSM_PROMPTS=xbox` "RT Activate" and "A Select Y Exit". Tests 553/553 (patch 0100:
   no device before any input), launcher 354 checks. Not yet seen: a switch between a pad and the keyboard by hand.
+- Icon pictures (2026-12-13, later): the user chose Julio Cacko's Input Prompts (CC0): PlayStation and Xbox
+  "Default" with coloured buttons, keyboard "Dark" keycaps; Classic mode keeps the PS2 glyphs. `MKSM_TRACE_FONT=1`
+  prints once the glyph cell of each prompt character in the normal and large fonts (`[mksm-font]`). Found: the large
+  font page and the HUD atlas are pictures of the HD pack, the normal font page is not. Design of the swap (texture
+  overlays in the runtime, composed over the pack's picture or the game's own): `docs/research/2026-12-13-prompt-icons.md`.
+  Not built yet.
 
 ## 2026-12-13 - the menu controls in the boxes of play; translations in the Language row
 
