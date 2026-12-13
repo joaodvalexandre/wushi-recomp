@@ -200,7 +200,8 @@ the host: `patches/0079`), removed when the section is done. The window title is
     "Suffering Z Demo" are in neither text table nor the ELF): translating them needs texture replacement (section 1).
 - [ ] **Text packs for the other disc languages** - the PC wording (no memory card or PS2 text) in French, Italian,
   German and Spanish, as packs over their own base.
-- [ ] **Language choice in the settings menu** - a list of the disc languages and the packs found in `Packs/lang`.
+- [x] ~~**Language choice in the settings menu**~~ - done (2026-12-13): the launcher's Language row and the game's PC
+  rows list the disc languages and the packs found in `Packs/lang`.
 - [ ] **Separate text and voice languages** - new; voice language from the disc's sets, independent of the text.
 
 ## 6. Game versions

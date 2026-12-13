@@ -2833,6 +2833,23 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - the menu controls in the boxes of play; translations in the Language row
+
+Asked for: Raiden's messages, unlock notices and the like answered with the menu controls' Accept. A read of the
+game's code (`docs/research/2026-12-13-ingame-messages-and-prompts.md`) found them all in one message manager
+(`0x5D0E20`): its update `0x17DE08` runs every frame of play and reads Cross; slot 0 at `0x5D14F8` is the box shown,
+`0x5D1524` its wait for the button, `0x5D14DC` its fade. The override module hooks the update and marks a menu while
+the shown box waits (not fading out); the corner prompts ("R2 Activate") do not wait and keep the gameplay controls.
+Not yet seen in a run: no waiting box came up in the test (the save starts past the tutorial).
+
+Found on the way: the statue's Save Game screen (R2 at a statue) is not marked as a menu (no `[mksm-menu]` line while
+it was up): it uses neither the list drawing, the front-end render nor the message manager. Its hook point is being
+looked for.
+
+The in-game Language row (the PC rows of Game Options) lists the text packs of `Packs/lang` after the disc's five
+languages, as the launcher does (`[mksm] Game Options: the language <code> (Packs/lang)`; checked with a pack
+`test.txt`).
+
 ## 2026-12-13 - the launcher's save manager
 
 From the design of 2026-12-12 (`docs/research/2026-12-12-save-manager.md`), the Saves page now: copies a saved game to

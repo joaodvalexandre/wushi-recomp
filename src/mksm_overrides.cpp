@@ -2730,6 +2730,29 @@ namespace
              {{"en", "English", kNoText}, {"fr", "Fran\xE7" "ais", kNoText}, {"it", "Italiano", kNoText},
               {"de", "Deutsch", kNoText}, {"es", "Espa\xF1ol", kNoText}}},
         };
+        // the translations in Packs/lang (a text pack's name is its code), after the disc's five, as the launcher lists
+        // them; their names must outlive the rows
+        {
+            static std::vector<std::unique_ptr<std::string>> packs;
+            std::vector<std::string> found;
+            std::error_code error;
+            const std::filesystem::path folder = textPackDirectory();
+            if (std::filesystem::is_directory(folder, error))
+                for (const auto &entry : std::filesystem::directory_iterator(folder, error))
+                    if (entry.path().extension() == ".txt")
+                        found.push_back(entry.path().stem().string());
+            std::sort(found.begin(), found.end());
+            for (PcRow &row : g_pcRows)
+                if (std::strcmp(row.key, "game.language") == 0)
+                    for (const std::string &code : found)
+                    {
+                        if (code == "en" || code == "fr" || code == "it" || code == "de" || code == "es")
+                            continue;
+                        packs.push_back(std::make_unique<std::string>(code));
+                        row.choices.push_back({packs.back()->c_str(), packs.back()->c_str(), kNoText});
+                        std::fprintf(stderr, "[mksm] Game Options: the language %s (Packs/lang)\n", code.c_str());
+                    }
+        }
         for (PcRow &row : g_pcRows)
         {
             const std::string value = mksm_settings::value(row.key);
@@ -5501,8 +5524,8 @@ namespace
 
     // The menus have controls of their own (the launcher's Controls page, settings menu.*; patches/0097): the pad
     // reads the menu bindings while a menu was drawn in the last 250 ms. A menu is the front end's screens (rendered
-    // through 0x377EB8 every frame, also the dialogs) and any list the engine draws (0x1981A8: the pause menu, the
-    // in-game menus). Both hooks do nothing else when their features are off. MKSM_TRACE_MENU=1 logs each start
+    // through 0x377EB8 every frame, also the dialogs), any list the engine draws (0x1981A8: the pause menu, the
+    // in-game menus) and a box of play waiting for its button (below). Both hooks do nothing else when their features are off. MKSM_TRACE_MENU=1 logs each start
     // and end of a menu stretch ([mksm-menu], with the hook that marked it).
     bool g_traceMenu = false;
     std::atomic<int64_t> g_menuLastMark{0};
@@ -5537,6 +5560,25 @@ namespace
         }
     }
 
+    // The boxes of play (Raiden's hints, the unlock notices, the "Press = to continue" waits) are the message manager's
+    // (0x5D0E20; docs/research/2026-12-13-ingame-messages-and-prompts.md): its update 0x17DE08 runs every frame of
+    // play and reads the dismiss button (Cross). While its shown slot waits for the button (slot 0 active at 0x5D14F8,
+    // its wait flag at 0x5D1524, not fading out: 0x5D14DC != 2), the menu controls apply, so Accept answers the box.
+    // The prompts that only last while re-sent ("R2 Activate") do not wait and keep the gameplay controls.
+    GuestHook g_messageUpdateHook{0x0017DE08u, 0x0017E318u, 0x27BDFFB0u, "the message manager's update", nullptr, 0u};
+    constexpr uint32_t kMessageSlotActive = 0x005D14F8u;
+    constexpr uint32_t kMessageSlotWaits = 0x005D1524u;
+    constexpr uint32_t kMessageFade = 0x005D14DCu;
+
+    void messageUpdateBefore(uint8_t *rdram, R5900Context *)
+    {
+        if (readU32(rdram, kMessageSlotActive) == 1u && readU32(rdram, kMessageSlotWaits) == 1u &&
+            readU32(rdram, kMessageFade) != 2u)
+            markMenuOpen("message");
+    }
+
+    void messageUpdateAfter(uint8_t *, R5900Context *) {}
+
     void installMenuControls(PS2Runtime &runtime)
     {
         const char *trace = std::getenv("MKSM_TRACE_MENU");
@@ -5546,6 +5588,8 @@ namespace
         if (!g_screenRenderHook.original)
             installGuestHook(runtime, g_screenRenderHook,
                              hookedCall<screenRenderBefore, screenRenderAfter, &g_screenRenderHook>);
+        installGuestHook(runtime, g_messageUpdateHook,
+                         hookedCall<messageUpdateBefore, messageUpdateAfter, &g_messageUpdateHook>);
         if (g_traceMenu)
             std::thread(menuTraceLoop).detach();
     }
