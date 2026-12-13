@@ -1,9 +1,9 @@
 #pragma once
 
-// The Controls page's rows: the game's actions, each bound to the pad button that does it (ps2_pad_bindings.h,
-// patches/0096 and 0097). Gameplay actions are settings controls.<key> (PS2X_PAD_<BUTTON>), menu actions
-// controls.menu_<key> (PS2X_PAD_MENU_<BUTTON>, used while a menu is open). The names are the game's own words (its
-// tutorial and help text); the left stick's button does nothing in the game and has no row.
+// The Controls page's rows: the game's actions, each bound to the pad button or stick direction that does it
+// (ps2_pad_bindings.h, patches/0096 to 0098). Gameplay actions are settings controls.<key> (PS2X_PAD_<BUTTON> or
+// PS2X_PAD_<STICK>), menu actions controls.menu_<key> (PS2X_PAD_MENU_<BUTTON>, used while a menu is open). The names
+// are the game manual's; the left stick's button does nothing in the game and has no row.
 
 #include "ps2_pad_bindings.h"
 
@@ -11,37 +11,53 @@
 
 namespace control_actions
 {
+    enum Kind
+    {
+        Button, // a pad button, PS2X_PAD_<BUTTON>
+        Menu,   // a pad button in menus, PS2X_PAD_MENU_<BUTTON>
+        Stick,  // a stick pushed to one end, PS2X_PAD_<STICK> (PS2PadBindings::Stick)
+    };
+
     struct Action
     {
         const char *key;   // the setting is controls.<key>
         const char *label; // shown to the player
-        int button;        // PS2PadBindings::Button
-        bool menu;         // a menu action (PS2X_PAD_MENU_<BUTTON>)
+        int index;         // PS2PadBindings::Button, or PS2PadBindings::Stick
+        Kind kind;
     };
 
+    // the game manual's words
     inline constexpr Action kActions[] = {
-        {"move_up", "Move up", PS2PadBindings::Up, false},
-        {"move_down", "Move down", PS2PadBindings::Down, false},
-        {"move_left", "Move left", PS2PadBindings::Left, false},
-        {"move_right", "Move right", PS2PadBindings::Right, false},
-        {"jump", "Jump", PS2PadBindings::Cross, false},
-        {"quick_attack", "Quick attack", PS2PadBindings::Square, false},
-        {"launch_attack", "Launching attack", PS2PadBindings::Triangle, false},
-        {"power_attack", "Power attack", PS2PadBindings::Circle, false},
-        {"special", "Special moves, wall run", PS2PadBindings::R1, false},
-        {"throw", "Throw, pick up, activate", PS2PadBindings::R2, false},
-        {"block", "Lock-on and block", PS2PadBindings::L2, false},
-        {"fatality", "Fatality", PS2PadBindings::L1, false},
-        {"camera_mode", "Camera mode", PS2PadBindings::R3, false},
-        {"game_menu", "Game menu (moves list)", PS2PadBindings::Start, false},
-        {"pause", "Pause", PS2PadBindings::Select, false},
-        {"menu_up", "Up", PS2PadBindings::Up, true},
-        {"menu_down", "Down", PS2PadBindings::Down, true},
-        {"menu_left", "Left", PS2PadBindings::Left, true},
-        {"menu_right", "Right", PS2PadBindings::Right, true},
-        {"menu_accept", "Accept", PS2PadBindings::Cross, true},
-        {"menu_back", "Back", PS2PadBindings::Triangle, true},
-        {"menu_delete", "Delete saved game", PS2PadBindings::Square, true},
+        {"move_forward", "Move forward", PS2PadBindings::LeftStickUp, Stick},
+        {"move_back", "Move back", PS2PadBindings::LeftStickDown, Stick},
+        {"move_left", "Move left", PS2PadBindings::LeftStickLeft, Stick},
+        {"move_right", "Move right", PS2PadBindings::LeftStickRight, Stick},
+        {"jump", "Jump / evade", PS2PadBindings::Cross, Button},
+        {"quick_attack", "Quick attacks", PS2PadBindings::Square, Button},
+        {"launch_attack", "Launch attacks", PS2PadBindings::Triangle, Button},
+        {"power_attack", "Power attacks", PS2PadBindings::Circle, Button},
+        {"throw", "Throws, activate", PS2PadBindings::R2, Button},
+        {"modifier", "Modifier (special moves)", PS2PadBindings::R1, Button},
+        {"block", "Lock on / block", PS2PadBindings::L2, Button},
+        {"fatality", "Fatality attack", PS2PadBindings::L1, Button},
+        {"fatality_up", "Fatality input, map: up", PS2PadBindings::Up, Button},
+        {"fatality_down", "Fatality input, map: down", PS2PadBindings::Down, Button},
+        {"fatality_left", "Fatality input, map: left", PS2PadBindings::Left, Button},
+        {"fatality_right", "Fatality input, map: right", PS2PadBindings::Right, Button},
+        {"camera_up", "Camera up", PS2PadBindings::RightStickUp, Stick},
+        {"camera_down", "Camera down", PS2PadBindings::RightStickDown, Stick},
+        {"camera_left", "Camera left", PS2PadBindings::RightStickLeft, Stick},
+        {"camera_right", "Camera right", PS2PadBindings::RightStickRight, Stick},
+        {"camera_mode", "Camera mode", PS2PadBindings::R3, Button},
+        {"pause", "Pause menu", PS2PadBindings::Select, Button},
+        {"stats", "Stats menu", PS2PadBindings::Start, Button},
+        {"menu_up", "Up", PS2PadBindings::Up, Menu},
+        {"menu_down", "Down", PS2PadBindings::Down, Menu},
+        {"menu_left", "Left", PS2PadBindings::Left, Menu},
+        {"menu_right", "Right", PS2PadBindings::Right, Menu},
+        {"menu_accept", "Accept", PS2PadBindings::Cross, Menu},
+        {"menu_back", "Back", PS2PadBindings::Triangle, Menu},
+        {"menu_delete", "Delete saved game", PS2PadBindings::Square, Menu},
     };
 
     inline constexpr int kCount = int(sizeof(kActions) / sizeof(kActions[0]));
@@ -50,12 +66,35 @@ namespace control_actions
 
     inline std::string environment(const Action &a)
     {
-        return a.menu ? PS2PadBindings::menuEnvironment(a.button) : std::string(PS2PadBindings::kButtons[a.button].environment);
+        switch (a.kind)
+        {
+        case Menu: return PS2PadBindings::menuEnvironment(a.index);
+        case Stick: return PS2PadBindings::kSticks[a.index].environment;
+        default: return PS2PadBindings::kButtons[a.index].environment;
+        }
     }
 
-    inline const char *defaults(const Action &a) { return PS2PadBindings::kButtons[a.button].defaults; }
+    inline const char *defaults(const Action &a)
+    {
+        switch (a.kind)
+        {
+        case Menu:
+            return PS2PadBindings::kButtons[a.index].menuDefaults ? PS2PadBindings::kButtons[a.index].menuDefaults
+                                                                   : PS2PadBindings::kButtons[a.index].defaults;
+        case Stick: return PS2PadBindings::kSticks[a.index].defaults;
+        default: return PS2PadBindings::kButtons[a.index].defaults;
+        }
+    }
 
-    // whether action a's binding is live in the given context (false: gameplay, true: a menu); a gameplay action of a
-    // button the menus do not rebind is live in menus too
-    inline bool liveIn(const Action &a, bool menu) { return a.menu ? menu : (!menu || !PS2PadBindings::menuButton(a.button)); }
+    // whether action a's binding is live in the given context (false: play, true: a menu): a button the menus do not
+    // rebind keeps its gameplay binding there; the keys on the sticks work in play only
+    inline bool liveIn(const Action &a, bool menu)
+    {
+        switch (a.kind)
+        {
+        case Menu: return menu;
+        case Stick: return !menu;
+        default: return !menu || !PS2PadBindings::menuButton(a.index);
+        }
+    }
 }

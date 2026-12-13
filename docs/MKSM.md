@@ -2833,6 +2833,28 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - keys on the sticks; the manual's names (`patches/0098`)
+
+The user sent the manual's controls page: the left stick moves, the right stick turns the camera, the d-pad is the
+fatality input and the minimap (L2 lock on / block, R1 modifier, R1 with the right stick down changes the camera,
+Square quick attacks, Triangle launch attacks, Circle power attacks, Cross jump / evade, R2 throws, L1 fatality
+attack, Select pause menu, Start stats menu). Checked in Wu Shi Map 06: three seconds of d-pad right opened the
+minimap and the character stayed; three seconds of the left stick right walked him off. So the keyboard's arrows
+and WASD, bound to the d-pad, could not move the character. Now keys push the sticks (`PS2X_PAD_LSTICK_UP` ..
+`PS2X_PAD_RSTICK_RIGHT`, `ps2_pad_bindings.h` `kSticks`): WASD the left stick, IJKL the right, in play only (in menus
+the d-pad's bindings move; a gamepad's own sticks always count; two opposite keys together leave the stick). The
+d-pad keeps the arrows in play; in menus it has the arrows and WASD (`menuDefaults`). The settings and the launcher's
+rows take the manual's names: `move_forward/back/left/right`, `jump` (Jump / evade), `quick_attack`, `launch_attack`,
+`power_attack`, `throw` (Throws, activate), `modifier`, `block` (Lock on / block), `fatality` (Fatality attack),
+`fatality_up/down/left/right` (Fatality input, map), `camera_up/down/left/right`, `camera_mode`, `pause` (Pause menu),
+`stats` (Stats menu); the menu rows as before.
+
+- Tests: the bindings test checks the stick defaults, bytes and variables and the d-pad's menu defaults (553/553);
+  launcher 342 checks.
+- Run (Continue, the left stick right by the pad script, Select twice): the room loaded, the menu switches as before,
+  the save restored byte-identical. The keys on the sticks are not checked by a script (the pad script presses
+  past the bindings): to check by hand.
+
 ## 2026-12-13 - controls by the game's actions, menus apart (`patches/0097`)
 
 Asked for: the controls named by the game's actions, not by the PS2's buttons, and the menu controls apart from the

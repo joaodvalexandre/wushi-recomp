@@ -210,7 +210,7 @@ namespace
             const mksm_settings::Setting *setting = mksm_settings::findSetting(control_actions::settingKey(action));
             CHECK(setting && std::string(setting->environment) == control_actions::environment(action) &&
                   std::string(setting->defaultValue) == control_actions::defaults(action));
-            CHECK(!action.menu || PS2PadBindings::menuButton(action.button));
+            CHECK(action.kind != control_actions::Menu || PS2PadBindings::menuButton(action.index));
             PS2PadBindings::Binding b;
             CHECK(PS2PadBindings::parse(control_actions::defaults(action), b) &&
                   PS2PadBindings::format(b) == control_actions::defaults(action));
@@ -223,7 +223,7 @@ namespace
                 CHECK(keys.count(key.substr(9)) == 1);
         }
         CHECK(control_actions::liveIn(control_actions::kActions[0], false) &&
-              !control_actions::liveIn(control_actions::kActions[0], true)); // move up: the menus have their own
+              !control_actions::liveIn(control_actions::kActions[0], true)); // move forward: keys on the sticks work in play only
         CHECK(mksm_settings::findSetting("controls.player2") != nullptr);
     }
 

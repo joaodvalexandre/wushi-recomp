@@ -158,11 +158,13 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    `MKSM_FILTER=nearest` scales with nearest sampling, `MKSM_DEINTERLACE=0` shows the fields one by one.
    `MKSM_MONITOR=<n>` opens the window on monitor n (1 the primary, 2 and up the others from left to right) with its
    console window beside it; `MKSM_VOLUME=<percent>` sets the sound volume (raylib's master volume).
-   Keyboard (the default controls): X or Space is cross, C circle, Z square, V triangle, Enter start, Tab select,
-   the arrows or WASD the directional pad, Q and E L1 and R1, the Shift keys L2 and R2; Esc closes the window. A
+   Keyboard (the default controls): WASD moves (the left stick, `patches/0098`), IJKL turns the camera (the right
+   stick), X or Space is cross, C circle, Z square, V triangle, Enter start, Tab select, the arrows the directional
+   pad (fatality input and the minimap; in menus the arrows and WASD), Q and E L1 and R1, the Shift keys L2 and R2;
+   Esc closes the window. A
    gamepad works together with the keyboard. Every action is remappable (`patches/0096`, `ps2_pad_bindings.h`): the
    settings `controls.<action>` (`controls.jump = X SPACE PAD_SOUTH`, key and gamepad button names; each sets the
-   pad button's `PS2X_PAD_<BUTTON>`, the actions in `launcher/src/control_actions.h`), edited on the launcher's Controls
+   pad button's `PS2X_PAD_<BUTTON>` or the stick direction's `PS2X_PAD_LSTICK_UP` .. `RSTICK_RIGHT`, the actions in `launcher/src/control_actions.h`), edited on the launcher's Controls
    page; the menus have their own (`controls.menu_accept`, `menu_back`, ...: `PS2X_PAD_MENU_<BUTTON>`, `patches/0097`),
    read while a menu was drawn in the last 250 ms (`MKSM_TRACE_MENU=1` logs the switches, `[mksm-menu]`); player 2 (Ko-op, Versus) plays on the second gamepad
    (`controls.player2 = pad1`: on the first, player 1 on the keyboard).

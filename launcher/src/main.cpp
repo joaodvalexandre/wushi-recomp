@@ -606,7 +606,7 @@ namespace
         for (int i = 0; i < control_actions::kCount; ++i)
         {
             const control_actions::Action &action = actionAt(i);
-            if (action.menu != menu)
+            if ((action.kind == control_actions::Menu) != menu)
                 continue;
             const PS2PadBindings::Binding b = bindingOf(i);
             const bool locked = g_app.settings.fromEnvironment(control_actions::settingKey(action));
