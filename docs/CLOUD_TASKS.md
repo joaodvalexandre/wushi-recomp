@@ -352,8 +352,9 @@ Done on Windows since the last batch: HD textures (patches 0087-0095), every act
 Esc reserved for the game's pause and Back (`0099`), the on-screen button prompts following the device last used
 (`0100`, the setting `controls.prompts`), the launcher's save manager (copy a saved game, export and import a
 `.mksmslot` file) and the language row. In work on Windows: widescreen after OpenShao's model
-(`docs/research/2026-12-13-openshao-aspect-map.md`). No release until the owner asks. The next free patch number is
-`0101`.
+(`docs/research/2026-12-13-openshao-aspect-map.md`). No release until the owner asks. Patch numbers `0101` to `0109` are
+reserved for the native renderer, written on Windows at the same time: a cloud patch takes `0110` or the next free
+number after it.
 
 29. [ ] **A native renderer at the window's resolution: what drawing the GS on the GPU takes (research).** The owner
    decided (2026-12-13) to replace paraLLEl-GS with a native renderer, so the picture is drawn at the window's or the
@@ -406,7 +407,7 @@ Esc reserved for the game's pause and Back (`0099`), the on-screen button prompt
    stick passes half its range). Look for: a key bound to two actions, a menu that opens while a key is held, a stick
    at rest that drifts past half, a gamepad that disconnects, the 250 ms window at a frame-rate drop, thread safety
    of what the game thread and the window thread both touch. Add tests for every case that can run without a window
-   (the logic split from raylib if needed, behaviour byte for byte); fix what is clearly wrong as patch `0101` with a
+   (the logic split from raylib if needed, behaviour byte for byte); fix what is clearly wrong as patch `0110` with a
    test; write `docs/research/<date>-pad-bindings-review.md`.
 33. [ ] **`.mksmslot` files in `tools/save_tool.py`.** The launcher exports one saved game as a `.mksmslot` file
    (`launcher/src/saves.cpp`, `exportSlot` / `readSlotFile` / `importSlot`): 16 bytes of header (`MKSMSLOT`, the
