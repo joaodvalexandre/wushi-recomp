@@ -3234,3 +3234,22 @@ pictures three fields apart (both parities), Kung Lao standing still, no shift a
 - A trace of the level (`PS2X_NATIVE_TRACE=3700`, now two pictures in a row, with the XYOFFSET of each draw) shows
   draws into 0x12C, 0x14C and 0x8C besides the display buffer (the bloom's steps), 4586 skipped draws with alpha test
   NEVER and KEEP, no local-to-local transfers; Z24 textures (0x31) are still drawn untextured.
+
+### The light beams, the far clouds and the health orb
+
+- Compared with a GS dump of the same scene from the exact renderer (`MKSM_GS_DUMP`, ticks 2750-2752 with memory
+  records): the save pillar's light beams were solid white and the horizon clouds had hard black edges. Both are drawn
+  with FBA on (`(Cs-0)*As+Cd` and `(Cs-Cd)*As+Cd`, vertex alpha 0 to 128): the shader set bit 7 of its alpha output,
+  which GL also used as the blend factor, so the blend ran at 1 and more. FBA changes only the alpha written; the
+  blend now reads a second output of the shader (dual-source blending, core in OpenGL 3.3) with the alpha before FBA.
+  Beams and clouds now match the exact picture.
+- The health orb was a red square: its batches use the destination alpha test (DATE, a round mask written into the
+  alpha first). The draw now reads a copy of its target taken before it and discards the pixels whose alpha bit 7 is
+  not DATM. The orb is round.
+- The dump shows the end-of-frame chain: (1) the depth buffer read as Z24 into 0x12C (320x128, written as Z24),
+  that read as CT32 into 0x14C (640x224) and inverted there; the shadow blobs then use 0x12C as their depth buffer;
+  (2) the glow: the frame shrunk into 0x8C (the depth buffer's memory, 320x128), scaled by a quarter (`fix 0x20`, the
+  target reading itself), 15 offset copies added (`fix 0x13`), added to the frame at a quarter (`fix 0x20`), then
+  +15 on the whole picture (`fix 0x0F`). The glow needs only colour targets, which the native renderer has; the game's
+  own glow is mild. Step (1) depends on the PS2's memory layout (a Z24 page read as CT32) and is still drawn
+  untextured.
