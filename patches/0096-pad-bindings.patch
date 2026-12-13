@@ -1,0 +1,472 @@
+diff --git a/ps2xRuntime/include/runtime/ps2_pad.h b/ps2xRuntime/include/runtime/ps2_pad.h
+index 7755fe6..96c2585 100644
+--- a/ps2xRuntime/include/runtime/ps2_pad.h
++++ b/ps2xRuntime/include/runtime/ps2_pad.h
+@@ -11,6 +11,7 @@ public:
+     ~PSPadBackend() = default;
+ 
+     bool readState(int port, int slot, uint8_t *data, size_t size);
++    static void reloadBindings(); // MKSM: PS2X_PAD_<BUTTON> read again at the next read (ps2_pad_bindings.h)
+ };
+ 
+ #endif
+diff --git a/ps2xRuntime/include/runtime/ps2_pad_bindings.h b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+new file mode 100644
+index 0000000..0d60d84
+--- /dev/null
++++ b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+@@ -0,0 +1,206 @@
++#ifndef PS2_PAD_BINDINGS_H
++#define PS2_PAD_BINDINGS_H
++
++// MKSM: the keys and gamepad buttons that press each button of the PS2 pad (ps2_pad.cpp), remappable: each button's
++// binding is a list of names, from PS2X_PAD_<BUTTON> (PS2X_PAD_CROSS="X SPACE PAD_SOUTH"), the defaults otherwise.
++// Key names are raylib's KEY_ names without the prefix (X, SPACE, LEFT_SHIFT, KP_0, F5); gamepad buttons are named
++// by position, PAD_SOUTH, PAD_EAST, PAD_WEST, PAD_NORTH (the face buttons: cross, circle, square, triangle on a
++// PlayStation pad, A, B, X, Y on an Xbox pad), PAD_UP/DOWN/LEFT/RIGHT (the d-pad), PAD_L1, PAD_R1, PAD_L2, PAD_R2,
++// PAD_L3, PAD_R3, PAD_SELECT, PAD_START. "none" binds nothing. The codes are raylib's KeyboardKey and GamepadButton
++// values (checked against raylib in ps2_pad.cpp); no raylib header is needed here, so the launcher shares the table.
++
++#include <algorithm>
++#include <cctype>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <sstream>
++#include <string>
++#include <vector>
++
++namespace PS2PadBindings
++{
++    enum Button
++    {
++        Up, Down, Left, Right, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Start, Select, Count
++    };
++
++    struct ButtonInfo
++    {
++        const char *name;        // the settings' name (controls.<name>)
++        const char *label;       // shown to the player
++        const char *environment; // PS2X_PAD_<NAME>
++        uint16_t mask;           // in the pad's button word (active low)
++        const char *defaults;
++    };
++
++    inline constexpr ButtonInfo kButtons[Count] = {
++        {"up", "Up", "PS2X_PAD_UP", 0x0010, "UP W PAD_UP"},
++        {"down", "Down", "PS2X_PAD_DOWN", 0x0040, "DOWN S PAD_DOWN"},
++        {"left", "Left", "PS2X_PAD_LEFT", 0x0080, "LEFT A PAD_LEFT"},
++        {"right", "Right", "PS2X_PAD_RIGHT", 0x0020, "RIGHT D PAD_RIGHT"},
++        {"cross", "Cross", "PS2X_PAD_CROSS", 0x4000, "X SPACE PAD_SOUTH"},
++        {"circle", "Circle", "PS2X_PAD_CIRCLE", 0x2000, "C ESCAPE PAD_EAST"},
++        {"square", "Square", "PS2X_PAD_SQUARE", 0x8000, "Z KP_0 PAD_WEST"},
++        {"triangle", "Triangle", "PS2X_PAD_TRIANGLE", 0x1000, "V KP_1 PAD_NORTH"},
++        {"l1", "L1", "PS2X_PAD_L1", 0x0400, "Q PAD_L1"},
++        {"r1", "R1", "PS2X_PAD_R1", 0x0800, "E PAD_R1"},
++        {"l2", "L2", "PS2X_PAD_L2", 0x0100, "LEFT_SHIFT PAD_L2"},
++        {"r2", "R2", "PS2X_PAD_R2", 0x0200, "RIGHT_SHIFT PAD_R2"},
++        {"l3", "L3", "PS2X_PAD_L3", 0x0002, "PAD_L3"},
++        {"r3", "R3", "PS2X_PAD_R3", 0x0004, "PAD_R3"},
++        {"start", "Start", "PS2X_PAD_START", 0x0008, "ENTER PAD_START"},
++        {"select", "Select", "PS2X_PAD_SELECT", 0x0001, "TAB PAD_SELECT"},
++    };
++
++    struct Name
++    {
++        const char *name;
++        int code;
++    };
++
++    // raylib's KeyboardKey values
++    inline constexpr Name kKeys[] = {
++        {"SPACE", 32}, {"APOSTROPHE", 39}, {"COMMA", 44}, {"MINUS", 45}, {"PERIOD", 46}, {"SLASH", 47},
++        {"ZERO", 48}, {"ONE", 49}, {"TWO", 50}, {"THREE", 51}, {"FOUR", 52}, {"FIVE", 53}, {"SIX", 54},
++        {"SEVEN", 55}, {"EIGHT", 56}, {"NINE", 57}, {"SEMICOLON", 59}, {"EQUAL", 61},
++        {"A", 65}, {"B", 66}, {"C", 67}, {"D", 68}, {"E", 69}, {"F", 70}, {"G", 71}, {"H", 72}, {"I", 73}, {"J", 74},
++        {"K", 75}, {"L", 76}, {"M", 77}, {"N", 78}, {"O", 79}, {"P", 80}, {"Q", 81}, {"R", 82}, {"S", 83}, {"T", 84},
++        {"U", 85}, {"V", 86}, {"W", 87}, {"X", 88}, {"Y", 89}, {"Z", 90},
++        {"LEFT_BRACKET", 91}, {"BACKSLASH", 92}, {"RIGHT_BRACKET", 93}, {"GRAVE", 96},
++        {"ESCAPE", 256}, {"ENTER", 257}, {"TAB", 258}, {"BACKSPACE", 259}, {"INSERT", 260}, {"DELETE", 261},
++        {"RIGHT", 262}, {"LEFT", 263}, {"DOWN", 264}, {"UP", 265}, {"PAGE_UP", 266}, {"PAGE_DOWN", 267},
++        {"HOME", 268}, {"END", 269}, {"CAPS_LOCK", 280}, {"SCROLL_LOCK", 281}, {"NUM_LOCK", 282},
++        {"PRINT_SCREEN", 283}, {"PAUSE", 284},
++        {"F1", 290}, {"F2", 291}, {"F3", 292}, {"F4", 293}, {"F5", 294}, {"F6", 295}, {"F7", 296}, {"F8", 297},
++        {"F9", 298}, {"F10", 299}, {"F11", 300}, {"F12", 301},
++        {"KP_0", 320}, {"KP_1", 321}, {"KP_2", 322}, {"KP_3", 323}, {"KP_4", 324}, {"KP_5", 325}, {"KP_6", 326},
++        {"KP_7", 327}, {"KP_8", 328}, {"KP_9", 329}, {"KP_DECIMAL", 330}, {"KP_DIVIDE", 331},
++        {"KP_MULTIPLY", 332}, {"KP_SUBTRACT", 333}, {"KP_ADD", 334}, {"KP_ENTER", 335}, {"KP_EQUAL", 336},
++        {"LEFT_SHIFT", 340}, {"LEFT_CONTROL", 341}, {"LEFT_ALT", 342}, {"LEFT_SUPER", 343},
++        {"RIGHT_SHIFT", 344}, {"RIGHT_CONTROL", 345}, {"RIGHT_ALT", 346}, {"RIGHT_SUPER", 347}, {"KB_MENU", 348},
++    };
++
++    // raylib's GamepadButton values
++    inline constexpr Name kPadButtons[] = {
++        {"PAD_UP", 1}, {"PAD_RIGHT", 2}, {"PAD_DOWN", 3}, {"PAD_LEFT", 4},
++        {"PAD_NORTH", 5}, {"PAD_EAST", 6}, {"PAD_SOUTH", 7}, {"PAD_WEST", 8},
++        {"PAD_L1", 9}, {"PAD_L2", 10}, {"PAD_R1", 11}, {"PAD_R2", 12},
++        {"PAD_SELECT", 13}, {"PAD_START", 15}, {"PAD_L3", 16}, {"PAD_R3", 17},
++    };
++
++    // F-keys the window keeps for itself (F1 debug panel, F2 settings overlay, F3 frame panel, F4 aspect, F11
++    // fullscreen): bindable, but the launcher warns about them
++    inline bool reservedKey(int code) { return code == 290 || code == 291 || code == 292 || code == 293 || code == 300; }
++
++    template <size_t N>
++    inline int codeOf(const Name (&table)[N], const std::string &name)
++    {
++        for (const Name &n : table)
++            if (name == n.name)
++                return n.code;
++        return -1;
++    }
++
++    template <size_t N>
++    inline const char *nameOf(const Name (&table)[N], int code)
++    {
++        for (const Name &n : table)
++            if (n.code == code)
++                return n.name;
++        return nullptr;
++    }
++
++    inline int keyCode(const std::string &name) { return codeOf(kKeys, name); }
++    inline int padCode(const std::string &name) { return codeOf(kPadButtons, name); }
++    inline const char *keyName(int code) { return nameOf(kKeys, code); }
++    inline const char *padName(int code) { return nameOf(kPadButtons, code); }
++
++    struct Binding
++    {
++        std::vector<int> keys;
++        std::vector<int> pads;
++        bool operator==(const Binding &o) const { return keys == o.keys && pads == o.pads; }
++    };
++
++    // "X SPACE PAD_SOUTH" (spaces or commas between, any case; "none" or empty: nothing); false for an unknown name,
++    // the names before it kept
++    inline bool parse(const std::string &text, Binding &out, std::string *bad = nullptr)
++    {
++        out = Binding{};
++        std::string spaced = text;
++        for (char &c : spaced)
++            c = c == ',' ? ' ' : char(std::toupper(static_cast<unsigned char>(c)));
++        std::istringstream in(spaced);
++        std::string word;
++        while (in >> word)
++        {
++            if (word == "NONE")
++                continue;
++            if (const int key = keyCode(word); key >= 0)
++            {
++                if (std::find(out.keys.begin(), out.keys.end(), key) == out.keys.end())
++                    out.keys.push_back(key);
++            }
++            else if (const int pad = padCode(word); pad >= 0)
++            {
++                if (std::find(out.pads.begin(), out.pads.end(), pad) == out.pads.end())
++                    out.pads.push_back(pad);
++            }
++            else
++            {
++                if (bad)
++                    *bad = word;
++                return false;
++            }
++        }
++        return true;
++    }
++
++    inline std::string format(const Binding &b)
++    {
++        std::string out;
++        for (int k : b.keys)
++            if (const char *n = keyName(k))
++                out += (out.empty() ? "" : " ") + std::string(n);
++        for (int p : b.pads)
++            if (const char *n = padName(p))
++                out += (out.empty() ? "" : " ") + std::string(n);
++        return out.empty() ? "none" : out;
++    }
++
++    struct Map
++    {
++        Binding buttons[Count];
++    };
++
++    inline Map defaults()
++    {
++        Map m;
++        for (int i = 0; i < Count; ++i)
++            parse(kButtons[i].defaults, m.buttons[i]);
++        return m;
++    }
++
++    // From PS2X_PAD_<BUTTON>; a button whose variable is unset or does not parse keeps its default (the bad name in
++    // problems).
++    inline Map fromEnvironment(std::string *problems = nullptr)
++    {
++        Map m = defaults();
++        for (int i = 0; i < Count; ++i)
++        {
++            const char *v = std::getenv(kButtons[i].environment);
++            if (!v)
++                continue;
++            Binding b;
++            std::string bad;
++            if (parse(v, b, &bad))
++                m.buttons[i] = b;
++            else if (problems)
++                *problems += std::string(problems->empty() ? "" : ", ") + kButtons[i].environment + ": " + bad;
++        }
++        return m;
++    }
++}
++
++#endif
+diff --git a/ps2xRuntime/src/lib/ps2_pad.cpp b/ps2xRuntime/src/lib/ps2_pad.cpp
+index 8590f14..29df615 100644
+--- a/ps2xRuntime/src/lib/ps2_pad.cpp
++++ b/ps2xRuntime/src/lib/ps2_pad.cpp
+@@ -1,6 +1,12 @@
+ #include "runtime/ps2_pad.h"
+ #include "ps2_host_backend.h"
++#include "runtime/ps2_pad_bindings.h" // MKSM
++#include <atomic>
++#include <cstdio>
++#include <cstdlib>
+ #include <cstring>
++#include <mutex>
++#include <string>
+ 
+ namespace
+ {
+@@ -25,7 +31,59 @@ namespace
+     constexpr uint16_t PAD_L2 = 0x0100u;
+ }
+ 
+-bool PSPadBackend::readState(int /*port*/, int /*slot*/, uint8_t *data, size_t size)
++// MKSM: the bindings of ps2_pad_bindings.h (PS2X_PAD_<BUTTON>, read again after reloadBindings()); the keyboard and the
++// gamepad press together; player 1 (port 0) has the keyboard and the first gamepad, player 2 (port 1) the second
++// gamepad (PS2X_PAD_PLAYER2=pad1: the first gamepad, player 1 keeping the keyboard alone).
++static_assert(KEY_SPACE == 32 && KEY_A == 65 && KEY_ESCAPE == 256 && KEY_F1 == 290 && KEY_KP_0 == 320 &&
++                  KEY_LEFT_SHIFT == 340 && KEY_KB_MENU == 348,
++              "ps2_pad_bindings.h's key codes are raylib's");
++static_assert(GAMEPAD_BUTTON_LEFT_FACE_UP == 1 && GAMEPAD_BUTTON_RIGHT_FACE_DOWN == 7 &&
++                  GAMEPAD_BUTTON_LEFT_TRIGGER_1 == 9 && GAMEPAD_BUTTON_MIDDLE_RIGHT == 15 &&
++                  GAMEPAD_BUTTON_RIGHT_THUMB == 17,
++              "ps2_pad_bindings.h's gamepad codes are raylib's");
++
++namespace
++{
++    using PS2PadBindings::kButtons;
++    static_assert(kButtons[PS2PadBindings::Up].mask == PAD_UP && kButtons[PS2PadBindings::Down].mask == PAD_DOWN &&
++                      kButtons[PS2PadBindings::Left].mask == PAD_LEFT && kButtons[PS2PadBindings::Right].mask == PAD_RIGHT &&
++                      kButtons[PS2PadBindings::Cross].mask == PAD_CROSS && kButtons[PS2PadBindings::Circle].mask == PAD_CIRCLE &&
++                      kButtons[PS2PadBindings::Square].mask == PAD_SQUARE &&
++                      kButtons[PS2PadBindings::Triangle].mask == PAD_TRIANGLE && kButtons[PS2PadBindings::L1].mask == PAD_L1 &&
++                      kButtons[PS2PadBindings::R1].mask == PAD_R1 && kButtons[PS2PadBindings::L2].mask == PAD_L2 &&
++                      kButtons[PS2PadBindings::R2].mask == PAD_R2 && kButtons[PS2PadBindings::L3].mask == PAD_L3 &&
++                      kButtons[PS2PadBindings::R3].mask == PAD_R3 && kButtons[PS2PadBindings::Start].mask == PAD_START &&
++                      kButtons[PS2PadBindings::Select].mask == PAD_SELECT,
++                  "the bindings' masks are the pad's");
++
++    std::atomic<bool> g_bindingsStale{true};
++    std::mutex g_bindingsMutex;
++    PS2PadBindings::Map g_bindings;
++    bool g_player2FirstPad = false;
++
++    const PS2PadBindings::Map &currentBindings()
++    {
++        if (g_bindingsStale.exchange(false))
++        {
++            std::string problems;
++            PS2PadBindings::Map map = PS2PadBindings::fromEnvironment(&problems);
++            const char *player2 = std::getenv("PS2X_PAD_PLAYER2");
++            std::lock_guard<std::mutex> lock(g_bindingsMutex);
++            g_bindings = map;
++            g_player2FirstPad = player2 && std::strcmp(player2, "pad1") == 0;
++            if (!problems.empty())
++                std::fprintf(stderr, "[pad] bindings not understood, defaults kept: %s\n", problems.c_str());
++        }
++        return g_bindings;
++    }
++}
++
++void PSPadBackend::reloadBindings()
++{
++    g_bindingsStale = true;
++}
++
++bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+ {
+     if (!data || size < 32)
+         return false;
+@@ -37,87 +95,37 @@ bool PSPadBackend::readState(int /*port*/, int /*slot*/, uint8_t *data, size_t s
+     data[3] = 0xFF;
+     data[4] = data[5] = data[6] = data[7] = kPadStickCenter;
+ 
++    const PS2PadBindings::Map &bindings = currentBindings();
++    const bool keyboard = port == 0;
++    const int gamepad = port == 0 ? (g_player2FirstPad ? -1 : 0) : (g_player2FirstPad ? 0 : port);
++    const bool useGamepad = gamepad >= 0 && IsGamepadAvailable(gamepad);
++
+     uint16_t btns = 0xFFFFu;
+-    constexpr int kGamepad = 0;
+-    const bool useGamepad = IsGamepadAvailable(kGamepad);
+-    auto clearBit = [&btns](uint16_t mask)
+-    { btns &= ~mask; };
++    for (int i = 0; i < PS2PadBindings::Count; ++i)
++    {
++        const PS2PadBindings::Binding &b = bindings.buttons[i];
++        bool down = false;
++        if (keyboard)
++            for (int key : b.keys)
++                down = down || IsKeyDown(key);
++        if (useGamepad)
++            for (int button : b.pads)
++                down = down || IsGamepadButtonDown(gamepad, button);
++        if (down)
++            btns &= static_cast<uint16_t>(~PS2PadBindings::kButtons[i].mask);
++    }
+ 
+     if (useGamepad)
+     {
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_LEFT_FACE_UP))
+-            clearBit(PAD_UP);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_LEFT_FACE_DOWN))
+-            clearBit(PAD_DOWN);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_LEFT_FACE_LEFT))
+-            clearBit(PAD_LEFT);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_LEFT_FACE_RIGHT))
+-            clearBit(PAD_RIGHT);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_RIGHT_FACE_DOWN))
+-            clearBit(PAD_CROSS);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT))
+-            clearBit(PAD_CIRCLE);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_RIGHT_FACE_LEFT))
+-            clearBit(PAD_SQUARE);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_RIGHT_FACE_UP))
+-            clearBit(PAD_TRIANGLE);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_LEFT_TRIGGER_1))
+-            clearBit(PAD_L1);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_RIGHT_TRIGGER_1))
+-            clearBit(PAD_R1);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_LEFT_TRIGGER_2))
+-            clearBit(PAD_L2);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_RIGHT_TRIGGER_2))
+-            clearBit(PAD_R2);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_MIDDLE_RIGHT))
+-            clearBit(PAD_START);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_MIDDLE_LEFT))
+-            clearBit(PAD_SELECT);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_LEFT_THUMB))
+-            clearBit(PAD_L3);
+-        if (IsGamepadButtonDown(kGamepad, GAMEPAD_BUTTON_RIGHT_THUMB))
+-            clearBit(PAD_R3);
+-
+-        float lx = GetGamepadAxisMovement(kGamepad, GAMEPAD_AXIS_LEFT_X);
+-        float ly = GetGamepadAxisMovement(kGamepad, GAMEPAD_AXIS_LEFT_Y);
+-        float rx = GetGamepadAxisMovement(kGamepad, GAMEPAD_AXIS_RIGHT_X);
+-        float ry = GetGamepadAxisMovement(kGamepad, GAMEPAD_AXIS_RIGHT_Y);
++        float lx = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_X);
++        float ly = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_LEFT_Y);
++        float rx = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_RIGHT_X);
++        float ry = GetGamepadAxisMovement(gamepad, GAMEPAD_AXIS_RIGHT_Y);
+         data[6] = static_cast<uint8_t>(128 + lx * 127);
+         data[7] = static_cast<uint8_t>(128 + ly * 127);
+         data[4] = static_cast<uint8_t>(128 + rx * 127);
+         data[5] = static_cast<uint8_t>(128 + ry * 127);
+     }
+-    else
+-    {
+-        if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W))
+-            clearBit(PAD_UP);
+-        if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S))
+-            clearBit(PAD_DOWN);
+-        if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A))
+-            clearBit(PAD_LEFT);
+-        if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D))
+-            clearBit(PAD_RIGHT);
+-        if (IsKeyDown(KEY_X) || IsKeyDown(KEY_SPACE))
+-            clearBit(PAD_CROSS);
+-        if (IsKeyDown(KEY_C) || IsKeyDown(KEY_ESCAPE))
+-            clearBit(PAD_CIRCLE);
+-        if (IsKeyDown(KEY_Z) || IsKeyDown(KEY_KP_0))
+-            clearBit(PAD_SQUARE);
+-        if (IsKeyDown(KEY_V) || IsKeyDown(KEY_KP_1))
+-            clearBit(PAD_TRIANGLE);
+-        if (IsKeyDown(KEY_Q))
+-            clearBit(PAD_L1);
+-        if (IsKeyDown(KEY_E))
+-            clearBit(PAD_R1);
+-        if (IsKeyDown(KEY_LEFT_SHIFT))
+-            clearBit(PAD_L2);
+-        if (IsKeyDown(KEY_RIGHT_SHIFT))
+-            clearBit(PAD_R2);
+-        if (IsKeyDown(KEY_ENTER))
+-            clearBit(PAD_START);
+-        if (IsKeyDown(KEY_TAB))
+-            clearBit(PAD_SELECT);
+-    }
+ 
+     data[2] = static_cast<uint8_t>(btns & 0xFF);
+     data[3] = static_cast<uint8_t>(btns >> 8);
+diff --git a/ps2xTest/src/pad_input_tests.cpp b/ps2xTest/src/pad_input_tests.cpp
+index 67b405c..316d2c7 100644
+--- a/ps2xTest/src/pad_input_tests.cpp
++++ b/ps2xTest/src/pad_input_tests.cpp
+@@ -2,6 +2,8 @@
+ #include "ps2_stubs.h"
+ #include "ps2_syscalls.h"
+ #include "Stubs/Pad.h"
++#include "runtime/ps2_pad_bindings.h"
++#include <cstdlib>
+ 
+ #include <vector>
+ #include <cstdint>
+@@ -594,5 +596,46 @@ void register_pad_input_tests()
+             const char *reqStr = reinterpret_cast<const char *>(rdram.data() + kPadDataAddr + 64);
+             t.IsTrue(std::string(reqStr).find("COMPLETE") != std::string::npos, "req string should include COMPLETE");
+         });
++
++        // MKSM: patch 0096: the keys and gamepad buttons bound to each PS2 button
++        tc.Run("pad bindings parse, format and come from PS2X_PAD_<BUTTON> with the defaults kept otherwise", [](TestCase &t)
++        {
++            using namespace PS2PadBindings;
++            const Map d = defaults();
++            t.IsTrue(format(d.buttons[Cross]) == "X SPACE PAD_SOUTH", "cross: X, Space and the south face button");
++            t.IsTrue(format(d.buttons[L3]) == "PAD_L3", "L3: the left stick's button only");
++            Binding b;
++            t.IsTrue(parse("left_control, kp_5 pad_east", b) && b.keys.size() == 2 && b.pads.size() == 1 &&
++                         format(b) == "LEFT_CONTROL KP_5 PAD_EAST", "names in any case, commas or spaces");
++            t.IsTrue(parse("none", b) && b.keys.empty() && b.pads.empty() && format(b) == "none", "none binds nothing");
++            t.IsTrue(parse("X X PAD_SOUTH PAD_SOUTH", b) && b.keys.size() == 1 && b.pads.size() == 1, "each name once");
++            std::string bad;
++            t.IsTrue(!parse("X BANANA", b, &bad) && bad == "BANANA", "an unknown name refused");
++            for (int i = 0; i < Count; ++i)
++            {
++                Binding again;
++                t.IsTrue(parse(format(d.buttons[i]), again) && again == d.buttons[i], std::string("round trip: ") + kButtons[i].name);
++            }
++            const auto setVariable = [](const char *name, const char *value) {
++#ifdef _WIN32
++                _putenv_s(name, value ? value : "");
++#else
++                if (value)
++                    setenv(name, value, 1);
++                else
++                    unsetenv(name);
++#endif
++            };
++            setVariable("PS2X_PAD_CROSS", "K PAD_EAST");
++            setVariable("PS2X_PAD_CIRCLE", "NOT_A_KEY");
++            std::string problems;
++            const Map m = fromEnvironment(&problems);
++            setVariable("PS2X_PAD_CROSS", nullptr);
++            setVariable("PS2X_PAD_CIRCLE", nullptr);
++            t.IsTrue(format(m.buttons[Cross]) == "K PAD_EAST", "cross from its variable");
++            t.IsTrue(m.buttons[Circle] == d.buttons[Circle] && problems.find("PS2X_PAD_CIRCLE") != std::string::npos,
++                     "a variable that does not parse: the default kept, the problem named");
++            t.IsTrue(m.buttons[Square] == d.buttons[Square], "the others: their defaults");
++        });
+     });
+ }

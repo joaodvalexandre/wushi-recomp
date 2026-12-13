@@ -9,6 +9,7 @@
 #include "win_dialogs.h"
 
 #include "settings_ini.h"
+#include "ps2_pad_bindings.h"
 
 #include "imgui.h"
 #include "raylib.h"
@@ -443,6 +444,200 @@ namespace
                  "The launcher comes back when the game closes, also when Steam started the game.");
         if (restoreButton())
             restoreDefaults({"game.language", "game.classic", "launcher.close_on_play", "launcher.reopen_after_game"});
+    }
+
+    // ---- controls: the keys and gamepad buttons of each PS2 button (controls.<button>, ps2_pad_bindings.h) ----------
+
+    struct ControlsView
+    {
+        int capturing = -1;   // the button whose slot waits for a press
+        int slot = 0;         // 0, 1: a key; 2: a gamepad button
+        double startedAt = 0.0;
+        double capturedAt = -100.0; // the press that ended a capture is not also a click on a box
+    } g_controls;
+
+    std::string controlsKey(int button) { return std::string("controls.") + PS2PadBindings::kButtons[button].name; }
+
+    PS2PadBindings::Binding bindingOf(int button)
+    {
+        PS2PadBindings::Binding b;
+        if (!PS2PadBindings::parse(g_app.settings.get(controlsKey(button)), b))
+            PS2PadBindings::parse(PS2PadBindings::kButtons[button].defaults, b);
+        return b;
+    }
+
+    void setBinding(int button, const PS2PadBindings::Binding &b)
+    {
+        g_app.settings.set(controlsKey(button), PS2PadBindings::format(b));
+        saveSettings();
+    }
+
+    // a slot: the first or second key, or the first gamepad button (others written by hand are kept)
+    std::string slotName(const PS2PadBindings::Binding &b, int slot)
+    {
+        const char *name = nullptr;
+        if (slot < 2 && size_t(slot) < b.keys.size())
+            name = PS2PadBindings::keyName(b.keys[size_t(slot)]);
+        else if (slot == 2 && !b.pads.empty())
+            name = PS2PadBindings::padName(b.pads[0]);
+        if (!name)
+            return "-";
+        std::string text = name;
+        for (char &c : text)
+            c = c == '_' ? ' ' : c;
+        return text;
+    }
+
+    void setSlot(int button, int slot, int code) // code < 0 clears it
+    {
+        PS2PadBindings::Binding b = bindingOf(button);
+        if (slot < 2)
+        {
+            std::vector<int> keys = b.keys;
+            keys.resize(std::max<size_t>(keys.size(), 2), -1);
+            keys[size_t(slot)] = code;
+            b.keys.clear();
+            for (int k : keys)
+                if (k >= 0 && std::find(b.keys.begin(), b.keys.end(), k) == b.keys.end())
+                    b.keys.push_back(k);
+        }
+        else
+        {
+            if (b.pads.empty())
+                b.pads.push_back(code);
+            else
+                b.pads[0] = code;
+            b.pads.erase(std::remove(b.pads.begin(), b.pads.end(), -1), b.pads.end());
+        }
+        setBinding(button, b);
+    }
+
+    // the press that ends a capture: any key of the table, or a gamepad button of the first gamepad
+    void pollCapture()
+    {
+        if (g_controls.capturing < 0)
+            return;
+        if (GetTime() - g_controls.startedAt > 8.0)
+        {
+            g_controls.capturing = -1;
+            return;
+        }
+        if (g_controls.slot < 2)
+        {
+            for (const PS2PadBindings::Name &key : PS2PadBindings::kKeys)
+                if (IsKeyPressed(key.code))
+                {
+                    setSlot(g_controls.capturing, g_controls.slot, key.code);
+                    g_controls.capturing = -1;
+                    g_controls.capturedAt = GetTime();
+                    return;
+                }
+        }
+        else
+        {
+            for (int pad = 0; pad < 4; ++pad)
+                if (IsGamepadAvailable(pad))
+                    for (const PS2PadBindings::Name &button : PS2PadBindings::kPadButtons)
+                        if (IsGamepadButtonPressed(pad, button.code))
+                        {
+                            setSlot(g_controls.capturing, g_controls.slot, button.code);
+                            g_controls.capturing = -1;
+                            g_controls.capturedAt = GetTime();
+                            return;
+                        }
+        }
+    }
+
+    void controlsPage()
+    {
+        heading("Controls");
+        note("Click a box, then press the key or the gamepad button for it (8 seconds; right-click a box to clear it). "
+             "Gamepad buttons go by position: south is cross on a PlayStation pad and A on an Xbox pad. The game reads "
+             "the new controls when it starts.");
+        ImGui::Spacing();
+        pollCapture();
+        // a key or gamepad button given to more than one PS2 button
+        std::map<int, int> keyUses, padUses;
+        for (int i = 0; i < PS2PadBindings::Count; ++i)
+        {
+            const PS2PadBindings::Binding b = bindingOf(i);
+            for (int k : b.keys)
+                ++keyUses[k];
+            for (int p : b.pads)
+                ++padUses[p];
+        }
+        const float slotWidth = 150.0f;
+        ImGui::TextDisabled("PS2 button");
+        ImGui::SameLine(kLabelWidth - 90.0f);
+        ImGui::TextDisabled("Key");
+        ImGui::SameLine(kLabelWidth - 90.0f + slotWidth + 8.0f);
+        ImGui::TextDisabled("Second key");
+        ImGui::SameLine(kLabelWidth - 90.0f + 2.0f * (slotWidth + 8.0f));
+        ImGui::TextDisabled("Gamepad");
+        for (int i = 0; i < PS2PadBindings::Count; ++i)
+        {
+            const PS2PadBindings::Binding b = bindingOf(i);
+            const bool locked = g_app.settings.fromEnvironment(controlsKey(i));
+            ImGui::PushID(i);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(PS2PadBindings::kButtons[i].label);
+            ImGui::BeginDisabled(locked);
+            for (int slot = 0; slot < 3; ++slot)
+            {
+                ImGui::SameLine(kLabelWidth - 90.0f + float(slot) * (slotWidth + 8.0f));
+                ImGui::PushID(slot);
+                const bool waiting = g_controls.capturing == i && g_controls.slot == slot;
+                std::string text = waiting ? (slot < 2 ? "press a key..." : "press a button...") : slotName(b, slot);
+                bool shared = false;
+                if (slot < 2 && size_t(slot) < b.keys.size())
+                    shared = keyUses[b.keys[size_t(slot)]] > 1;
+                else if (slot == 2 && !b.pads.empty())
+                    shared = padUses[b.pads[0]] > 1;
+                if (shared && !waiting)
+                    ImGui::PushStyleColor(ImGuiCol_Text, kGold);
+                if (ImGui::Button(text.c_str(), ImVec2(slotWidth, 0.0f)) && GetTime() - g_controls.capturedAt > 0.4)
+                {
+                    g_controls.capturing = waiting ? -1 : i;
+                    g_controls.slot = slot;
+                    g_controls.startedAt = GetTime();
+                }
+                if (shared && !waiting)
+                    ImGui::PopStyleColor();
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                {
+                    setSlot(i, slot, -1);
+                    g_controls.capturing = -1;
+                }
+                if (shared && ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Also used by another button");
+                ImGui::PopID();
+            }
+            ImGui::EndDisabled();
+            if (locked)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("(set by %s)", PS2PadBindings::kButtons[i].environment);
+            }
+            ImGui::PopID();
+        }
+        ImGui::Spacing();
+        for (const PS2PadBindings::Name &key : PS2PadBindings::kKeys)
+            if (PS2PadBindings::reservedKey(key.code) && keyUses.count(key.code))
+            {
+                ImGui::TextColored(kGold, "%s is also a key of the game window (F1-F4, F11).", key.name);
+                break;
+            }
+        choiceRow("Player 2", "controls.player2",
+                  {{"pad2", "Second gamepad"}, {"pad1", "First gamepad (player 1 on the keyboard)"}},
+                  "For Ko-op and Versus.");
+        if (restoreButton())
+        {
+            for (int i = 0; i < PS2PadBindings::Count; ++i)
+                g_app.settings.set(controlsKey(i), PS2PadBindings::kButtons[i].defaults);
+            g_app.settings.set("controls.player2", "pad2");
+            saveSettings();
+            g_controls.capturing = -1;
+        }
     }
 
     std::filesystem::path gamesFolder() { return g_app.paths.root / "games"; }
@@ -1893,6 +2088,7 @@ namespace
                 void (*draw)();
             };
             static const Page kPages[] = {{"Graphics", graphicsPage}, {"Sound", soundPage},     {"Game", gamePage},
+                                          {"Controls", controlsPage},
                                           {"Saves", savesPage},       {"Mods & HD", modsPage},  {"Updates", updatesPage},
                                           {"Steam", steamPage},       {"Game files", gameFilesPage}};
             // on the first start without game files, the Game files tab opens first

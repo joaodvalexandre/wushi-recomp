@@ -11,6 +11,7 @@
 #include "bc7decomp.h"
 #include "gs_texture_cache.h"
 #include "cd_disc_map.h"
+#include "ps2_pad_bindings.h"
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -195,6 +196,20 @@ namespace
         CHECK(!bad.open(junk));
         why.clear();
         CHECK(!launcher::gameInstalled(scratch / "nothing", &why) && !why.empty());
+    }
+
+    // the settings table's controls rows are the runtime's bindings, with the same defaults
+    void testControls()
+    {
+        for (const PS2PadBindings::ButtonInfo &button : PS2PadBindings::kButtons)
+        {
+            const mksm_settings::Setting *setting = mksm_settings::findSetting(std::string("controls.") + button.name);
+            CHECK(setting && std::string(setting->environment) == button.environment &&
+                  std::string(setting->defaultValue) == button.defaults);
+            PS2PadBindings::Binding b;
+            CHECK(PS2PadBindings::parse(button.defaults, b) && PS2PadBindings::format(b) == button.defaults);
+        }
+        CHECK(mksm_settings::findSetting("controls.player2") != nullptr);
     }
 
     void testBootLine()
@@ -728,6 +743,7 @@ int main()
     std::filesystem::remove_all(scratch, error);
     std::filesystem::create_directories(scratch);
     testBootLine();
+    testControls();
     testIso(scratch);
     testSettingsText(scratch);
     testPaths(scratch);

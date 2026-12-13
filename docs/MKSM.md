@@ -2833,6 +2833,23 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - remappable controls (`patches/0096`)
+
+The game reads the pad through upstream's `PSPadBackend::readState` (`ps2_pad.cpp`; `Pad.cpp`'s own mapping is only
+its fallback), which had a fixed keyboard layout, read the keyboard only while no gamepad was connected, and gave
+both pad ports the same device. Now each PS2 button has a binding, a list of key and gamepad button names
+(`ps2_pad_bindings.h`: raylib's key names, gamepad buttons by position, PAD_SOUTH for cross / A), from
+`PS2X_PAD_<BUTTON>`, which the settings `controls.<button>` set; the defaults are the old layout. The keyboard and the
+first gamepad press together on port 0; port 1 (player 2) reads the second gamepad (`PS2X_PAD_PLAYER2=pad1`: the
+first gamepad, player 1 keeping the keyboard alone). A binding that does not parse keeps its default (`[pad]` line).
+The launcher's Controls page edits them: click a box and press the key or gamepad button, right-click clears, a
+key or button given to two PS2 buttons shows gold.
+
+- Tests: "pad bindings parse, format and come from PS2X_PAD_<BUTTON> with the defaults kept otherwise" (553/553),
+  the launcher checks that the settings table's rows are the runtime's buttons and defaults (223 checks).
+- The Controls page drawn (screenshot). Not yet checked by hand: a remapped key in the game, the gamepad and the
+  keyboard together, player 2 on a second gamepad.
+
 ## 2026-12-12 (night) - the HD cache kept in memory (`patches/0095`)
 
 Asked for: the cache of the HD pictures in memory, so they load faster. The game maps `Packs/replacements.cache` and a

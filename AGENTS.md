@@ -158,6 +158,9 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    `MKSM_FILTER=nearest` scales with nearest sampling, `MKSM_DEINTERLACE=0` shows the fields one by one.
    `MKSM_MONITOR=<n>` opens the window on monitor n (1 the primary, 2 and up the others from left to right) with its
    console window beside it; `MKSM_VOLUME=<percent>` sets the sound volume (raylib's master volume).
-   Keyboard (upstream's mapping): X or Space is cross, C circle, Z square, V triangle, Enter start, Tab select,
+   Keyboard (the default controls): X or Space is cross, C circle, Z square, V triangle, Enter start, Tab select,
    the arrows or WASD the directional pad, Q and E L1 and R1, the Shift keys L2 and R2; Esc closes the window. A
-   gamepad works too.
+   gamepad works together with the keyboard. Every button is remappable (`patches/0096`, `ps2_pad_bindings.h`): the
+   settings `controls.<button>` (`PS2X_PAD_<BUTTON>`, key and gamepad button names, `controls.cross = X SPACE
+   PAD_SOUTH`), edited on the launcher's Controls page; player 2 (Ko-op, Versus) plays on the second gamepad
+   (`controls.player2 = pad1`: on the first, player 1 on the keyboard).
