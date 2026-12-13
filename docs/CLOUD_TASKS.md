@@ -429,3 +429,78 @@ number after it.
    a test that a file written by the tool matches the launcher's layout byte for byte (a synthetic record; build
    `launcher/src/saves.cpp` in a standalone C++ test if it compiles without Windows, otherwise compare with the
    layout above). Document the commands in `AGENTS.md`'s table.
+
+### State on 2026-12-13 (Windows), for the tasks below
+
+Done on Windows since task 33, all on `vu1-native`: the native renderer (`patches/0102`, `PS2X_GS_BACKEND=native`,
+OpenGL on the window thread): 1x is the resolution set in the launcher or the game (`display.screen_resolution`),
+2x twice it scaled down; a progressive picture (each field at full height, the game's half-line shift between the
+fields taken out; a picture's field is the one after the field it was begun in); dual-source blending so FBA changes
+only the alpha written (the light beams and far clouds); the destination alpha test (the health orb); HD pictures of
+a PCSX2 pack (written, being tested). The frame rate limit has an Uncapped choice (the window only; the game stays at
+60). ermaccer's MKSMHook was rebuilt natively in `src/mksm_overrides.cpp` (`namespace hookmod`, `MKSM_HOOK`, the
+launcher's row hidden behind a code; his ELF is not used, he is credited as the inspiration). Research of that day:
+`docs/research/2026-12-13-generic-to-ps2recomp.md` (what in `src/` and `launcher/` is generic and should move into
+PS2Recomp, ranked: the owner wants all generic work in PS2Recomp, kept on the fork's `wushi` branch for a future
+recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. Patch numbers: `0113` and up are free.
+
+34. [ ] **A function hook API in PS2Recomp (the audit's item 1).** `src/mksm_overrides.cpp` repeats one idiom about
+   25 times: `GuestHook` + `installGuestHook` (check the first instruction word, then
+   `replaceFunctionWithResumes`, `patches/0075`) + `hookedCall<Before, After, &hook>` (a `before` at the entry and an
+   `after` when the call that entered at the start returns). Make it a runtime API (e.g. `PS2Runtime::hookFunction(
+   {address, end, firstWord, name, before, after})`, a log line when the first word differs: a wrong disc region or
+   release), as a patch with tests in `ps2xTest` (a synthetic recompiled function with resume entries: before/after
+   run once per outer call, a re-entry through a resume entry does not run them again, a wrong first word refuses).
+   Then move the override module onto it without changing behaviour (each hook keeps its address, end and first
+   word); it cannot be run in the cloud, so keep the change mechanical and list every hook moved in
+   `docs/cloud-notes.md` for the Windows check.
+35. [ ] **The pad script and `MKSM_HOST_PAD` into PS2Recomp (audit item 4).** `MKSM_PAD_SCRIPT` (seconds and button
+   names, `@2` for the second port, `:<hold>`) and `MKSM_HOST_PAD=0` are generic test tools. Move them into the
+   runtime as `PS2X_PAD_SCRIPT` / `PS2X_HOST_PAD` (a patch, with the parser split from raylib and tested), keeping
+   the `MKSM_*` names as aliases set by `src/z_settings.cpp` so every script in `docs/MKSM.md` still works.
+36. [ ] **`MKSM_*` names inside the patches (audit finding).** Patches `0026`, `0041`, `0044` and `0085` (check all of
+   `patches/` with `grep -l MKSM_`) put `MKSM_*` variables and `[mksm-...]` tags into PS2Recomp itself. Rename them
+   `PS2X_*` / `[ps2x-...]` in the patches (regenerate each on the tree of the earlier ones), and have
+   `src/z_settings.cpp` copy each old `MKSM_*` value to its new name when only the old one is set. Update `AGENTS.md`
+   and `docs/MKSM.md` where they name them. Tests must still pass; list the renames in `docs/cloud-notes.md`.
+37. [ ] **The settings system as a runtime piece (audit item 5).** `src/settings_ini.h` (the table and format),
+   `src/settings_file.h` and the generic part of `src/z_settings.cpp` (file next to the game folder, environment
+   precedence, `MKSM_SETTINGS`) become a PS2Recomp header and source where the game registers its own table; the
+   MKSM table stays in `src/`. Keep `launcher/` and `tools/tests/settings_ini_test.cpp` building (the launcher shares
+   the table). A patch with tests; the behaviour byte for byte the same (the file's text as written today).
+38. [ ] **Review of the native renderer (`patches/0102`), no GPU needed.** Read `gs_native_backend.cpp`,
+   `gs_native_rules.h` and the `ps2_runtime.cpp` part of the patch. Look for: thread safety between `Submit` (the
+   game's producer thread) and `Present` (the window thread), including the new HD loader thread and the shared
+   `HdImage`s; GL state given back to raylib after `Present`; the per-target field parity (`renderParity`, the first
+   draw after a picture was shown); the DATE copy and the self-read copy sharing one scratch texture; texture cache
+   eviction while a texture id is still referenced by recorded draws; integer overflow in page and size maths. Move
+   what is pure (the parity rule, the DATE threshold, the dual-source factor choice, the HD pack key of a texture)
+   into `gs_native_rules.h` with tests in `ps2_gs_tests.cpp`. Fix what is clearly wrong in the patch (regenerate it;
+   the Windows side checks the picture); write `docs/research/<date>-native-renderer-review.md`.
+39. [ ] **Review of the rebuilt MKSMHook code (`src/mksm_overrides.cpp`, `namespace hookmod`) and the launcher's code
+   entry (`launcher/src/code_entry.h`).** No game: review the logic only: the menu's state machine (page, row, back,
+   the L3 toggle, what happens when the game's frame function runs twice in a frame or not at all), the pad reads
+   from the game's pad object, the free camera's state when it is switched off mid-flight, the spawner's ranges, the
+   guest string slots, and every place an address is trusted without a check. Do not change addresses (they were
+   mapped on the PAL ELF, `docs/research/2026-12-13-mksmhook-integration.md`). Extend `launcher/tests` for the code
+   entry if a case is missing. Findings in `docs/research/<date>-hookmod-review.md`.
+40. [ ] **The VU1/VU0 translator into the fork's tree (audit item 2), design and first step.** `tools/vu1gen`,
+   `src/vu1_runtime.cpp` and `src/vu0_runtime.cpp` are generic but for the program lists
+   (`config/vu1_images.txt`, `config/vu0_images.txt`). Write how they become a PS2Recomp component (where the
+   generator runs in the build, how a game names its images, how a second game finds its images: write that
+   discovery step down), then do the first step that is testable on Linux (e.g. the generator and `vu1n_tests` built
+   from PS2Recomp's CMake behind an option). `docs/research/<date>-vu-translator-upstream.md`.
+41. [ ] **The launcher as a template (audit item 9), design.** List every place the launcher names MKSM (`kGameElf`,
+   `kSaveName`, `.mksmslot`, the sound page, the update repository and package names, ...) and design a
+   `GameProfile` that holds them, so another game's launcher is the same code with its own profile. If the launcher's
+   tests build on Linux, make the profile change for the names that need no game (keep every test passing);
+   otherwise design only. `docs/research/<date>-launcher-template.md`.
+42. [ ] **The native port's install step (research, `docs/NATIVE_PORT.md`).** The plan: the player's disc is read at
+   install and the game's code is recompiled there, so a release ships no generated code. Find what that needs on a
+   player's Windows PC: which compiler can be shipped or downloaded legally (LLVM clang-cl and lld, the Windows SDK
+   libraries' licence, MSVC's runtime), the size of the download, how long compiling the generated code takes (count
+   the generated functions' size from `config/recomp.toml`'s output in a Linux run of the recompiler on any ELF the
+   cloud may use, or estimate from the numbers in `docs/MKSM.md`), what can be precompiled (the runtime, the
+   launcher) so only the game's functions are compiled, and how the launcher would show progress and recover from a
+   failure. Research only: `docs/research/<date>-install-time-recompile.md`.
+
