@@ -3197,3 +3197,25 @@ Start or after it).
   Map 06: the orb, the bar, "EXP: 900" and the name at the left edge, the pause menu still in the middle. Not done:
   Ko-op and Versus (the other rules still apply), the "Activate" prompt (text without a sprite, stays in the box).
 
+## 2026-12-14 - native renderer, stage A begun (`patches/0102`)
+
+`PS2X_GS_BACKEND=native` (launcher: Renderer, Native): a backend that records the frontend's primitive batches on the
+game's threads and replays them with OpenGL 3.3 on the window thread inside `Present` (raylib's context is current
+there), handing the picture over as a GL texture (`PresentationFrame::gpuTexture`, drawn by the window loop in the
+place of the frame texture). GS memory stays the CPU backend's (uploads, palettes, transfers); textures are decoded
+from it (`decodeBase`, plus T8H/T4HL/T4HH) and cached by TEX0/TEXA with per-page write generations and a content
+hash; render targets live on the GPU, read back as textures when a draw samples a colour buffer; an upload into a
+drawn buffer (movies) is written to its GPU copy. Blending maps to fixed-function blending with alpha stored as
+raw/128 (`gs_native_rules.h`, tested: blend equations, page ranges, the shown rectangle, texture functions); alpha-test
+fail modes are second draws with masks. Scale: the shown picture's height (1x) or twice it (2x, `display.resolution`),
+one scale for both axes, so the 640x448 4:3 picture is super-sampled, not widened; a field buffer is drawn at full
+height (no weave).
+
+Verified (runs of 2026-12-14, `PS2X_SHOT_DIR`): the main menu draws right at 2x; Wu Shi Map 06 draws (geometry,
+textures, depth, highlight-2 plus Ad lightmap passes) at 60 frames a second, fullscreen 2x at 3086x2160. Wrong: the
+save pillar's glow draws as solid white planes, the far clouds have a black jagged band, no bloom (Z24 read as a
+texture is not done). The one-picture trace (`PS2X_NATIVE_TRACE=<n>`) did not catch the glow draws yet.
+
+A shake reported on the installed release (whole picture up and down) did not reproduce on this build: 231 pairs of
+pictures three fields apart (both parities), Kung Lao standing still, no shift at all.
+

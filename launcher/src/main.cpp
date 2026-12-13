@@ -319,12 +319,19 @@ namespace
         choiceRow("Super-sampling", "display.supersampling",
                   {{"1", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}},
                   "Smoother edges; GPU intensive.");
-        choiceRow("Resolution", "display.resolution", {{"1", "1x (original)"}, {"2", "2x (sharper)"}},
-                  "2x is twice as wide and sharp, still interlaced (uses 4x super-sampling or more).");
+        choiceRow("Renderer", "display.renderer",
+                  {{"parallel", "paraLLEl-GS (PS2 resolution)"}, {"native", "Native (screen resolution, in development)"}},
+                  "Native draws the game with OpenGL at your screen's resolution; some effects are still missing.");
+        const bool native = g_app.settings.get("display.renderer") == "native";
+        choiceRow("Resolution", "display.resolution",
+                  native ? std::vector<Choice>{{"1", "1x (screen resolution)"}, {"2", "2x (twice, scaled down)"}}
+                         : std::vector<Choice>{{"1", "1x (original)"}, {"2", "2x (sharper)"}},
+                  native ? "1x draws at the size the picture has on your screen; 2x at twice it, smoother edges."
+                         : "2x is twice as wide and sharp, still interlaced (uses 4x super-sampling or more).");
         choiceRow("Scaling filter", "display.filter", {{"bilinear", "Bilinear (smooth)"}, {"nearest", "Nearest (sharp pixels)"}}, nullptr);
         if (restoreButton())
             restoreDefaults({"display.aspect", "display.fullscreen", "display.fullscreen_mode", "display.monitor", "display.framerate", "display.supersampling",
-                             "display.resolution", "display.filter"});
+                             "display.renderer", "display.resolution", "display.filter"});
     }
 
     std::filesystem::path backupFolder();
