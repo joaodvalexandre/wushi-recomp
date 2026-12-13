@@ -3098,3 +3098,8 @@ was refused, so PCSX2 statements come from knowledge (medium/low) and its functi
 repository-side statements come from the repo's own docs and code. Open questions for the first dumps: alpha above
 0x80 under the design's raw/128 storage, frame mask 7F000000, the Z24 page order when depth is read as colour, the
 pixel-centre convention, mipmapped draws.
+
+## 2026-12-13 (cloud): OpenShao ideas (blocked)
+
+The cloud could not fetch OpenShao's repository (refused), so no comparison was made. `docs/research/2026-12-13-openshao-ideas.md`
+records our side per area and what to read first; every item about their code is a question, not a finding.
