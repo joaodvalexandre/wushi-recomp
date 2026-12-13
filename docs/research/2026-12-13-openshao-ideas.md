@@ -90,3 +90,27 @@ Since nothing could be read, the ranking is only of what to read first when acce
 - any main loop: timing and frame limiter.
 For each, note file and function, confidence level, and write only ideas in our own words (GPL-2.0-or-later code
 must not be copied into this repository).
+
+## Addendum: what the public README says (read, 2026-12-13; stored copy of 2026-10-30)
+
+Only the front page was readable; `src/` was refused to the fetcher (robots), so no source was read. Ideas from the
+README alone (medium: a README states intent, not how it is done):
+
+1. **Render scale 25% to 400%** as one setting: our `display.resolution` is 1x/2x only; the native renderer could take a
+   percentage of the window (gain high, cost follows the renderer).
+2. **Single-instance lock per data folder** and **portable-saves option**, command-line options for config, data and
+   save folders: we have `MKSM_SETTINGS`/`MKSM_LANG_DIR` variables but no lock; two games on one `mc0` could corrupt a
+   save (gain medium, cost low).
+3. **In-game settings screen with display, graphics, controls, audio and language pages**: ours are the F2 overlay and
+   the launcher; a player-facing in-game page is what `MKSM_PC_OPTIONS` rows approximate (gain medium).
+4. **Shader-compile stutter is a known issue for them**: a hint that the native renderer needs a pipeline cache on
+   disk and a warm-up during the loading screen (as our HD-texture scene list does for pictures) (gain high for the
+   renderer, cost medium).
+5. **Separate text and voice languages**: our `MKSM_LANGUAGE` is text only; voices come from the disc (gain low).
+6. **Mods from a separate catalogue repository, launcher updates**: we have both (`mksm-mods`, release updater).
+7. **Frame cap at 60**: same as ours.
+8. D3D12 or Vulkan 1.2 (dynamic rendering, timeline semaphores) as their renderer targets: supports the choice
+   of a modern explicit API only if the window layer allows it; our research recommends OpenGL in raylib's context.
+
+To go further, someone needs to read `src/` (a local clone is simplest): the first files to open are named in the list above this
+addendum.
