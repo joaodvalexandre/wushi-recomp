@@ -378,9 +378,7 @@ number after it.
    Done 2026-12-13 (cloud) from knowledge only: the cloud could not read PCSX2's code (fetch refused), so every PCSX2
    statement is marked medium or low in `docs/research/2026-12-13-gs-hardware-renderer.md`; check the file and function
    names on Windows before relying on them.
-30. [ ] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
-
-30. [!] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
+30. [x] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
    GPL-2.0-or-later) is a static recompilation of the Xbox release of the same game. The owner wants our code
    compared with theirs to improve ours, **taking ideas only: no code, text or art copied** (write everything in your
    own words and our own structure; name the file and function you looked at). For each area, what they do, what we
@@ -394,7 +392,11 @@ number after it.
    Blocked 2026-12-13 (cloud): fetching github.com/OAleex/OpenShao was refused ("URL not in provenance set"), so
    nothing of theirs was read. `docs/research/2026-12-13-openshao-ideas.md` holds our side and the list of what to
    read; the task needs a run that can reach the repository (or the owner pasting the files).
-31. [ ] **Prompt icons placed into the font page (a tool).** The prompts the game draws in its text (`=` Cross, `~`
+   Done locally 2026-12-14: the owner put the source in `..\OpenShao-main`; read by the local session, results in
+   `docs/research/2026-12-14-openshao-*.md`.
+31. [!] (superseded 2026-12-14: branch `cloud/2026-12-13-prompt-icons` drew its own icons, the owner chose Julio
+   Cacko's Input Prompts pack; the local session builds the texture overlay of `docs/research/2026-12-13-prompt-icons.md`;
+   the branch is not merged) **Prompt icons placed into the font page (a tool).** The prompts the game draws in its text (`=` Cross, `~`
    Triangle, `*` Square, `|` Circle, `@` L1, `$` R1, `#` L2, `^` R2, the back-quote the right stick, `]` the left stick,
    `{` `}` `<` `>` the d-pad) are glyphs of the game's font page. The owner chose (2026-12-13) the icons of Julio
    Cacko's "Input Prompts" pack (CC0 1.0, `https://juliocacko.itch.io/free-input-prompts`): PlayStation and Xbox in
