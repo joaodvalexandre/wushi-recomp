@@ -31,16 +31,18 @@ keeps the choices; the environment variables stay as overrides for testing.
 - [ ] **Resolution / render scale** - part (2026-12-11, v0.1.1): Resolution 1x/2x (`display.resolution`,
   `patches/0083`): 2x is a 1280x448 picture still woven from the two fields, without the old progressive option's
   jumps (docs/research/2026-12-11-resolution.md). More than 2x needs work inside paraLLEl-GS (its scanout doubling
-  is fixed).
+  is fixed). The native renderer (`patches/0102`, in development, the launcher's Renderer row) draws at the screen's
+  resolution (`display.screen_resolution`, 1x) or twice it scaled down (2x), progressive (2026-12-13: no shake, each
+  display buffer keeps its field; menu and level checked); left there: depth read as a texture, region clamps.
 - [ ] **Quality** - part. Super-sampling (`PS2X_GS_SSAA` 1/2/4/8/16), the window filter (`MKSM_FILTER`); the weave
-  is always on (the user, 2026-12-11). Anisotropic filtering: new (paraLLEl-GS samples like the GS; would need a change there).
-- [ ] **HD textures on/off** - part (2026-12-12 night: the replacement runs in the game at 60 fps, `patches/0087`, and the
-  setting `display.textures` with its "Textures" row (HD / Classic, live; Classic only without a pack) is in; waiting for
-  the user's review; left: release of unused pictures, the pack as a zip, the region file; `docs/MKSM.md`). PCSX2-format replacement packs (`Packs/replacements`, never committed): hash the
-  textures as PCSX2 does and substitute at upload in the GS backend. Decided 2026-12-10 (the user): a toggle Classic /
-  HD, not HD only; the game detects a pack placed in the project (the pack's zip, or its folder) and only then enables
-  the toggle (HD by default when found; greyed out, Classic, without one). Downloading a pack is offered by the launcher
-  only, never by the game itself. The Start screen's frame fixes (corners, bars, joints) apply to both.
+  is always on with paraLLEl-GS (the user, 2026-12-11), the native renderer is progressive. Anisotropic filtering:
+  new (paraLLEl-GS samples like the GS; the native renderer's OpenGL could do it).
+- [x] ~~**HD textures on/off**~~ (2026-12-13) - done: PCSX2-format packs (`Packs/replacements`, never committed) replace
+  the game's textures in both renderers (paraLLEl-GS `patches/0087`, the native renderer `patches/0102`, alpha on the
+  PS2's scale as PCSX2 loads it), at 60 fps in a level with the pack on and off. The Classic / HD choice is the
+  launcher's only (Mods page, "Textures", enabled once a pack is installed; the user, 2026-12-13): it is read as the
+  game starts, and Classic leaves the pack unopened (nothing loaded, matched or kept in memory). Downloading a pack is
+  offered by the launcher only. Left as ideas: the pack as a zip without unpacking, PCSX2's region files.
 - [x] ~~**V-Sync and frame-rate limit**~~ (2026-12-10) - done: a row "Frame Rate Limit" (the pause menu's PC rows, the
   main menu's PC Settings page, the F2 overlay; `display.framerate`, `MKSM_FRAMERATE`): 60 (the default: one window
   frame per vertical blank of the game, with vertical sync, section 2), 120, 240 or Monitor (every refresh, vertical
@@ -52,7 +54,9 @@ keeps the choices; the environment variables stay as overrides for testing.
   callback, the tutorial band, movies at their own shape, a scissor on the box) onto the PS2 code, with an order of
   work: fades and full-width fills, movies at 4:3 (`0x272740`), the HUD by callback (`+0x204`), HUD text by producer,
   the tutorial band, the scissor, the backdrops. In work: fades and fills to the edges, the clip player's scissor in
-  the box and the movies at 4:3 are done (`docs/MKSM.md`, 2026-12-13); next the HUD by callback.
+  the box and the movies at 4:3 are done (`docs/MKSM.md`, 2026-12-13); the HUD corners by callback in one-player play
+  (2026-12-14, Ko-op and Versus not yet); next the HUD text by producer (step 4 of the map), which also places text
+  without a sprite such as the "Activate" prompt.
 - [x] ~~**Widescreen and ultrawide, 4:3 default**~~ (2026-12-10) - done: the Aspect ratio row (4:3, 16:10, 16:9, 21:9,
   Fill window; `display.aspect`, `MKSM_ASPECT`), F4 steps through them, F11 or the Fullscreen row
   (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor. The 3D view widens; every 2D screen keeps its 4:3

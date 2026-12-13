@@ -1736,13 +1736,17 @@ namespace
         heading("HD textures");
         std::error_code error;
         const std::filesystem::path replacements = packsFolder() / "replacements";
-        if (std::filesystem::is_directory(replacements, error) && !std::filesystem::is_empty(replacements, error))
+        const bool packInstalled =
+            std::filesystem::is_directory(replacements, error) && !std::filesystem::is_empty(replacements, error);
+        if (packInstalled)
             ImGui::TextUnformatted("A texture pack is installed (Packs\\replacements).");
         else
             ImGui::TextUnformatted("No texture pack installed.");
+        // set here only: with Classic the game does not open the pack at all (no loading, no memory, no matching)
+        choiceRow("Textures", "display.textures", {{"hd", "HD (the texture pack)"}, {"classic", "Classic (the game's own)"}},
+                  "Takes effect when the game starts. Classic leaves the pack unused, so it costs nothing.", packInstalled);
         note("The HD texture pack is by TheSampaio (gbatemp.net/members/thesampaio.671890). It downloads from the port's copy "
-             "on GitHub (about 2.5 GB, and as much again while it unpacks) into Packs\\replacements. The game's support for "
-             "it (the Classic / HD choice) is being built.");
+             "on GitHub (about 2.5 GB, and as much again while it unpacks) into Packs\\replacements.");
         downloadControls(g_hd, "Download the HD pack");
         hdCacheControls();
 

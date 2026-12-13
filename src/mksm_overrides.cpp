@@ -2849,12 +2849,7 @@ namespace
              {{"native", "Native", kNoText}, {"1280x720", "1280x720", kNoText}, {"1600x900", "1600x900", kNoText},
               {"1920x1080", "1920x1080", kNoText}, {"2560x1440", "2560x1440", kNoText},
               {"3840x2160", "3840x2160", kNoText}}},
-            // HD only with a pack (Packs/replacements); without one the row shows Classic and has nothing to change
-            {"display.textures", kPortPcTextures, true,
-             std::getenv("PS2X_HD_TEXTURES") && *std::getenv("PS2X_HD_TEXTURES")
-                 ? std::vector<PcChoice>{{"hd", "HD", kNoText}, {"classic", nullptr, kPortPcClassic}}
-                 : std::vector<PcChoice>{{mksm_settings::value("display.textures") == "classic" ? "classic" : "hd",
-                                          nullptr, kPortPcClassic}}},
+            // display.textures (HD or Classic) is the launcher's only: Classic leaves the pack unopened
             {"game.language", kPortPcLanguage, false,
              {{"en", "English", kNoText}, {"fr", "Fran\xE7" "ais", kNoText}, {"it", "Italiano", kNoText},
               {"de", "Deutsch", kNoText}, {"es", "Espa\xF1ol", kNoText}}},
@@ -2949,8 +2944,6 @@ namespace
             mksm_live::applyFramerate(value);
         else if (key == "display.supersampling" || key == "display.resolution" || key == "display.screen_resolution")
             mksm_live::applyPicture();
-        else if (key == "display.textures")
-            ps2xSetTextureReplacements(value != "classic");
     }
 
     void pcOptionRowsTextLoaded(uint8_t *rdram)

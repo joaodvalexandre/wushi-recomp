@@ -98,11 +98,17 @@ namespace mksm_settings
         }
 
         // An HD texture pack (PCSX2's format) in Packs/replacements beside the settings file (the launcher unpacks the
-        // pack's zips there): the GS backend opens it (PS2X_HD_TEXTURES) and display.textures switches it on or off.
+        // pack's zips there): the GS backend opens it (PS2X_HD_TEXTURES). display.textures, set in the launcher only, is
+        // read as the game starts: with classic the pack is not opened at all (nothing loaded, matched or kept).
         void findTexturePack()
         {
             if (const char *named = std::getenv("PS2X_HD_TEXTURES"); named && *named)
                 return;
+            if (const char *textures = std::getenv("MKSM_TEXTURES"); textures && std::strcmp(textures, "classic") == 0)
+            {
+                std::fprintf(stderr, "[mksm] settings: textures Classic, the HD pack is not opened\n");
+                return;
+            }
             const std::filesystem::path folder = g_path.parent_path() / "Packs" / "replacements";
             std::error_code error;
             for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
@@ -126,10 +132,10 @@ namespace mksm_settings
                 g_fromEnvironment[setting.key] = *setting.environment && std::getenv(setting.environment) != nullptr;
 
             FILE *file = _wfopen(g_path.wstring().c_str(), L"rb");
-            findTexturePack();
             reserveEscape();
             if (!file)
             {
+                findTexturePack();
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)
                 wantPromptIcons();
                 hookMenuKey();
@@ -156,6 +162,7 @@ namespace mksm_settings
                 }
             }
             std::fprintf(stderr, "[mksm] settings: %s (%u changed from their defaults)\n", g_path.string().c_str(), applied);
+            findTexturePack(); // after the file: its display.textures decides
             applyClassicMode();
             wantPromptIcons();
             hookMenuKey();

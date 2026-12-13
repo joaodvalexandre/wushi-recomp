@@ -271,10 +271,6 @@ namespace mksm_settings_menu
             rows.push_back({"display.resolution", "Resolution",
                             "2x draws the picture twice as wide and sharp, still woven from its two fields.",
                             Apply::Live, {{"1", "1x"}, {"2", "2x"}}});
-            if (const char *pack = std::getenv("PS2X_HD_TEXTURES"); pack && *pack) // found by z_settings.cpp
-                rows.push_back({"display.textures", "Textures",
-                                "HD: the pictures of the texture pack in Packs\\replacements. Classic: the game's own.",
-                                Apply::Live, {{"hd", "HD"}, {"classic", "Classic"}}});
             rows.push_back({"display.monitor", "Monitor", "The monitor the window opens on.", Apply::NextStart,
                             {{"0", "Automatic"}, {"1", "1 (primary)"}, {"2", "2"}, {"3", "3"}, {"4", "4"}}});
             rows.push_back({"game.language", "Language", "The language of the game's text.", Apply::NextStart,
@@ -320,8 +316,6 @@ namespace mksm_settings_menu
                 mksm_live::applyFramerate(value);
             else if (key == "display.supersampling" || key == "display.resolution")
                 mksm_live::applyPicture();
-            else if (key == "display.textures")
-                ps2xSetTextureReplacements(value != "classic");
         }
 
         void change(Row &row, int step, bool wrap)
