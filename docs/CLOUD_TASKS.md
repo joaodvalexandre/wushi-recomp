@@ -7,26 +7,30 @@ the game. The rules in `AGENTS.md` apply; this file adds the cloud-specific ones
 
 ## Rules for a cloud run
 
-- Start from the latest `origin/vu1-native`; create a new branch `cloud/<YYYY-MM-DD>-<short-topic>` (add `-2`, `-3`
-  if the name exists) and do all the work there (a task may name another base branch, such as `hd-textures`: then
-  start from that one). Never commit to or merge into `vu1-native`, `hd-textures`, `master`, `pal-restart`, `sound`
-  or `archive/*`, and never push to the PS2Recomp fork (`joaodvalexandre/PS2Recomp`): its branch `wushi` is made on
-  Windows from `patches/`. Push only the new branch.
-- One task per run: the first task below that is not done and not blocked (or a task an earlier run left half done,
-  per `docs/cloud-notes.md` on the latest `cloud/*` branch).
-- A change to PS2Recomp is a patch in `patches/` (next free number, `NNNN-topic.patch`), as small as possible,
-  marked `// MKSM:`, with a regression test in `ps2xTest` or `ps2xIOP/tests`. Build it the way below and run every
-  test: all must pass before the commit. Write the patch as `git -C PS2Recomp diff` of only the files you changed,
-  relative to the tree with all earlier patches applied; the Windows build applies patches with
-  `git apply --ignore-whitespace` and the PS2Recomp sources use CRLF line endings: keep them.
+- **One session works through every open task**, one after another, in the order below: each task that is not done
+  (`[ ]`) and not blocked (`[!]`), and first any task an earlier run left half done (`docs/cloud-notes.md` on the
+  latest `cloud/*` branch). Finish one task completely (commit, push, notification) before starting the next.
+- Each task on a branch of its own: start it from the latest `origin/vu1-native` (or the base branch the task names)
+  as `cloud/<YYYY-MM-DD>-<short-topic>` (add `-2`, `-3` if the name exists). A task that needs an earlier task's work
+  starts from that task's branch and says so. Never commit to or merge into `vu1-native`, `hd-textures`, `master`,
+  `pal-restart`, `sound` or `archive/*`, and never push to the PS2Recomp fork (`joaodvalexandre/PS2Recomp`): its
+  branch `wushi` is made on Windows from `patches/`. Push only the new branches.
+- A change to PS2Recomp is a patch in `patches/` (next free number, `NNNN-topic.patch`; two tasks of the same session
+  take different numbers), as small as possible, marked `// MKSM:`, with a regression test in `ps2xTest` or
+  `ps2xIOP/tests`. Build it the way below and run every test: all must pass before the commit. Write the patch as
+  `git -C PS2Recomp diff` of only the files you changed, relative to the tree with all earlier patches applied; the
+  Windows build applies patches with `git apply --ignore-whitespace` and the PS2Recomp sources use CRLF line
+  endings: keep them.
 - What cannot be verified without the game stays off by default behind an `MKSM_*` (or `PS2X_*`) toggle, documented.
 - English only. Never add game files, generated code, captures, or GitHub Actions workflows (the owner removed CI
   on purpose: cost).
-- At the end: tick the task here (`[x]`, or `[!]` with the reason when blocked), add what was tried and measured to
-  `docs/MKSM.md` (a short section dated that day, "cloud" in its title), update `docs/cloud-notes.md` (what is done,
-  what is left, how to verify it on Windows: the command and the output to look for), commit, push the branch, and
-  send a push notification starting with "MKSM:" naming the branch and the result.
-- Budget: about 45 minutes. Stop at a working, tested state, even if the task is not finished.
+- At the end of each task: tick it here (`[x]`, or `[!]` with the reason when blocked, then go on with the next), add
+  what was tried and measured to `docs/MKSM.md` (a short section dated that day, "cloud" in its title), update
+  `docs/cloud-notes.md` (what is done, what is left, how to verify it on Windows: the command and the output to look
+  for), commit, push the branch, and send a push notification starting with "MKSM:" naming the branch and the result.
+  At the end of the session, one more notification listing every branch pushed and the tasks left.
+- Budget: about 45 minutes a task. Stop a task at a working, tested state even if it is not finished (note what is
+  left), and go on with the next. When the session nears its limits, finish the task in hand cleanly and stop.
 
 ## Building the tests on Linux
 
@@ -341,3 +345,72 @@ Tasks 18, 20, 21 and 22 above are still open.
    the raw volume registers, the pitch, ADSR1/2, the dry and wet mix bits, NON and PMON, and each voice that ends
    without having been heard (zero output for its whole life), so that a Windows run in the Sub-Zero fight shows which
    case it is. Write `docs/research/<date>-enemy-sfx.md` (certain from the code / inferred) and what to run on Windows.
+
+Added on 2026-12-13. State: `vu1-native` and `hd-textures` are the same branch now (start from `origin/vu1-native`).
+Done on Windows since the last batch: HD textures (patches 0087-0095), every action remappable by its game name
+(`patches/0096`-`0098`, `launcher/src/control_actions.h`, the settings `controls.*`), separate menu controls (`0097`),
+Esc reserved for the game's pause and Back (`0099`), the on-screen button prompts following the device last used
+(`0100`, the setting `controls.prompts`), the launcher's save manager (copy a saved game, export and import a
+`.mksmslot` file) and the language row. In work on Windows: widescreen after OpenShao's model
+(`docs/research/2026-12-13-openshao-aspect-map.md`). No release until the owner asks. The next free patch number is
+`0101`.
+
+29. [ ] **A picture sized from the monitor (research, paraLLEl-GS).** The owner wants the Resolution setting based on
+   the monitor: 1x drawn at the monitor's own resolution, 2x at twice it. Today (`patches/0083`,
+   `docs/research/2026-12-11-resolution.md`) 1x is the PS2's 640x448 and 2x is 1280x448: paraLLEl-GS
+   (`https://github.com/Arntzen-Software/parallel-gs`, the commit `scripts/build.ps1` clones) only super-samples the
+   console's grid (at most 16 samples, a 4x4 grid) and its high-resolution scanout doubles the size, hard-coded
+   (`gs_renderer.cpp`: `mode_width << int(high_resolution_scanout)`, `sample_circuit.frag`: `super_sampled_coord >> 1`).
+   Research, reading paraLLEl-GS's source: (a) how the 16 samples of X16 are laid out (the layers, the x and y
+   offsets per sample, `gs_interface.cpp` sample grids) and whether a 4x scanout (2560x896 woven for this game: four
+   sample rows per field line, field-aware rendering with its half-texel snap generalised) can be done by a change to
+   `sample_circuit.frag` and the scanout sizes alone, and what else assumes 2x (field-aware snap, `vp.y -= 1`, the
+   readback in `ps2xRuntime/src/lib/gs/gs_parallel_backend.cpp`, `GsFieldBlend::takeOwnRows`); (b) the GPU memory and
+   cost of X16 at this size; (c) any route to a non-integer scale (the monitor's 1080 or 1440 lines) inside
+   paraLLEl-GS, or why there is none; (d) what the port could honestly offer: a table of monitor heights (720, 1080,
+   1440, 2160) against the nearest picture paraLLEl-GS can make, and how the setting should read. The build has no
+   way to patch the paraLLEl-GS clone: propose one (a `patches/parallel-gs/` folder applied after the clone, as
+   `patches/` is on the submodule). Write `docs/research/<date>-resolution-monitor.md`. A shader change is welcome
+   only with a test that can run without a GPU (none may be possible: then research only).
+30. [ ] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
+   GPL-2.0-or-later) is a static recompilation of the Xbox release of the same game. The owner wants our code
+   compared with theirs to improve ours, **taking ideas only: no code, text or art copied** (write everything in your
+   own words and our own structure; name the file and function you looked at). For each area, what they do, what we
+   do (file and function in this repository), and what we could adopt, ranked by gain: input and button prompts
+   (`src/mksm_overrides.cpp` `installButtonPrompts`, `patches/0096`-`0100`), settings and their menus (`src/z_settings*.cpp`,
+   `src/settings_ini.h`), saves, text and fonts, frame pacing and timing, sound, the HUD and menus, crash safety and
+   logging, the launcher or front-end if they have one. Widescreen is already mapped
+   (`docs/research/2026-12-13-openshao-aspect-map.md`): skip it. Write `docs/research/<date>-openshao-ideas.md`. No
+   code change.
+31. [ ] **Our own controller and key prompt icons (a tool).** The prompts the game draws in its text (`=` Cross, `~`
+   Triangle, `*` Square, `|` Circle, `@` L1, `$` R1, `#` L2, `^` R2, the back-quote the right stick, `]` the left stick,
+   `{` `}` `<` `>` the d-pad) are glyphs of the game's font page. The owner wants new, updated icons drawn by us for
+   PlayStation and Xbox controllers, and keycaps in the same style for keyboard keys (Classic mode keeps the original
+   PS2 glyphs). Write `tools/prompt_icons.py` (Pillow; skip its tests when Pillow is missing): it draws each icon from
+   shapes (circles, rounded rectangles, the PlayStation symbols as lines, the Xbox letters A B X Y in a plain font,
+   LB RB LT RT, sticks with an arrow ring, a keycap with any text), white-outlined on transparency so it reads on any
+   background, at any cell size, from a cell list in JSON (`{"glyph": "=", "x": .., "y": .., "w": .., "h": ..}`: the
+   owner fills in the real cells from the font page on Windows) into a page PNG of a given size, plus a preview sheet
+   of every icon for the owner to judge. Two sets: `playstation`, `xbox`, and `keys` taking a list of key names. Never
+   copy any game's or OpenShao's art, and put no output in the repository (it goes to `Packs/`, git-ignored). Tests in
+   `tools/tests/`: deterministic output, every cell drawn inside its box, nothing outside the cells, the sizes.
+   Document it in `AGENTS.md`'s layout table.
+32. [ ] **Review of the pad bindings (`patches/0096`-`0100`).** In the patched tree, `ps2xRuntime/include/runtime/ps2_pad_bindings.h`,
+   `ps2xRuntime/src/lib/ps2_pad.cpp` and `ps2xTest/src/pad_input_tests.cpp`: the binding parser (key and gamepad
+   button names, Esc refused), the menu bindings used while `markMenu` was called in the last 250 ms, the stick keys
+   (opposite keys cancel, play only), Esc latched to the context where its press began, and `lastInputDevice` /
+   `lastGamepadName` (keyboard when a bound key, a stick key or Esc is used; gamepad when a bound button is used or a
+   stick passes half its range). Look for: a key bound to two actions, a menu that opens while a key is held, a stick
+   at rest that drifts past half, a gamepad that disconnects, the 250 ms window at a frame-rate drop, thread safety
+   of what the game thread and the window thread both touch. Add tests for every case that can run without a window
+   (the logic split from raylib if needed, behaviour byte for byte); fix what is clearly wrong as patch `0101` with a
+   test; write `docs/research/<date>-pad-bindings-review.md`.
+33. [ ] **`.mksmslot` files in `tools/save_tool.py`.** The launcher exports one saved game as a `.mksmslot` file
+   (`launcher/src/saves.cpp`, `exportSlot` / `readSlotFile` / `importSlot`): 16 bytes of header (`MKSMSLOT`, the
+   version 1 as a little-endian word, the CRC of the record: reflected polynomial 0xEDB88320, initial value 0, no
+   final xor, as the save file's), then the 0x5430-byte record, whose word +0x84 is 1. Add `export-slot <save> <n>
+   <file>` and `import-slot <save> <file> <n>` (a backup before the write, as every write of the tool; the save's CRC
+   fixed after), refusing what the launcher refuses (wrong size or magic or version, a bad CRC, an empty record), and
+   a test that a file written by the tool matches the launcher's layout byte for byte (a synthetic record; build
+   `launcher/src/saves.cpp` in a standalone C++ test if it compiles without Windows, otherwise compare with the
+   layout above). Document the commands in `AGENTS.md`'s table.
