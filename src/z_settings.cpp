@@ -57,6 +57,16 @@ namespace mksm_settings
             std::fprintf(stderr, "[mksm] settings: Classic mode, the game's menus and text as they were made\n");
         }
 
+        // Esc is not a binding's (patches/0099): it opens the pause menu in play (Select) and goes back in menus
+        // (Triangle, the pause menu's Exit and the front end's Back), in every mode; the window has no exit key
+        void reserveEscape()
+        {
+            if (!std::getenv("PS2X_PAD_ESCAPE"))
+                _putenv_s("PS2X_PAD_ESCAPE", "select");
+            if (!std::getenv("PS2X_PAD_MENU_ESCAPE"))
+                _putenv_s("PS2X_PAD_MENU_ESCAPE", "triangle");
+        }
+
         // An HD texture pack (PCSX2's format) in Packs/replacements beside the settings file (the launcher unpacks the
         // pack's zips there): the GS backend opens it (PS2X_HD_TEXTURES) and display.textures switches it on or off.
         void findTexturePack()
@@ -87,6 +97,7 @@ namespace mksm_settings
 
             FILE *file = _wfopen(g_path.wstring().c_str(), L"rb");
             findTexturePack();
+            reserveEscape();
             if (!file)
             {
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)

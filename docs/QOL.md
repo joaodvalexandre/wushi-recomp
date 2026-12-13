@@ -80,6 +80,11 @@ the host: `patches/0079`), removed when the section is done. The window title is
   keyboard and gamepad remappable (`patches/0096`, `0097`; two keys and a gamepad button per game action in
   `settings.ini`, gameplay and menu controls apart, the launcher's Controls page); the keyboard and the gamepad press together; player 2 on the second gamepad. Left:
   a controls page in the game's own menus, the sticks on keys, the mouse.
+- [ ] **Button prompts of the player's own controls** (added 2026-12-13, the user's request) - new. The icons in the
+  game's text and HUD (Cross, R2 Activate, the pause menu's footer) show the controller in use (Xbox or PlayStation
+  icons) or, on the keyboard, the bound key's name. Research: docs/research/2026-12-13-ingame-messages-and-prompts.md.
+- [ ] **In-game messages answered with the menu controls** (added 2026-12-13, the user's request) - new. Raiden's
+  hints, unlock notices and "Press X to continue" boxes during play take Accept from the menu controls, not Jump.
 - [ ] **Mouse in the game's menus** (added 2026-12-09, the user's request) - new. Pointer hover highlights an entry,
   left click accepts, right click goes back, wheel scrolls lists (Load Game, Kontent). The menus are tables of
   {text id, handler} driven by pad state, so the simplest route is to map the pointer to the same inputs the pad

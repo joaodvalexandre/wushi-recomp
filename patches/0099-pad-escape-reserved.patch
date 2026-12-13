@@ -1,0 +1,128 @@
+diff --git a/ps2xRuntime/include/runtime/ps2_pad_bindings.h b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+index 6ec28fd..238119c 100644
+--- a/ps2xRuntime/include/runtime/ps2_pad_bindings.h
++++ b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+@@ -41,7 +41,7 @@ namespace PS2PadBindings
+         {"left", "Left", "PS2X_PAD_LEFT", 0x0080, "LEFT PAD_LEFT", "LEFT A PAD_LEFT"},
+         {"right", "Right", "PS2X_PAD_RIGHT", 0x0020, "RIGHT PAD_RIGHT", "RIGHT D PAD_RIGHT"},
+         {"cross", "Cross", "PS2X_PAD_CROSS", 0x4000, "X SPACE PAD_SOUTH"},
+-        {"circle", "Circle", "PS2X_PAD_CIRCLE", 0x2000, "C ESCAPE PAD_EAST"},
++        {"circle", "Circle", "PS2X_PAD_CIRCLE", 0x2000, "C PAD_EAST"},
+         {"square", "Square", "PS2X_PAD_SQUARE", 0x8000, "Z KP_0 PAD_WEST"},
+         {"triangle", "Triangle", "PS2X_PAD_TRIANGLE", 0x1000, "V KP_1 PAD_NORTH"},
+         {"l1", "L1", "PS2X_PAD_L1", 0x0400, "Q PAD_L1"},
+@@ -123,6 +123,30 @@ namespace PS2PadBindings
+     // fullscreen): bindable, but the launcher warns about them
+     inline bool reservedKey(int code) { return code == 290 || code == 291 || code == 292 || code == 293 || code == 300; }
+ 
++    // MKSM 0099: Esc is no binding's: it does not close the window, and presses the button PS2X_PAD_ESCAPE names in
++    // play and PS2X_PAD_MENU_ESCAPE in menus (a button's name, SELECT, TRIANGLE; unset: nothing). A binding that names
++    // it leaves it out.
++    inline constexpr int kEscapeKey = 256;
++
++    // a button by its name (any case), -1 for none
++    inline int buttonNamed(const char *name)
++    {
++        if (!name)
++            return -1;
++        std::string upper = name;
++        for (char &c : upper)
++            c = char(std::toupper(static_cast<unsigned char>(c)));
++        for (int i = 0; i < Count; ++i)
++        {
++            std::string candidate = kButtons[i].name;
++            for (char &c : candidate)
++                c = char(std::toupper(static_cast<unsigned char>(c)));
++            if (candidate == upper)
++                return i;
++        }
++        return -1;
++    }
++
+     template <size_t N>
+     inline int codeOf(const Name (&table)[N], const std::string &name)
+     {
+@@ -169,6 +193,8 @@ namespace PS2PadBindings
+                 continue;
+             if (const int key = keyCode(word); key >= 0)
+             {
++                if (key == kEscapeKey) // MKSM 0099: reserved
++                    continue;
+                 if (std::find(out.keys.begin(), out.keys.end(), key) == out.keys.end())
+                     out.keys.push_back(key);
+             }
+diff --git a/ps2xRuntime/src/lib/ps2_pad.cpp b/ps2xRuntime/src/lib/ps2_pad.cpp
+index c5c4b13..ea69fec 100644
+--- a/ps2xRuntime/src/lib/ps2_pad.cpp
++++ b/ps2xRuntime/src/lib/ps2_pad.cpp
+@@ -70,6 +70,7 @@ namespace
+             .count();
+     }
+     bool g_player2FirstPad = false;
++    int g_escapeButton[2] = {-1, -1}; // MKSM 0099: in play, in menus
+ 
+     const PS2PadBindings::Map &currentBindings(bool menu)
+     {
+@@ -83,6 +84,8 @@ namespace
+             g_bindings = map;
+             g_menuBindings = menu;
+             g_player2FirstPad = player2 && std::strcmp(player2, "pad1") == 0;
++            g_escapeButton[0] = PS2PadBindings::buttonNamed(std::getenv("PS2X_PAD_ESCAPE"));
++            g_escapeButton[1] = PS2PadBindings::buttonNamed(std::getenv("PS2X_PAD_MENU_ESCAPE"));
+             if (!problems.empty())
+                 std::fprintf(stderr, "[pad] bindings not understood, defaults kept: %s\n", problems.c_str());
+         }
+@@ -145,6 +148,22 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+         data[5] = static_cast<uint8_t>(128 + ry * 127);
+     }
+ 
++    // MKSM: Esc, a key of its own (ps2_pad_bindings.h kEscapeKey); held, it keeps the button of the place it was
++    // pressed in (Esc opening the pause menu is not also its Back once the menu is up)
++    if (keyboard)
++    {
++        static int escapeContext = -1;
++        if (!IsKeyDown(KEY_ESCAPE))
++            escapeContext = -1;
++        else
++        {
++            if (escapeContext < 0)
++                escapeContext = menu ? 1 : 0;
++            if (g_escapeButton[escapeContext] >= 0)
++                btns &= static_cast<uint16_t>(~PS2PadBindings::kButtons[g_escapeButton[escapeContext]].mask);
++        }
++    }
++
+     // MKSM: keys that push a stick (PS2X_PAD_<STICK>), in play only; opposite directions together leave it
+     for (int i = 0; i < PS2PadBindings::StickCount && !menu; i += 2)
+     {
+diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runtime.cpp
+index 6c83be3..251c0d4 100644
+--- a/ps2xRuntime/src/lib/ps2_runtime.cpp
++++ b/ps2xRuntime/src/lib/ps2_runtime.cpp
+@@ -1067,6 +1067,7 @@ bool PS2Runtime::initialize(const char *title)
+ #else
+         SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+         InitWindow(HOST_WINDOW_WIDTH, HOST_WINDOW_HEIGHT, title);
++        SetExitKey(KEY_NULL); // MKSM: Esc is a key of the pad (ps2_pad_bindings.h), not the window's way out
+         InitAudioDevice();
+         m_audioBackend.setAudioReady(IsAudioDeviceReady());
+         startSpu2Stream(m_spu2Output); // MKSM: the SPU2's mixed output
+diff --git a/ps2xTest/src/pad_input_tests.cpp b/ps2xTest/src/pad_input_tests.cpp
+index 0b0573b..ac9fd84 100644
+--- a/ps2xTest/src/pad_input_tests.cpp
++++ b/ps2xTest/src/pad_input_tests.cpp
+@@ -654,6 +654,14 @@ void register_pad_input_tests()
+             t.IsTrue(menu.buttons[L1] == m.buttons[L1] && menu.buttons[Start] == m.buttons[Start],
+                      "the other buttons: the gameplay's bindings");
+ 
++            // MKSM: patch 0099: Esc is no binding's
++            t.IsTrue(parse("ESCAPE C", b) && b.keys.size() == 1 && format(b) == "C", "Esc left out of a binding");
++            t.IsTrue(buttonNamed("select") == Select && buttonNamed("TRIANGLE") == Triangle && buttonNamed("x") < 0 &&
++                         buttonNamed(nullptr) < 0,
++                     "Esc's buttons by name");
++            for (int i = 0; i < Count; ++i)
++                t.IsTrue(std::string(kButtons[i].defaults).find("ESCAPE") == std::string::npos, "no default has Esc");
++
+             // MKSM: patch 0098: keys on the sticks, and the d-pad's own defaults in menus
+             t.IsTrue(format(d.sticks[LeftStickUp]) == "W" && format(d.sticks[RightStickRight]) == "L",
+                      "the left stick on WASD, the right on IJKL");

@@ -160,8 +160,10 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    console window beside it; `MKSM_VOLUME=<percent>` sets the sound volume (raylib's master volume).
    Keyboard (the default controls): WASD moves (the left stick, `patches/0098`), IJKL turns the camera (the right
    stick), X or Space is cross, C circle, Z square, V triangle, Enter start, Tab select, the arrows the directional
-   pad (fatality input and the minimap; in menus the arrows and WASD), Q and E L1 and R1, the Shift keys L2 and R2;
-   Esc closes the window. A
+   pad (fatality input and the minimap; in menus the arrows and WASD), Q and E L1 and R1, the Shift keys L2 and R2.
+   Esc is the game's own, not bindable (`patches/0099`): it opens the pause menu in play and is Back in menus
+   (`PS2X_PAD_ESCAPE`, `PS2X_PAD_MENU_ESCAPE`, set to select and triangle by `z_settings.cpp`); it no longer closes
+   the window (Quit Game, the window's close button or Alt+F4 do). A
    gamepad works together with the keyboard. Every action is remappable (`patches/0096`, `ps2_pad_bindings.h`): the
    settings `controls.<action>` (`controls.jump = X SPACE PAD_SOUTH`, key and gamepad button names; each sets the
    pad button's `PS2X_PAD_<BUTTON>` or the stick direction's `PS2X_PAD_LSTICK_UP` .. `RSTICK_RIGHT`, the actions in `launcher/src/control_actions.h`), edited on the launcher's Controls

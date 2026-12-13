@@ -1107,7 +1107,7 @@ namespace mksm_settings_menu
                 {
                     m.releasing = false;
                     mksm_live::holdGamePad(false);
-                    rl::SetExitKey(rl::KEY_ESCAPE);
+                    rl::SetExitKey(rl::KEY_NULL); // Esc is the pad's (patches/0099)
                 }
                 return;
             }

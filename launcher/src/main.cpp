@@ -544,6 +544,12 @@ namespace
         }
         if (g_controls.slot < 2)
         {
+            if (IsKeyPressed(PS2PadBindings::kEscapeKey)) // Esc is the game's own: it cancels
+            {
+                g_controls.capturing = -1;
+                g_controls.capturedAt = GetTime();
+                return;
+            }
             for (const PS2PadBindings::Name &key : PS2PadBindings::kKeys)
                 if (IsKeyPressed(key.code))
                 {
@@ -667,7 +673,8 @@ namespace
     {
         heading("Gameplay controls");
         note("Click a box, then press the key or the gamepad button for it (8 seconds; right-click a box to clear it). "
-             "Gamepad buttons go by their place on the pad. The game reads the new controls when it starts.");
+             "Gamepad buttons go by their place on the pad. Esc is kept by the game: the pause menu in play, Back in the "
+             "menus; it cancels a box here. The game reads the new controls when it starts.");
         ImGui::Spacing();
         pollCapture();
         ControlUses uses = controlUses();

@@ -2833,6 +2833,20 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - Esc is the game's own key (`patches/0099`)
+
+Asked for: Esc must not close the game, and must be kept from the controls. raylib's exit key was Esc (and Esc was
+one of Power attack's default keys). The runtime sets no exit key; a binding that names ESCAPE leaves it out; Esc
+presses the button `PS2X_PAD_ESCAPE` names in play and `PS2X_PAD_MENU_ESCAPE` in menus, which `z_settings.cpp`
+sets to Select (the pause menu) and Triangle (Back, the pause menu's Exit) when unset. Held, Esc keeps the button of
+the place it went down in, so the Esc that opens the pause menu is not its Back once the menu is drawn. The F2
+overlay no longer gives Esc back to the window when it closes. The launcher's Controls page refuses Esc (it cancels
+the box) and says what it does. The game closes by Quit Game, the window's close button or Alt+F4.
+
+- Tests: Esc left out of a binding, no default has it, the buttons by name (553/553); launcher 342 checks.
+- Run (Continue to Wu Shi Map 06, Esc posted to the window at 48 s and 56 s): the pause menu opened
+  (`[mksm-menu]` on, list) and closed (off); the game kept running to the end of the run; save restored.
+
 ## 2026-12-13 - keys on the sticks; the manual's names (`patches/0098`)
 
 The user sent the manual's controls page: the left stick moves, the right stick turns the camera, the d-pad is the

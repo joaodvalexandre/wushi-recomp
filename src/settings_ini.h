@@ -38,7 +38,7 @@ namespace mksm_settings
         {"controls.jump", "PS2X_PAD_CROSS", "X SPACE PAD_SOUTH", "the keys and gamepad buttons that jump and evade"},
         {"controls.quick_attack", "PS2X_PAD_SQUARE", "Z KP_0 PAD_WEST", "the keys and gamepad buttons that make quick attacks"},
         {"controls.launch_attack", "PS2X_PAD_TRIANGLE", "V KP_1 PAD_NORTH", "the keys and gamepad buttons that make launch attacks"},
-        {"controls.power_attack", "PS2X_PAD_CIRCLE", "C ESCAPE PAD_EAST", "the keys and gamepad buttons that make power attacks"},
+        {"controls.power_attack", "PS2X_PAD_CIRCLE", "C PAD_EAST", "the keys and gamepad buttons that make power attacks"},
         {"controls.throw", "PS2X_PAD_R2", "RIGHT_SHIFT PAD_R2", "the keys and gamepad buttons that throw and activate"},
         {"controls.modifier", "PS2X_PAD_R1", "E PAD_R1", "the keys and gamepad buttons that hold for the special moves (the modifier)"},
         {"controls.block", "PS2X_PAD_L2", "LEFT_SHIFT PAD_L2", "the keys and gamepad buttons that lock on and block"},
