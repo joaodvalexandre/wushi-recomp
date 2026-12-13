@@ -3072,3 +3072,8 @@ in lines and a graph of the last minute (CPU, GPU, RAM in %). `patches/0092` nam
 - Wu Shi Map 06 with HD (960x720 window, 144 Hz, cap 240): the process 12% of 16 threads (machine 20%); GS thread 66%,
   game 49%, window 44%, VIF1 19%, IOP 8%, other 27; GPU 30% (3D), 892 MB of video memory; 1.2 GB in use. The game
   thread is not the limit there; the GS thread is the busiest.
+
+## 2026-12-13 (cloud): OpenShao ideas (blocked)
+
+The cloud could not fetch OpenShao's repository (refused), so no comparison was made. `docs/research/2026-12-13-openshao-ideas.md`
+records our side per area and what to read first; every item about their code is a question, not a finding.

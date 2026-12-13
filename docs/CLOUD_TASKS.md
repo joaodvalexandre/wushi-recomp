@@ -375,7 +375,7 @@ number after it.
    `docs/research/<date>-gs-hardware-renderer.md`: a feature table (feature, PCSX2's file and function, GPU
    mapping, upscaling notes), the minimal set to draw a typical 3D frame and a 2D menu, and the order to build it.
    Research only: no code, nothing copied from PCSX2 (GPL-3, compatible, but write our own words; name the files).
-30. [ ] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
+30. [!] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
    GPL-2.0-or-later) is a static recompilation of the Xbox release of the same game. The owner wants our code
    compared with theirs to improve ours, **taking ideas only: no code, text or art copied** (write everything in your
    own words and our own structure; name the file and function you looked at). For each area, what they do, what we
@@ -386,6 +386,9 @@ number after it.
    Direct3D 8 calls translated to a modern API: what a native renderer for this port can learn from it). Widescreen
    is already mapped (`docs/research/2026-12-13-openshao-aspect-map.md`): skip it. Write `docs/research/<date>-openshao-ideas.md`. No
    code change.
+   Blocked 2026-12-13 (cloud): fetching github.com/OAleex/OpenShao was refused ("URL not in provenance set"), so
+   nothing of theirs was read. `docs/research/2026-12-13-openshao-ideas.md` holds our side and the list of what to
+   read; the task needs a run that can reach the repository (or the owner pasting the files).
 31. [ ] **Prompt icons placed into the font page (a tool).** The prompts the game draws in its text (`=` Cross, `~`
    Triangle, `*` Square, `|` Circle, `@` L1, `$` R1, `#` L2, `^` R2, the back-quote the right stick, `]` the left stick,
    `{` `}` `<` `>` the d-pad) are glyphs of the game's font page. The owner chose (2026-12-13) the icons of Julio
