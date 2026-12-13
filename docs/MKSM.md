@@ -3066,3 +3066,14 @@ in lines and a graph of the last minute (CPU, GPU, RAM in %). `patches/0092` nam
 - Wu Shi Map 06 with HD (960x720 window, 144 Hz, cap 240): the process 12% of 16 threads (machine 20%); GS thread 66%,
   game 49%, window 44%, VIF1 19%, IOP 8%, other 27; GPU 30% (3D), 892 MB of video memory; 1.2 GB in use. The game
   thread is not the limit there; the GS thread is the busiest.
+
+## 2026-12-13 (cloud) - our own prompt icons (`tools/prompt_icons.py`)
+
+A tool that draws the controller and keyboard prompt icons from shapes: `playstation` (Cross, Circle, Square, Triangle as
+line symbols in a ring; L1 R1 L2 R2 as rounded bodies), `xbox` (A B X Y letters, LB RB LT RT), both with sticks (ring and
+cap; arrows for the left stick) and d-pad crosses with the pressed arm filled, and `keys` (a keycap with any text, shrunk
+to fit). White with a dark halo on transparency, drawn at 4x and reduced. `sheet` makes a preview; `page` writes the
+icons into a page from a JSON cell list, touching only the cells' pixels. Verified by tests (10, `tools/tests/test_prompt_icons.py`):
+deterministic output, sizes, nothing at the cell edge, nothing outside the cells, refusals. Judged by eye on the sheets
+only here; the glyph to icon mapping of the d-pad (`{ } < >`) is a guess, and the real cells come from the font page on
+Windows. Not wired into the game: no output committed, the replacement of the font page is still to do.

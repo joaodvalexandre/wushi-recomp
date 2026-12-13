@@ -382,7 +382,7 @@ Esc reserved for the game's pause and Back (`0099`), the on-screen button prompt
    logging, the launcher or front-end if they have one. Widescreen is already mapped
    (`docs/research/2026-12-13-openshao-aspect-map.md`): skip it. Write `docs/research/<date>-openshao-ideas.md`. No
    code change.
-31. [ ] **Our own controller and key prompt icons (a tool).** The prompts the game draws in its text (`=` Cross, `~`
+31. [x] (cloud 2026-12-13, branch `cloud/2026-12-13-prompt-icons`) **Our own controller and key prompt icons (a tool).** The prompts the game draws in its text (`=` Cross, `~`
    Triangle, `*` Square, `|` Circle, `@` L1, `$` R1, `#` L2, `^` R2, the back-quote the right stick, `]` the left stick,
    `{` `}` `<` `>` the d-pad) are glyphs of the game's font page. The owner wants new, updated icons drawn by us for
    PlayStation and Xbox controllers, and keycaps in the same style for keyboard keys (Classic mode keeps the original
