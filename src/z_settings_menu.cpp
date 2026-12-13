@@ -264,7 +264,7 @@ namespace mksm_settings_menu
                             {{"bilinear", "Smooth"}, {"nearest", "Sharp"}}});
             rows.push_back({"display.framerate", "Frame rate limit",
                             "How often the window draws. The game runs at 60 frames a second in every choice.",
-                            Apply::Live, {{"60", "60"}, {"120", "120"}, {"240", "240"}, {"monitor", "Monitor"}}});
+                            Apply::Live, {{"60", "60"}, {"120", "120"}, {"240", "240"}, {"monitor", "Monitor"}, {"uncapped", "Uncapped"}}});
             rows.push_back({"display.supersampling", "Super-sampling",
                             "Draws the 3D at a higher resolution and scales it down. The GPU's work grows with it.",
                             Apply::Live, {{"1", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}}});

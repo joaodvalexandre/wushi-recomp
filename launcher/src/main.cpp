@@ -311,8 +311,9 @@ namespace
             monitors.push_back({monitorValues[i].c_str(), monitorLabels[i].c_str()});
         choiceRow("Monitor", "display.monitor", monitors, nullptr);
         choiceRow("Frame rate limit", "display.framerate",
-                  {{"60", "60"}, {"120", "120"}, {"240", "240"}, {"monitor", "Monitor's refresh rate"}},
-                  "Game speed is locked at 60 fps; a higher limit only makes it smoother.");
+                  {{"60", "60"}, {"120", "120"}, {"240", "240"}, {"monitor", "Monitor's refresh rate"}, {"uncapped", "Uncapped"}},
+                  "Game speed is locked at 60 fps; a higher limit only makes it smoother. Uncapped draws as often as "
+                  "your PC can, without vertical sync: a measure of the renderer (the frame panel shows it).");
 
         ImGui::Spacing();
         heading("Quality");

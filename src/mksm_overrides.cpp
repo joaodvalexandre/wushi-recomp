@@ -2834,7 +2834,8 @@ namespace
               {"window", nullptr, kPortPcFillWindow}}},
             {"display.filter", kPortPcScaling, true, {{"bilinear", nullptr, kPortPcSmooth}, {"nearest", nullptr, kPortPcSharp}}},
             {"display.framerate", kPortPcFramerate, true,
-             {{"60", "60", kNoText}, {"120", "120", kNoText}, {"240", "240", kNoText}, {"monitor", nullptr, kPortPcMonitorRate}}},
+             {{"60", "60", kNoText}, {"120", "120", kNoText}, {"240", "240", kNoText}, {"monitor", nullptr, kPortPcMonitorRate},
+              {"uncapped", "Uncapped", kNoText}}},
             {"display.supersampling", kPortPcSupersampling, true,
              {{"1", nullptr, kGameText | kTextOff}, {"2", "2x", kNoText}, {"4", "4x", kNoText}, {"8", "8x", kNoText}, {"16", "16x", kNoText}}},
             {"display.resolution", kPortPcProgressive, true, {{"1", "1x", kNoText}, {"2", "2x", kNoText}}},
@@ -6412,13 +6413,21 @@ namespace mksm_live
     // The window's frame-rate limit (patches/0080). 60: one window frame per vertical blank of the game, with
     // vertical sync. 120 or 240 (any number above 60): at most that many a second, with vertical sync up to the
     // monitor's refresh rate and without above it. monitor: every refresh of the monitor. The game runs at its own 60
-    // frames a second in all of them. MKSM_PACING=timer keeps raylib's 60 Hz timer, without sync.
+    // frames a second in all of them. uncapped: as many as the host draws, without vertical sync (a measure of the
+    // renderer). MKSM_PACING=timer keeps raylib's 60 Hz timer, without sync.
     void applyFramerate(const std::string &setting)
     {
         const char *pacing = std::getenv("MKSM_PACING");
         if (pacing && std::string(pacing) == "timer")
         {
             ps2HostFrameCap() = 60;
+            ps2HostVsync() = false;
+            ps2HostPaceToGame() = false;
+            return;
+        }
+        if (setting == "uncapped")
+        {
+            ps2HostFrameCap() = 0;
             ps2HostVsync() = false;
             ps2HostPaceToGame() = false;
             return;
