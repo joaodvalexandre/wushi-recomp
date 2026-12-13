@@ -5579,6 +5579,15 @@ namespace
 
     void messageUpdateAfter(uint8_t *, R5900Context *) {}
 
+    // The menus of play (the statue's Save Game, the Yes/No questions, the pause menu's pages, the Start menu of moves,
+    // fatalities and upgrades) run in modal loops that call one menu update every frame, 0x190AC0, which reads the
+    // pad through 0x190588; only those seven loops call it (docs/research/2026-12-13-ingame-messages-and-prompts.md,
+    // part C). Marked as a menu while it runs.
+    GuestHook g_playMenuHook{0x00190AC0u, 0x00190CF8u, 0x27BDFFB0u, "the menu update of play", nullptr, 0u};
+
+    void playMenuBefore(uint8_t *, R5900Context *) { markMenuOpen("play menu"); }
+    void playMenuAfter(uint8_t *, R5900Context *) {}
+
     void installMenuControls(PS2Runtime &runtime)
     {
         const char *trace = std::getenv("MKSM_TRACE_MENU");
@@ -5590,6 +5599,7 @@ namespace
                              hookedCall<screenRenderBefore, screenRenderAfter, &g_screenRenderHook>);
         installGuestHook(runtime, g_messageUpdateHook,
                          hookedCall<messageUpdateBefore, messageUpdateAfter, &g_messageUpdateHook>);
+        installGuestHook(runtime, g_playMenuHook, hookedCall<playMenuBefore, playMenuAfter, &g_playMenuHook>);
         if (g_traceMenu)
             std::thread(menuTraceLoop).detach();
     }
