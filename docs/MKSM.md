@@ -3326,3 +3326,10 @@ run yet**.
   2.4 per cent, the thread 63 per cent idle, the menu at 55-60 fps (the user: "more stable"). Next: the swizzled write
   itself (`WriteP8`, a page-table lookup per pixel). A second game was running on the PC during these runs (3 of 16
   logical processors), so the numbers vary from run to run.
+- **Next steps done the same night**: `GSMem::WriteRunP8` (`patches/0113`) writes the texels of a PSMT8 row run with
+  the page and the table row looked up once per 128 texels (a test checks it against `WriteP8` texel by texel); in a
+  level (Wu Shi Map 06) `WriteP8` is no longer among the VIF1 thread's hot functions, and the level holds 60 fps with
+  the HD pictures on and off alike (82 pictures matched). **HD alpha**: the native renderer read the pack's alpha as
+  0-255 scaled to the PS2's 0-128, so every HD picture was half transparent (walls and rocks showed the fog and sky
+  through them); the pack is in the PS2's scale, as PCSX2 dumps and loads it (of 300 sampled pictures 224 top out at
+  exactly 128), and is now read as the game's own texture is.

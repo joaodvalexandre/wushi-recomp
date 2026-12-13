@@ -1,7 +1,20 @@
+diff --git a/ps2xRuntime/include/runtime/gs/ps2_gs_memory.h b/ps2xRuntime/include/runtime/gs/ps2_gs_memory.h
+--- a/ps2xRuntime/include/runtime/gs/ps2_gs_memory.h
++++ b/ps2xRuntime/include/runtime/gs/ps2_gs_memory.h
+@@ -555,6 +555,9 @@ namespace GSMem
+ 	void WriteZ16S(u8* data, u32 bp, u32 bw, u32 x, u32 y, u32 value);
+ 
+ 	void WriteP8(u8* data, u32 bp, u32 bw, u32 x, u32 y, u32 value);
++	// MKSM: `count` texels of one row from (x, y) on, as WriteP8 for each (the page and the table row looked up once
++	// per 128-texel stretch instead of per texel)
++	void WriteRunP8(u8* data, u32 bp, u32 bw, u32 x, u32 y, const u8* src, u32 count);
+ 	void WriteP8H(u8* data, u32 bp, u32 bw, u32 x, u32 y, u32 value);
+ 
+ 	void WriteP4(u8* data, u32 bp, u32 bw, u32 x, u32 y, u32 value);
 diff --git a/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp b/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp
 --- a/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp
 +++ b/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp
-@@ -1513,6 +1513,78 @@ void GSCpuBackend::UploadImage(const uint8_t *data, uint32_t sizeBytes)
+@@ -1513,6 +1513,81 @@ void GSCpuBackend::UploadImage(const uint8_t *data, uint32_t sizeBytes)
          m_transferState.y = m_transfer.trxpos.dsay + (m_transferState.copiedPixels / rrw);
      };
  
@@ -67,8 +80,11 @@ diff --git a/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp b/ps2xRuntime/src/lib/gs/
 +                }
 +                break;
 +            default:
-+                for (uint32_t i = 0; i < run; ++i)
-+                    write(m_vram, dbp, dbw, x0 + i, y, src[i]);
++                if (dpsm == GS_PSM_T8)
++                    GSMem::WriteRunP8(m_vram, dbp, dbw, x0, y, src, run);
++                else
++                    for (uint32_t i = 0; i < run; ++i)
++                        write(m_vram, dbp, dbw, x0 + i, y, src[i]);
 +                break;
 +            }
 +            offset += run * bytesPerPixel;
@@ -80,10 +96,44 @@ diff --git a/ps2xRuntime/src/lib/gs/gs_cpu_backend.cpp b/ps2xRuntime/src/lib/gs/
      while (offset < sizeBytes && m_transferState.direction == 0u)
      {
          switch (dpsm)
+diff --git a/ps2xRuntime/src/lib/gs/ps2_gs_memory.cpp b/ps2xRuntime/src/lib/gs/ps2_gs_memory.cpp
+--- a/ps2xRuntime/src/lib/gs/ps2_gs_memory.cpp
++++ b/ps2xRuntime/src/lib/gs/ps2_gs_memory.cpp
+@@ -1,3 +1,4 @@
++#include <algorithm>
+ #include <array>
+ 
+ #include "runtime/gs/ps2_gs_memory.h"
+@@ -300,6 +301,25 @@ namespace GSMem
+         PixelStorageTraits<P8>::Write(PageTableP8, data, bp, bw, x, y, value);
+     }
+ 
++    void WriteRunP8(u8* data, u32 bp, u32 bw, u32 x, u32 y, const u8* src, u32 count)
++    {
++        using Traits = PixelStorageTraits<P8>;
++        constexpr u32 kPageWidth = static_cast<u32>(Traits::PageExtent().x);
++        constexpr u32 kPageHeight = static_cast<u32>(Traits::PageExtent().y);
++        const auto& row = PageTableP8[bp % Traits::BlocksPerPage()][y % kPageHeight];
++        while (count > 0u)
++        {
++            const u32 column = x % kPageWidth;
++            const u32 run = std::min<u32>(count, kPageWidth - column);
++            const u32 base = static_cast<u32>(Traits::PageId(bp, bw, x, y) * Traits::PixelsPerPage());
++            for (u32 i = 0; i < run; ++i)
++                data[(base + row[column + i]) & (MEMORY_SIZE - 1u)] = src[i];
++            x += run;
++            src += run;
++            count -= run;
++        }
++    }
++
+     void WriteP8H(u8* data, u32 bp, u32 bw, u32 x, u32 y, u32 value)
+     {
+         PixelStorageTraits<P8H>::Write(PageTableC32, data, bp, bw, x, y, value);
 diff --git a/ps2xTest/src/ps2_gs_tests.cpp b/ps2xTest/src/ps2_gs_tests.cpp
 --- a/ps2xTest/src/ps2_gs_tests.cpp
 +++ b/ps2xTest/src/ps2_gs_tests.cpp
-@@ -2243,6 +2243,38 @@ void register_ps2_gs_tests()
+@@ -2243,6 +2243,59 @@ void register_ps2_gs_tests()
              t.IsTrue(imageOk, "odd REGLIST payload should not corrupt alignment of the following IMAGE tag");
          });
  
@@ -117,6 +167,27 @@ diff --git a/ps2xTest/src/ps2_gs_tests.cpp b/ps2xTest/src/ps2_gs_tests.cpp
 +            t.IsTrue(ok, "each texel of a 5x3 PSMT8 upload at (3, 2) should be at its swizzled address");
 +            t.Equals(static_cast<uint32_t>(vram[GSPSMT8::addrPSMT8(0u, kBw, kX + kW, kY)]), 0u,
 +                     "the texel after a row's end should stay untouched");
++        });
++
++        // MKSM: the PSMT8 run writer of uploads matches the per-texel write across pages and blocks
++        tc.Run("PSMT8 row run writes the same bytes as per-texel writes", [](TestCase &t)
++        {
++            GSMem::InitLookupTables();
++            std::vector<uint8_t> a(PS2_GS_VRAM_SIZE, 0u), b(PS2_GS_VRAM_SIZE, 0u);
++            std::vector<uint8_t> src(300);
++            for (size_t i = 0; i < src.size(); ++i)
++                src[i] = static_cast<uint8_t>(i * 7u + 1u);
++            struct Case { uint32_t bp, bw, x, y, n; };
++            const Case cases[] = {{0u, 2u, 0u, 0u, 128u}, {0u, 4u, 100u, 63u, 300u}, {37u, 6u, 5u, 70u, 251u}, {640u, 10u, 250u, 129u, 17u}};
++            bool same = true;
++            for (const Case &c : cases)
++            {
++                GSMem::WriteRunP8(a.data(), c.bp, c.bw, c.x, c.y, src.data(), c.n);
++                for (uint32_t i = 0; i < c.n; ++i)
++                    GSMem::WriteP8(b.data(), c.bp, c.bw, c.x + i, c.y, src[i]);
++                same = same && a == b;
++            }
++            t.IsTrue(same, "WriteRunP8 should leave GS memory as WriteP8 texel by texel does");
 +        });
 +
          tc.Run("GIF REGLIST NREG=0 is treated as sixteen descriptors", [](TestCase &t)
