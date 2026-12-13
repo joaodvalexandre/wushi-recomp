@@ -355,23 +355,25 @@ Esc reserved for the game's pause and Back (`0099`), the on-screen button prompt
 (`docs/research/2026-12-13-openshao-aspect-map.md`). No release until the owner asks. The next free patch number is
 `0101`.
 
-29. [ ] **A picture sized from the monitor (research, paraLLEl-GS).** The owner wants the Resolution setting based on
-   the monitor: 1x drawn at the monitor's own resolution, 2x at twice it. Today (`patches/0083`,
-   `docs/research/2026-12-11-resolution.md`) 1x is the PS2's 640x448 and 2x is 1280x448: paraLLEl-GS
-   (`https://github.com/Arntzen-Software/parallel-gs`, the commit `scripts/build.ps1` clones) only super-samples the
-   console's grid (at most 16 samples, a 4x4 grid) and its high-resolution scanout doubles the size, hard-coded
-   (`gs_renderer.cpp`: `mode_width << int(high_resolution_scanout)`, `sample_circuit.frag`: `super_sampled_coord >> 1`).
-   Research, reading paraLLEl-GS's source: (a) how the 16 samples of X16 are laid out (the layers, the x and y
-   offsets per sample, `gs_interface.cpp` sample grids) and whether a 4x scanout (2560x896 woven for this game: four
-   sample rows per field line, field-aware rendering with its half-texel snap generalised) can be done by a change to
-   `sample_circuit.frag` and the scanout sizes alone, and what else assumes 2x (field-aware snap, `vp.y -= 1`, the
-   readback in `ps2xRuntime/src/lib/gs/gs_parallel_backend.cpp`, `GsFieldBlend::takeOwnRows`); (b) the GPU memory and
-   cost of X16 at this size; (c) any route to a non-integer scale (the monitor's 1080 or 1440 lines) inside
-   paraLLEl-GS, or why there is none; (d) what the port could honestly offer: a table of monitor heights (720, 1080,
-   1440, 2160) against the nearest picture paraLLEl-GS can make, and how the setting should read. The build has no
-   way to patch the paraLLEl-GS clone: propose one (a `patches/parallel-gs/` folder applied after the clone, as
-   `patches/` is on the submodule). Write `docs/research/<date>-resolution-monitor.md`. A shader change is welcome
-   only with a test that can run without a GPU (none may be possible: then research only).
+29. [ ] **A native renderer at the window's resolution: what drawing the GS on the GPU takes (research).** The owner
+   decided (2026-12-13) to replace paraLLEl-GS with a native renderer, so the picture is drawn at the window's or the
+   monitor's resolution (1x) and at twice it (2x), not at the PS2's 640x448 (`docs/NATIVE_PORT.md`, phase 3;
+   `docs/research/2026-12-12-native-renderer-map.md`). Its first stage draws the game's GS primitives (the GIF data
+   the translated VU1 programs and the EE already produce) with the host GPU at any scale. Research, reading PCSX2's
+   hardware renderer (`pcsx2/GS/Renderers/HW/`: `GSRendererHW.cpp`, `GSTextureCache.cpp`, `GSHwHack.cpp`, the shaders
+   in `bin/resources/shaders/`) and the GS manual's rules: (a) every GS feature and how PCSX2 maps it to a modern GPU
+   API (texture formats and palettes, CLUT loads, TEX0/TEX1/CLAMP region modes, the texture functions, FST and STQ,
+   alpha blending `(A-B)*C+D` and which cases need shader blending, alpha test with its fail modes, destination alpha,
+   depth formats and Z writes, fog, dithering, COLCLAMP, FBA, PABE, SCISSOR, PRMODE, field rendering and XYOFFSET),
+   ranked by how often a game of this kind uses them; (b) the upscaling problems and PCSX2's fixes (half-pixel
+   offsets, sprite and texture rounding, "align sprite", "merge sprite", bilinear upscale, round sprite, texture
+   offsets, the `UserHacks_*` and their meaning); (c) the texture cache: render targets read back as textures, the
+   post effects that sample the frame (this game has a ScreenCopy module of blur and depth passes), depth as colour,
+   channel shuffles, and what a minimal cache for one game needs; (d) an API choice for a Windows renderer that
+   shares a window with raylib (OpenGL 3.3/4.x through the same context, or Vulkan), with the costs of each. Write
+   `docs/research/<date>-gs-hardware-renderer.md`: a feature table (feature, PCSX2's file and function, GPU
+   mapping, upscaling notes), the minimal set to draw a typical 3D frame and a 2D menu, and the order to build it.
+   Research only: no code, nothing copied from PCSX2 (GPL-3, compatible, but write our own words; name the files).
 30. [ ] **Ideas from OpenShao (research, inspiration only).** OpenShao (`https://github.com/OAleex/OpenShao`,
    GPL-2.0-or-later) is a static recompilation of the Xbox release of the same game. The owner wants our code
    compared with theirs to improve ours, **taking ideas only: no code, text or art copied** (write everything in your
@@ -379,8 +381,9 @@ Esc reserved for the game's pause and Back (`0099`), the on-screen button prompt
    do (file and function in this repository), and what we could adopt, ranked by gain: input and button prompts
    (`src/mksm_overrides.cpp` `installButtonPrompts`, `patches/0096`-`0100`), settings and their menus (`src/z_settings*.cpp`,
    `src/settings_ini.h`), saves, text and fonts, frame pacing and timing, sound, the HUD and menus, crash safety and
-   logging, the launcher or front-end if they have one. Widescreen is already mapped
-   (`docs/research/2026-12-13-openshao-aspect-map.md`): skip it. Write `docs/research/<date>-openshao-ideas.md`. No
+   logging, the launcher or front-end if they have one, and how their renderer sets its resolution (the Xbox's
+   Direct3D 8 calls translated to a modern API: what a native renderer for this port can learn from it). Widescreen
+   is already mapped (`docs/research/2026-12-13-openshao-aspect-map.md`): skip it. Write `docs/research/<date>-openshao-ideas.md`. No
    code change.
 31. [ ] **Our own controller and key prompt icons (a tool).** The prompts the game draws in its text (`=` Cross, `~`
    Triangle, `*` Square, `|` Circle, `@` L1, `$` R1, `#` L2, `^` R2, the back-quote the right stick, `]` the left stick,
