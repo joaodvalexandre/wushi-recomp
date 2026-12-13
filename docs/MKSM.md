@@ -3130,3 +3130,14 @@ pixel-centre convention, mipmapped draws.
 
 The cloud could not fetch OpenShao's repository (refused), so no comparison was made. `docs/research/2026-12-13-openshao-ideas.md`
 records our side per area and what to read first; every item about their code is a question, not a finding.
+
+## 2026-12-14 - one game at a time (`src/z_single_instance.cpp`)
+
+From OpenShao's data folder lock (the idea only): two games on one `game\mc0` could each write the save over the
+other's. The settings loader, before `main()`, opens `wushi.lock` beside `settings.ini` with no sharing and
+`FILE_FLAG_DELETE_ON_CLOSE` (Windows closes it on any exit, a crash too). A second start that finds it held looks up
+the first game's window (GLFW class, title "WuShi Recomp"; the USER calls are taken from `user32.dll` at run time, as
+`<windows.h>` without `NOUSER` clashes with raylib in the unity batch), brings it to the front and ends with code 0.
+`MKSM_SINGLE_INSTANCE=0` lets two run. Verified: with a game running, a second start printed `[mksm] the game is
+running already (...wushi.lock is held): this start ends` and ended at once; the first went on, and the file was gone
+after it closed.

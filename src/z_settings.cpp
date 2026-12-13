@@ -16,6 +16,11 @@
 #include <system_error>
 #include <vector>
 
+namespace mksm_instance
+{
+    void hold(const std::filesystem::path &root); // z_single_instance.cpp
+}
+
 namespace mksm_settings
 {
     namespace
@@ -141,7 +146,11 @@ namespace mksm_settings
 
         struct Loader
         {
-            Loader() { load(); }
+            Loader()
+            {
+                load();
+                mksm_instance::hold(g_path.parent_path()); // one game at a time per data folder
+            }
         } g_loader; // before main(): the environment is ready before anything reads it
     }
 

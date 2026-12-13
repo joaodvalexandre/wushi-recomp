@@ -30,3 +30,6 @@ saves/
 settings.ini
 settings.ini.tmp
 continue.txt
+
+# the running game's single-instance lock (src/z_single_instance.cpp)
+wushi.lock

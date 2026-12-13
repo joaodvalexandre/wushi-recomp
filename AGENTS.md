@@ -104,6 +104,9 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    the pictures; `MKSM_TRACE_LABELS=1` logs each clip bitmap drawn, `[mksm-labels]`: clip, bitmap, CRC, box; `=2` dumps every
    shape of every Options frame).
    `MKSM_HOST_PAD=0` makes the game ignore the real controller and keyboard (a pad script still presses), for test runs beside another program.
+   One game runs at a time per data folder: the first holds `wushi.lock` beside `settings.ini` (no sharing, deleted
+   when it closes); a second start brings that game's window to the front and ends (`src/z_single_instance.cpp`;
+   `MKSM_SINGLE_INSTANCE=0` lets two run).
    The game's text is reworded for a PC game where it names the PS2's hardware (memory card, MEMORY CARD slot, console,
    DUALSHOCK 2); `MKSM_PC_TEXT=0` keeps the original. `MKSM_LANGUAGE=en|fr|it|de|es` picks one of the disc's text sets (the words
    only: the game itself stays English, its splash screens, menu pictures and voices);
