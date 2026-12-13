@@ -2381,10 +2381,23 @@ namespace
         return {last ? std::min(e.lastLeft, e.left) : e.left, last ? std::max(e.lastRight, e.right) : e.right};
     }
 
+    // MKSM_TRACE_WIDE=1: each new 2D piece of interest once ([mksm-wide]): shapes across the screen or at its edges
+    // (clip player, bitmap, CRC, box) and sprites by their callback (+0x204), to give the pieces their anchors by role
+    const bool g_traceWide = [] { const char *t = std::getenv("MKSM_TRACE_WIDE"); return t && std::atoi(t) != 0; }();
+    void traceWide(const char *what, uint32_t a, uint32_t b, uint32_t c, float left, float right, float top, float bottom)
+    {
+        static std::set<std::tuple<uint32_t, uint32_t, uint32_t, int, int>> seen;
+        if (!g_traceWide || seen.size() > 4096u ||
+            !seen.insert({a, b, c, static_cast<int>(left) / 8, static_cast<int>(right) / 8}).second)
+            return;
+        std::fprintf(stderr, "[mksm-wide] %s %08X %08X %08X box %.1f,%.1f-%.1f,%.1f\n", what, a, b, c, left, top, right,
+                     bottom);
+    }
+
     // A clip that spans the screen from edge to edge is a layer of a background (the menus' scenery, made of tiles, in
     // several clips) or a full-screen fade: it stays as it is. Otherwise each element has its anchor.
     std::pair<float, float> wideElementAnchor(const uint8_t *rdram, uint32_t player, uint32_t clip, uint32_t element,
-                                              float left, float right, float top, float bottom)
+                                              float left, float right, float top, float bottom, bool solid = false)
     {
         const float width = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress)));
         // a clip with one element across the screen (a dialog's dimming layer) is not a background of tiles
@@ -2393,6 +2406,22 @@ namespace
         const std::pair<float, float> clipBox = wideBox(g_wideClips, g_wideLastClip, player, left, right);
         const std::pair<float, float> elementBox = wideBox(g_wideElements, g_wideLastElement, element, left, right);
         const std::pair<float, float> anchor = wideAnchor(rdram, 0.0f, 1.0f); // (k, centre (1 - k)), or none
+        if (anchor.first != 1.0f && g_wideCenter && solid && right > left)
+        {
+            // an untextured shape (a clear, a fade, a dialog's dimming) covers the side bars too: across the screen it
+            // stays as it is; a piece at an edge (the dimming around a dialog's opening) keeps the edge and reaches the
+            // squeezed box. Pieces outside the frame (a wipe sliding in) keep the box.
+            const bool atLeft = left <= width * 0.02f && left >= -width * 0.02f;
+            const bool atRight = right >= width * 0.98f && right <= width * 1.02f;
+            if (atLeft && atRight)
+                return {1.0f, 0.0f};
+            if (atLeft || atRight)
+            {
+                const float to = (atLeft ? right : left) * anchor.first + anchor.second; // the inner end, squeezed
+                const float s = atLeft ? (to - left) / (right - left) : (right - to) / (right - left);
+                return {s, atLeft ? left - s * left : to - s * left};
+            }
+        }
         if (anchor.first == 1.0f || g_wideCenter)
             return anchor;
         (void)clip;
@@ -3071,6 +3100,59 @@ namespace
     float g_labelScale = 1.17f, g_labelTitleScale = 1.8f, g_labelNudgeY = -6.5f, g_labelTitleNudgeY = -12.0f; // MKSM_LABEL_TUNE
     GuestHook g_shapeDrawHook{kShapeDraw, 0x0022FF50u, 0x27BDFF00u, "the clip shape drawing", nullptr, 0u};
 
+    // The 2D in a 4:3 box: the clip player's draw (0x373DD0 .. 0x374190) sets the scissor to the clip's box with
+    // 0x230510 (x0, y0, x1, y1, frame pixels) and draws the clip's shapes. In the box mode the scissor's x is squeezed
+    // into the box with them, so pieces the game places outside the 4:3 frame (backdrop tiles beyond the edge, a logo
+    // flying out) stay hidden as on the console instead of showing in the side bars. An untextured shape that covers
+    // the side bars (wideElementAnchor) is drawn under the clip's own scissor, set again around it.
+    constexpr uint32_t kSetScissor = 0x00230510u;
+    constexpr uint32_t kClipRender = 0x00373DD0u, kClipRenderEnd = 0x00374190u;
+    GuestHook g_scissorHook{kSetScissor, 0x00230718u, 0x27BDFFA0u, "the scissor setting", nullptr, 0u};
+    struct ClipScissor
+    {
+        bool squeezed = false;
+        uint32_t args[4]{};     // as the game set it
+        uint32_t squeezedX[2]{}; // x0, x1 in the box
+    } g_clipScissor;
+    bool g_inScissorCall = false, g_scissorWidened = false;
+
+    void scissorBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (g_inScissorCall)
+            return;
+        g_clipScissor.squeezed = false;
+        const uint32_t ra = getRegU32(ctx, 31);
+        if (!g_wideCenter || ra < kClipRender || ra >= kClipRenderEnd)
+            return;
+        const std::pair<float, float> box = wideAnchor(rdram, 0.0f, 1.0f);
+        if (box.first == 1.0f)
+            return;
+        for (int i = 0; i < 4; ++i)
+            g_clipScissor.args[i] = getRegU32(ctx, 4 + i);
+        const float x0 = static_cast<float>(static_cast<int32_t>(g_clipScissor.args[0]));
+        const float x1 = static_cast<float>(static_cast<int32_t>(g_clipScissor.args[2]));
+        const int32_t nx0 = static_cast<int32_t>(std::floor(x0 * box.first + box.second));
+        const int32_t nx1 = static_cast<int32_t>(std::ceil(x1 * box.first + box.second));
+        g_clipScissor.squeezedX[0] = static_cast<uint32_t>(nx0), g_clipScissor.squeezedX[1] = static_cast<uint32_t>(nx1);
+        ctx->r[4] = _mm_set_epi64x(0, nx0);
+        ctx->r[6] = _mm_set_epi64x(0, nx1);
+        g_clipScissor.squeezed = true;
+    }
+    void scissorAfter(uint8_t *, R5900Context *) {}
+
+    // the clip's own scissor (wide) or the squeezed one again, between two shapes of the clip
+    void setClipScissor(uint8_t *rdram, R5900Context *ctx, bool wide)
+    {
+        const uint32_t *a = g_clipScissor.args;
+        g_inScissorCall = true;
+        if (wide)
+            callGameFunctionF(rdram, ctx, g_displayRuntime, kSetScissor, {a[0], a[1], a[2], a[3]});
+        else
+            callGameFunctionF(rdram, ctx, g_displayRuntime, kSetScissor,
+                              {g_clipScissor.squeezedX[0], a[1], g_clipScissor.squeezedX[1], a[3]});
+        g_inScissorCall = false;
+    }
+
     float readF32(const uint8_t *rdram, uint32_t address)
     {
         const uint32_t bits = readU32(rdram, address);
@@ -3619,9 +3701,15 @@ namespace
         const ClipShape shape = readClipShape(rdram, ctx);
         if (!shape.valid)
             return;
+        if (g_traceWide)
+        {
+            const float width = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress)));
+            if (shape.right - shape.left >= width * 0.95f || shape.left <= width * 0.02f || shape.right >= width * 0.98f)
+                traceWide("shape", getRegU32(ctx, 16), shape.bitmap, shape.crc, shape.left, shape.right, shape.top, shape.bottom);
+        }
         // a wide picture: the shape keeps its 4:3 shape, at its anchor (wideAnchor); the boxes below stay 4:3
         std::tie(g_wideA, g_wideB) = wideElementAnchor(rdram, getRegU32(ctx, 16), shape.clip, getRegU32(ctx, 18), shape.left, shape.right,
-                                                        shape.top, shape.bottom);
+                                                        shape.top, shape.bottom, shape.bitmap == 0xFFFFFFFFu);
         // the character select's characters (pictures, one clip player each: 0x5C0798 + slot * 0x348, 8 slots, set up
         // by 0x13B4C8) keep their 4:3 places about the middle, as one group, instead of each going to its side
         if (const uint32_t slot = getRegU32(ctx, 16) - 0x005C0798u; slot < 8u * 0x348u && slot % 0x348u == 0u)
@@ -3629,6 +3717,15 @@ namespace
             const float width = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress)));
             if (const auto centre = wideAnchor(rdram, width * 0.5f - 1.0f, width * 0.5f + 1.0f); centre.first != 1.0f)
                 std::tie(g_wideA, g_wideB) = centre;
+        }
+        if (g_clipScissor.squeezed && shape.bitmap == 0xFFFFFFFFu)
+        {
+            const std::pair<float, float> box = wideAnchor(rdram, 0.0f, 1.0f);
+            if (g_wideA != box.first || g_wideB != box.second)
+            {
+                setClipScissor(rdram, ctx, true);
+                g_scissorWidened = true;
+            }
         }
         if (g_wideA != 1.0f)
         {
@@ -3777,6 +3874,11 @@ namespace
     {
         if (g_feInRedraw)
             return;
+        if (g_scissorWidened)
+        {
+            g_scissorWidened = false;
+            setClipScissor(rdram, ctx, false);
+        }
         while (g_shapeRestoreCount > 0u)
         {
             --g_shapeRestoreCount;
@@ -4773,6 +4875,8 @@ namespace
     GuestHook g_centreSpriteHook{0x0022E6B8u, 0x0022E988u, 0x27BDFF50u, "the immediate sprite drawing", nullptr, 0u};
     GuestHook g_boxRectHook{0x002FA260u, 0x002FA428u, 0x27BDFFA0u, "the message box rectangle drawing", nullptr, 0u};
     uint32_t g_spritePacket = 0, g_spriteCount = 0, g_spriteObj = 0;
+    // the game's two fade and wipe sprites (callbacks 0x2F77C8 and 0x2F7E28): pointers at 0x51354C and 0x513550
+    constexpr uint32_t kFadeSpriteAddress = 0x0051354Cu;
     // the sprite list being drawn (0x266B10: a1 its nodes; 0x266FD0: a1 the layer): a narrow list in the middle (a
     // panel of pieces, the pause menu's) is anchored as a whole, in the middle
     GuestHook g_spriteListHook{0x00266B10u, 0x00266FD0u, 0x27BDFF90u, "the sprite list drawing", nullptr, 0u};
@@ -4992,6 +5096,18 @@ namespace
             const float px = static_cast<float>(static_cast<int32_t>(readU32(v, (3u * i + 2u) * 16u))) / 16.0f - origin;
             left = std::min(left, px), right = std::max(right, px);
         }
+        if (g_traceWide && g_spriteObj >= 0x100000u && g_spriteObj < 0x2000000u)
+        {
+            float t = INFINITY, b = -INFINITY;
+            for (int i = 0; i < 4; ++i)
+            {
+                const float y = static_cast<float>(static_cast<int32_t>(readU32(v, (3u * i + 2u) * 16u + 4u))) / 16.0f - 2048.0f;
+                t = std::min(t, y), b = std::max(b, y);
+            }
+            const uint32_t fade = g_spriteObj == readU32(rdram, kFadeSpriteAddress) ? 1u
+                                  : g_spriteObj == readU32(rdram, kFadeSpriteAddress + 4u) ? 2u : 0u;
+            traceWide("sprite", readU32(rdram, g_spriteObj + 0x204u), g_spriteList, fade, left, right, t, b);
+        }
         std::pair<float, float> anchor = wideAnchor(rdram, left, right);
         bool twoSided = false; // the two players' HUD of Ko-op: stretched to fit, see below
         bool startFrame = false; // the Start screen's frame and sections, see startScreenX
@@ -5028,15 +5144,18 @@ namespace
         }
         else if (const auto panel = g_panelObjects.find(g_spriteObj); panel != g_panelObjects.end())
             anchor = wideAnchor(rdram, panel->second.first, panel->second.second);
+        else if (g_spriteObj != 0u && (g_spriteObj == readU32(rdram, kFadeSpriteAddress) ||
+                                       g_spriteObj == readU32(rdram, kFadeSpriteAddress + 4u)))
+            anchor = {1.0f, 0.0f}; // the fade and wipe sprites cover the whole picture, side bars too
         else if (right - left >= width * 0.95f)
         {
             // across the screen: a picture (the boot screen's legal text) is shown at 4:3 in the middle, a fill (a
-            // fade) stays across; told apart by the texture's S over the sprite
+            // fade, a dimming layer) covers the whole picture; told apart by the texture's S over the sprite
             float s0 = 0.0f, s1 = 0.0f;
             std::memcpy(&s0, v, sizeof(s0));
             std::memcpy(&s1, v + 3u * 3u * 16u, sizeof(s1));
-            if (std::fabs(s1 - s0) > 0.25f)
-                anchor = wideAnchor(rdram, width * 0.5f - 1.0f, width * 0.5f + 1.0f);
+            anchor = std::fabs(s1 - s0) > 0.25f ? wideAnchor(rdram, width * 0.5f - 1.0f, width * 0.5f + 1.0f)
+                                                : std::pair<float, float>{1.0f, 0.0f};
         }
         else if (g_spriteList != 0u)
         {
@@ -5120,6 +5239,28 @@ namespace
         }
     }
 
+    // The movies keep 4:3 in a wide picture, as on a 4:3 screen: the movie frame (0x272740, one textured GS sprite
+    // about the frame's centre) writes its two corners as XYZ2 through sceGifPkAddGsAD (0x384FE0: packet, register,
+    // data); inside it, their x is squeezed about the centre (0x8000, 1/16 pixel) as the 2D box is
+    GuestHook g_movieFrameHook{0x00272740u, 0x00272A68u, 0x3C030050u, "the movie frame drawing", nullptr, 0u};
+    GuestHook g_gifAdHook{0x00384FE0u, 0x00385008u, 0x8C820000u, "the GIF register write", nullptr, 0u};
+    bool g_inMovieFrame = false;
+    void movieFrameBefore(uint8_t *, R5900Context *) { g_inMovieFrame = true; }
+    void movieFrameAfter(uint8_t *, R5900Context *) { g_inMovieFrame = false; }
+    void gifAdBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (!g_inMovieFrame || getRegU32(ctx, 5) != 5u) // XYZ2
+            return;
+        const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
+        if (k == 1.0f)
+            return;
+        const uint64_t data = static_cast<uint64_t>(_mm_cvtsi128_si64(ctx->r[6]));
+        const float x = static_cast<float>(data & 0xFFFFu);
+        const uint64_t squeezed = static_cast<uint64_t>(std::clamp(std::lround(32768.0f + (x - 32768.0f) * k), 0L, 0xFFFFL));
+        ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>((data & ~0xFFFFull) | squeezed));
+    }
+    void gifAdAfter(uint8_t *, R5900Context *) {}
+
     void rectBefore(uint8_t *rdram, R5900Context *ctx)
     {
         const float x0 = static_cast<float>(static_cast<int32_t>(getRegU32(ctx, 4)));
@@ -5193,6 +5334,9 @@ namespace
         installGuestHook(runtime, g_spriteListHook, hookedCall<spriteListBefore, spriteListAfter, &g_spriteListHook>);
         installGuestHook(runtime, g_spriteLayerHook, hookedCall<spriteListBefore, spriteListAfter, &g_spriteLayerHook>);
         installGuestHook(runtime, g_rectHook, hookedCall<rectBefore, rectAfter, &g_rectHook>);
+        installGuestHook(runtime, g_scissorHook, hookedCall<scissorBefore, scissorAfter, &g_scissorHook>);
+        installGuestHook(runtime, g_movieFrameHook, hookedCall<movieFrameBefore, movieFrameAfter, &g_movieFrameHook>);
+        installGuestHook(runtime, g_gifAdHook, hookedCall<gifAdBefore, gifAdAfter, &g_gifAdHook>);
         installGuestHook(runtime, g_boxRectHook, hookedCall<rectBefore, rectAfter, &g_boxRectHook>);
         installGuestHook(runtime, g_centreSpriteHook, hookedCall<centreSpriteBefore, rectAfter, &g_centreSpriteHook>);
     }

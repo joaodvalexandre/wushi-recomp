@@ -2833,6 +2833,36 @@ entered again, queues them at once, so they load (from the cache, or decoded) du
 - Test: "the pictures a scene used are learned once and read back for the pack as it is". 550/550.
 - Pictures were never released (a long session kept every picture it used): `patches/0093`, below.
 
+## 2026-12-13 - widescreen after OpenShao's model: fills, scissor, movies
+
+The plan of `docs/research/2026-12-13-openshao-aspect-map.md`, steps 1, 2 and the clip part of 6, in the 4:3 box mode
+(`MKSM_WIDE_2D=center`, the default) of `src/mksm_overrides.cpp`:
+
+- **Fills cover the side bars.** The fade and wipe sprites (the objects at `*(0x51354C)` and `*(0x513550)`, callbacks
+  `0x2F77C8` / `0x2F7E28`) and any untextured sprite across the screen are left as drawn (the frame's 640 is the whole
+  picture); before, the box mode squeezed them with the rest, so the 3D showed beside a fade. Untextured clip shapes
+  (bitmap `0xFFFFFFFF`, CRC 0: seen with the trace below) across the screen stay as drawn; a piece at an edge (the
+  dimming around a dialog's opening, clip player `0x1441300` on the Quit box) keeps the edge and reaches the squeezed
+  box (`wideElementAnchor`, `solid`). The rectangle hooks already did this.
+- **The clip player's scissor in the box.** The clip draw `0x373DD0` sets SCISSOR to the clip's box with `0x230510`
+  (x0, y0, x1, y1); called from there, its x is squeezed into the box (`g_scissorHook`). Pieces the game places outside
+  the 4:3 frame (backdrop tiles past the edge, the logo flying out at the menu's exit) no longer show in the side bars:
+  on the main menu the left bar held them (brightness 30-40 in the 16:9 pictures, 15 = black), now both bars are
+  black. An untextured shape that covers the bars is drawn under the clip's own scissor, set again around it with a
+  call of `0x230510` from the shape hook. Not done: the font's own scissor per string (`0x37EA18`) and the sprites'.
+- **Movies at 4:3.** In the movie frame `0x272740`, the two XYZ2 corners written through `0x384FE0` (register 5) are
+  squeezed about the centre (`g_movieFrameHook`, `g_gifAdHook`). The boot movie at 16:9: 599x448 as shown, 4:3 with
+  black bars (before: stretched to the width).
+- `MKSM_TRACE_WIDE=1` logs once each new 2D piece of interest (`[mksm-wide]`): shapes across the screen or at its
+  edges (clip player, bitmap, CRC, box) and sprites by their callback at `+0x204` (with the list and 1 / 2 for the two
+  fade sprites), for the HUD steps next.
+
+Verified at `MKSM_ASPECT=16:9` with `PS2X_SHOT_DIR` pictures every second: the boot movie (with movies on), the
+title, the main menu, the Quit box, the zoom out to the load, the fades to black (black across the width), the room
+and the pause menu (the dim over the whole picture). Not checked: the dimming around an open dialog with the scissor
+(the Quit box opens its dim pieces gradually, none seen in a picture), an in-game fade on a room change, Ko-op and
+Versus. The legal screen at boot fills the frame as in the earlier runs (unchanged here).
+
 ## 2026-12-13 - button prompts of the player's controls (`patches/0100`)
 
 Asked for: the prompts show the controller in use and the bound keys. The game's text names buttons with characters

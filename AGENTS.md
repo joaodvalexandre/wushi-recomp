@@ -153,7 +153,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    magenta. The picture is 4:3 in a resizable window, scaled with
    bilinear filtering; `MKSM_ASPECT=16:9` (any `<w>:<h>`) or `MKSM_ASPECT=window` widens it and the game's 3D view
    while the 2D screens (menus, HUD, their backgrounds) are drawn in a 4:3 box in the middle (`MKSM_WIDE_2D=anchor`
-   keeps them at their anchors, the layout still in work; `MKSM_WIDE_2D=stretch` stretches them); F4 steps
+   keeps them at their anchors, the layout still in work; `MKSM_WIDE_2D=stretch` stretches them; fades and untextured fills cover the side bars, pieces outside the 4:3 frame are cut at the box, the movies stay 4:3; `MKSM_TRACE_WIDE=1` logs the 2D pieces, `[mksm-wide]`); F4 steps
    through the aspect ratios and F11 switches fullscreen (`display.fullscreen`, `MKSM_FULLSCREEN=1`; `display.fullscreen_mode`, `MKSM_FULLSCREEN_MODE=borderless|exclusive`, neither kept on top of other windows), both saved,
    `MKSM_FILTER=nearest` scales with nearest sampling, `MKSM_DEINTERLACE=0` shows the fields one by one.
    `MKSM_MONITOR=<n>` opens the window on monitor n (1 the primary, 2 and up the others from left to right) with its
