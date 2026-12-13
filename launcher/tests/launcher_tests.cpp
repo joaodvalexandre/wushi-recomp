@@ -1,5 +1,6 @@
 // Tests of the launcher's model: the ISO 9660 reader and extraction (on a small image built here), SYSTEM.CNF's boot
 // line, the settings file's text (src/settings_ini.h, shared with the game) and the game folder check.
+#include "support_report.h"
 #include "hd_cache.h"
 #include "iso9660.h"
 #include "launcher_core.h"
@@ -215,11 +216,12 @@ namespace
             CHECK(PS2PadBindings::parse(control_actions::defaults(action), b) &&
                   PS2PadBindings::format(b) == control_actions::defaults(action));
         }
-        // every controls row is an action, besides player2
+        // every controls row is an action, besides player2, the prompts and the mouse
         for (const mksm_settings::Setting &setting : mksm_settings::kSettings)
         {
             const std::string key = setting.key;
-            if (key.rfind("controls.", 0) == 0 && key != "controls.player2" && key != "controls.prompts")
+            if (key.rfind("controls.", 0) == 0 && key != "controls.player2" && key != "controls.prompts" &&
+                key.rfind("controls.mouse_", 0) != 0)
                 CHECK(keys.count(key.substr(9)) == 1);
         }
         CHECK(control_actions::liveIn(control_actions::kActions[0], false) &&
@@ -778,6 +780,64 @@ namespace
         std::ofstream(pack / "00000000000000aa-00000102.png", std::ios::binary) << "new";
         CHECK(hdcache::check(pack) == hdcache::State::Stale);
     }
+
+    void testSupportReport(const std::filesystem::path &scratch)
+    {
+        redact::Rules rules;
+        rules.folders = {{"C:\\Games\\WuShi Recomp", "<GAME>"}, {"C:\\Users\\Maria", "<HOME>"}};
+        rules.identities = {"Maria", "DESKTOP-42"};
+        CHECK(redact::line("[mksm] settings: C:\\Games\\WuShi Recomp\\settings.ini (5 changed)", rules) ==
+              "[mksm] settings: <GAME>\\settings.ini (5 changed)");
+        CHECK(redact::line("pack in c:/games/wushi recomp/Packs/replacements", rules) == "pack in <GAME>/Packs/replacements");
+        CHECK(redact::line("iso C:\\Users\\Maria\\Downloads\\disc.iso", rules) == "iso <HOME>\\Downloads\\disc.iso");
+        CHECK(redact::line("other D:\\Stuff\\My Files\\x.txt and more", rules) == "other <PATH>");
+        CHECK(redact::line("share \\\\server\\share\\a", rules) == "share <PATH>");
+        CHECK(redact::line("posix /home/someone/x", rules) == "posix <PATH>");
+        CHECK(redact::line("see https://example.com/a?b=c now", rules) == "see <URL> now");
+        CHECK(redact::line("mail me: some.one+x@example.org.", rules) == "mail me: <EMAIL>.");
+        CHECK(redact::line("token=abc123 password: \"p w\" api_key = k", rules) ==
+              "token=<REDACTED> password: <REDACTED> api_key = <REDACTED>");
+        CHECK(redact::line("from 192.168.1.20 and 10.0.0.1:80, not 1.2.3 or 999.1.1.1", rules) ==
+              "from <IP> and <IP>:80, not 1.2.3 or 999.1.1.1");
+        CHECK(redact::line("hello maria on desktop-42, mariachi stays", rules) ==
+              "hello <IDENTITY> on <IDENTITY>, mariachi stays");
+        CHECK(redact::line("[mksm-room]     1.0 s map 3 (0x03, area 0) Tombs - Map 1", rules) ==
+              "[mksm-room]     1.0 s map 3 (0x03, area 0) Tombs - Map 1");
+        CHECK(redact::line(std::string(redact::kMaxLine + 1, 'a'), rules).rfind("<a line of", 0) == 0);
+        CHECK(redact::text("a\r\nMaria\nb", rules) == "a\r\n<IDENTITY>\nb");
+
+        // the report: settings without paths, the crash, the log's head and tail, redacted
+        const std::filesystem::path root = scratch / "report";
+        std::filesystem::create_directories(root / "logs");
+        launcher::Paths paths;
+        paths.root = root;
+        paths.game = root / "game";
+        paths.settings = root / "settings.ini";
+        {
+            std::ofstream crash(root / "logs" / "crash.txt", std::ios::binary);
+            crash << "WuShi Recomp crash\nwhere: ps2EntryRunner.exe+0x1234\n";
+            std::ofstream log(root / "logs" / "game.log", std::ios::binary);
+            log << "first line " << (root / "Packs").u8string() << "\n";
+            for (int i = 0; i < 20000; ++i)
+                log << "filler line " << i << "\n";
+            log << "last line\n";
+        }
+        launcher::Settings settings;
+        settings.load(paths.settings);
+        settings.set("game.iso", "C:\\Secret\\disc.iso");
+        redact::Rules machine;
+        machine.folders = {{root.u8string(), "<GAME>"}};
+        const std::string text = support::reportText(paths, settings, machine, "v0.1.1", "Windows test");
+        CHECK(text.find("display.aspect = ") != std::string::npos && text.find("game.iso") == std::string::npos &&
+              text.find("Secret") == std::string::npos);
+        CHECK(text.find("where: ps2EntryRunner.exe+0x1234") != std::string::npos);
+        CHECK(text.find("first line <GAME>") != std::string::npos && text.find("last line") != std::string::npos);
+        CHECK(support::headAndTail(root / "logs" / "game.log", 4096).find("bytes left out") != std::string::npos);
+        CHECK(!support::crashLog(paths).empty());
+        support::dismissCrash(paths);
+        CHECK(support::crashLog(paths).empty() && std::filesystem::exists(root / "logs" / "crash-seen.txt"));
+        CHECK(support::reportText(paths, settings, machine, "", "x").find("ps2EntryRunner.exe+0x1234") != std::string::npos);
+    }
 }
 
 int main()
@@ -798,6 +858,7 @@ int main()
     testUpdates();
     testChangedFiles(scratch);
     testHdCache(scratch);
+    testSupportReport(scratch);
     std::filesystem::remove_all(scratch, error);
     std::printf("launcher tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

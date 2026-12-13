@@ -7,6 +7,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <cmath>
+#include <random>
 #include <map>
 #include <set>
 #include <atomic>
@@ -146,6 +147,86 @@ namespace
         g_originalMovieStep(rdram, ctx, runtime);
         if (player != 0u && (player & 0x1FFFFFFFu) < 0x02000000u - 0x200u)
             writeU32(rdram, player + kMovieStopFlagOffset, 1u);
+    }
+
+    // Scorpion Unfiltered (MKSM_SCORPION_UNFILTERED=1, game.scorpion_unfiltered; the idea from OpenShao, our own
+    // code; docs/research/2026-12-14-scorpion-voice.md): Scorpion's combat voice has four takes, two common
+    // (0x12F19BF6, 0x24E7FCEE) and two rare explicit ones (0xB9A3E56F, 0xFE039FBF). The animation event dispatcher
+    // (0x347DC0) queues the takes on the actor (count byte +0x236B, ids from +0x2404) and plays one through the 3D sound
+    // call 0x31B150 (id in $a2) at 0x34A59C; when the queue starts with Scorpion's first take, the option draws the
+    // take instead, 5 / 5 / 50 / 40 % among the four that are queued. MKSM_TRACE_SCORPION=1 logs the queue at each such
+    // call ([mksm-scorpion]).
+    constexpr uint32_t kSound3dAddress = 0x0031B150u;
+    constexpr uint32_t kVoiceQueueReturn = 0x0034A5A4u; // after the jal at 0x34A59C
+    constexpr uint32_t kScorpionTakes[4] = {0x12F19BF6u, 0x24E7FCEEu, 0xB9A3E56Fu, 0xFE039FBFu};
+    constexpr int kUnfilteredWeights[4] = {5, 5, 50, 40};
+    PS2Runtime::RecompiledFunction g_originalSound3d = nullptr;
+    std::atomic<bool> g_scorpionUnfiltered{false};
+    bool g_traceScorpion = false;
+
+    void scorpionSound3d(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        if (ctx->pc == kSound3dAddress && getRegU32(ctx, 31) == kVoiceQueueReturn &&
+            (g_traceScorpion || g_scorpionUnfiltered.load(std::memory_order_relaxed)))
+        {
+            const uint32_t actor = getRegU32(ctx, 18); // $s2 in the dispatcher
+            const uint32_t id = getRegU32(ctx, 6);
+            if (actor >= 0x00100000u && actor < 0x02000000u - 0x2500u)
+            {
+                const uint32_t count = std::min<uint32_t>(rdram[actor + 0x236Bu], 16u);
+                uint32_t queued[16] = {};
+                for (uint32_t i = 0; i < count; ++i)
+                    queued[i] = readU32(rdram, actor + 0x2404u + 4u * i);
+                uint32_t chosen = id;
+                if (g_scorpionUnfiltered.load(std::memory_order_relaxed) && count > 0 && queued[0] == kScorpionTakes[0])
+                {
+                    int total = 0;
+                    bool present[4] = {};
+                    for (int take = 0; take < 4; ++take)
+                        for (uint32_t i = 0; i < count && !present[take]; ++i)
+                            if (queued[i] == kScorpionTakes[take])
+                            {
+                                present[take] = true;
+                                total += kUnfilteredWeights[take];
+                            }
+                    static std::mt19937 random{std::random_device{}()};
+                    int roll = std::uniform_int_distribution<int>(0, std::max(total, 1) - 1)(random);
+                    for (int take = 0; take < 4; ++take)
+                        if (present[take] && (roll -= kUnfilteredWeights[take]) < 0)
+                        {
+                            chosen = kScorpionTakes[take];
+                            break;
+                        }
+                    ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>(static_cast<int32_t>(chosen)));
+                }
+                if (g_traceScorpion)
+                {
+                    std::string list;
+                    for (uint32_t i = 0; i < count; ++i)
+                    {
+                        char word[12];
+                        std::snprintf(word, sizeof word, " %08X", queued[i]);
+                        list += word;
+                    }
+                    std::fprintf(stderr, "[mksm-scorpion] actor 0x%08X plays %08X%s%08X, queue%s\n", actor, id,
+                                 chosen != id ? " -> " : "", chosen != id ? chosen : 0u, list.c_str());
+                }
+            }
+        }
+        g_originalSound3d(rdram, ctx, runtime);
+    }
+
+    void installScorpionUnfiltered(PS2Runtime &runtime)
+    {
+        const char *flag = std::getenv("MKSM_SCORPION_UNFILTERED");
+        g_scorpionUnfiltered = flag && *flag == '1';
+        const char *trace = std::getenv("MKSM_TRACE_SCORPION");
+        g_traceScorpion = trace && *trace == '1';
+        g_originalSound3d = runtime.lookupFunction(kSound3dAddress);
+        if (!g_originalSound3d || !runtime.replaceFunction(kSound3dAddress, scorpionSound3d))
+            std::fprintf(stderr, "[mksm] Scorpion's voice pick could not be installed\n");
+        else if (g_scorpionUnfiltered)
+            std::fprintf(stderr, "[mksm] Scorpion Unfiltered: his rare lines are frequent\n");
     }
 
     void installMovieSkip(PS2Runtime &runtime)
@@ -5054,6 +5135,7 @@ namespace
             std::memcpy(&y, v + i * 0x30 + 4, sizeof(y));
             left = std::min(left, x), right = std::max(right, x), top = std::min(top, y), bottom = std::max(bottom, y);
         }
+        traceWide("text", static_cast<uint32_t>(glyphs), static_cast<uint32_t>(g_wideRegions.size()), 0u, left, right, top, bottom);
         const WideRegion *region = isWidePortText(left, right, top, bottom) ? nullptr : wideRegionOf(left, right, top, bottom);
         // the font's vertices are in a 640-wide frame, also while loading (when the game's frame is 512 wide)
         const std::pair<float, float> anchor =
@@ -5071,6 +5153,32 @@ namespace
         }
     }
     void glyphAfter(uint8_t *, R5900Context *) {}
+
+    // The HUD by identity (OpenShao's rule, our tables: docs/research/2026-12-13-openshao-aspect-map.md 2.2): a HUD
+    // sprite keeps its layout entry's callback at +0x204; in one-player play (the game mode, +0x88 of the preferences
+    // object, is 0) the pieces of the corners keep their edge of the picture instead of the 4:3 box: -1 the left edge,
+    // +1 the right, 0 not a corner piece (the other rules decide). Ko-op and Versus keep the other rules for now.
+    int hudSideOf(const uint8_t *rdram, uint32_t callback, float middle, float width)
+    {
+        const uint32_t preferences = readU32(rdram, 0x004D8E70u);
+        if (preferences < 0x00100000u || preferences >= 0x02000000u || readU32(rdram, preferences + 0x88u) != 0u)
+            return 0;
+        switch (callback)
+        {
+        case 0x0018E508u: case 0x0018EBE0u: case 0x001882B8u: case 0x0018F3A8u: // the player's orb, frame, bar, name
+        case 0x00181F58u: case 0x001814C0u: case 0x00182020u: case 0x00182048u: case 0x00181630u: // bottom left
+        case 0x0018A010u: case 0x00179630u: // the bottom bar's left part, the left top bar
+        case 0x0018F558u: case 0x0018F590u: case 0x0018F5C8u: case 0x0018F668u: // left middle
+            return -1;
+        case 0x0018A5C0u: case 0x00179878u: case 0x0018C430u: case 0x00185F80u: case 0x0018F708u: case 0x0018F7A8u:
+            return 1;
+        case 0x0017C8C8u: case 0x0017C930u: case 0x0017C998u: case 0x0017CA00u: case 0x0017CA68u: // placed each frame
+        case 0x001819E0u: case 0x00180B38u: case 0x00180F50u:                                     // the minimap
+            return middle < width * 0.25f ? -1 : middle > width * 0.75f ? 1 : 0;
+        default:
+            return 0;
+        }
+    }
 
     void spriteBefore(uint8_t *, R5900Context *ctx)
     {
@@ -5151,6 +5259,21 @@ namespace
         else if (g_spriteObj != 0u && (g_spriteObj == readU32(rdram, kFadeSpriteAddress) ||
                                        g_spriteObj == readU32(rdram, kFadeSpriteAddress + 4u)))
             anchor = {1.0f, 0.0f}; // the fade and wipe sprites cover the whole picture, side bars too
+        else if (const int side = g_spriteObj >= 0x00100000u && g_spriteObj < 0x02000000u - 0x208u
+                                      ? hudSideOf(rdram, readU32(rdram, g_spriteObj + 0x204u), (left + right) * 0.5f, width)
+                                      : 0;
+                 side != 0 && wideAnchor(rdram, 0.0f, 1.0f).first != 1.0f)
+        {
+            const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
+            anchor = side < 0 ? std::pair<float, float>{k, 0.0f} : std::pair<float, float>{k, width * (1.0f - k)};
+            // its text (the name, the experience: queued by the HUD, drawn later by the font) follows it: the font's y is
+            // in frame lines about 16 below the sprite's field lines doubled; a margin takes the text just above or below
+            const float height = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress + 4u)));
+            const float half = height > 300.0f ? height * 0.25f : height > 0.0f ? height * 0.5f : 112.0f; // a field's half
+            const float textTop = (top - 2048.0f + half) * 2.0f + 16.0f, textBottom = (bottom - 2048.0f + half) * 2.0f + 16.0f;
+            noteWideRegion(left - 8.0f, right + 8.0f, textTop - 28.0f, textBottom + 28.0f, anchor);
+            traceWide("hud-region", static_cast<uint32_t>(side), static_cast<uint32_t>(g_wideRegions.size()), 0u, left - 8.0f, right + 8.0f, textTop - 28.0f, textBottom + 28.0f);
+        }
         else if (right - left >= width * 0.95f)
         {
             // across the screen: a picture (the boot screen's legal text) is shown at 4:3 in the middle, a fill (a
@@ -5528,6 +5651,10 @@ namespace
     // label rooms by their place in a list; this tells which room actually loaded.
     constexpr uint32_t kRoomManager = 0x005E32C0u;
     constexpr uint32_t kRoomTable = 0x004E1260u;
+    // The game's mode, polled with the room: the preferences object (*0x4D8E70, the getter 0x1DA828) keeps it at
+    // +0x88, 0 one player, 1 Ko-op, 2 Versus (set by 0x166330); told to the pad (patches/0112: with one gamepad, it
+    // plays player 2 in Ko-op and Versus).
+    constexpr uint32_t kPreferencesPointer = 0x004D8E70u;
 
     std::string guestString(const uint8_t *rdram, uint32_t address, size_t limit = 64)
     {
@@ -5548,10 +5675,22 @@ namespace
     {
         const auto start = std::chrono::steady_clock::now();
         uint32_t last = 0xFFFFFFFFu;
+        uint32_t lastMode = 0xFFFFFFFFu;
         while (true)
         {
             const uint8_t *rdram = runtime->memory().getRDRAM();
             const uint32_t map = readU32(rdram, kRoomManager + 4u);
+            const uint32_t preferences = readU32(rdram, kPreferencesPointer);
+            const uint32_t mode =
+                preferences >= 0x00100000u && preferences < 0x02000000u ? readU32(rdram, preferences + 0x88u) : 0u;
+            if (mode != lastMode)
+            {
+                lastMode = mode;
+                PSPadBackend::setMultiplayer(mode == 1u || mode == 2u);
+                if (log)
+                    std::fprintf(stderr, "[mksm-room] game mode %u (%s)\n", mode,
+                                 mode == 1u ? "Ko-op" : mode == 2u ? "Versus" : "one player");
+            }
             if (map != last)
             {
                 last = map;
@@ -5797,6 +5936,8 @@ namespace
         static const std::unordered_map<std::string, const char *> shorter = {
             {"LEFT_SHIFT", "L-SHIFT"}, {"RIGHT_SHIFT", "R-SHIFT"}, {"LEFT_CONTROL", "L-CTRL"}, {"RIGHT_CONTROL", "R-CTRL"},
             {"LEFT_ALT", "L-ALT"}, {"RIGHT_ALT", "R-ALT"}, {"BACKSPACE", "BKSP"}, {"ESCAPE", "ESC"}, {"PAGE_UP", "PG UP"},
+            {"MOUSE_LEFT", "L-CLICK"}, {"MOUSE_RIGHT", "R-CLICK"}, {"MOUSE_MIDDLE", "M-CLICK"}, {"MOUSE_BACK", "MOUSE 4"},
+            {"MOUSE_FORWARD", "MOUSE 5"}, {"WHEEL_UP", "WHEEL UP"}, {"WHEEL_DOWN", "WHEEL DN"},
             {"PAGE_DOWN", "PG DN"}, {"LEFT_BRACKET", "["}, {"RIGHT_BRACKET", "]"}, {"APOSTROPHE", "'"}, {"COMMA", ","},
             {"PERIOD", "."}, {"SLASH", "/"}, {"SEMICOLON", ";"}, {"MINUS", "-"}, {"EQUAL", "="}, {"GRAVE", "`"}};
         if (const auto it = shorter.find(name); it != shorter.end())
@@ -5934,6 +6075,16 @@ namespace
             {"INSERT", "Ins"}, {"DELETE", "Del"}, {"CAPS_LOCK", "CapsLock"}, {"NUM_LOCK", "NumLock"}, {"MINUS", "Minus"},
             {"EQUAL", "Plus"}, {"SLASH", "Slash"}, {"SEMICOLON", "Semicolon"}, {"APOSTROPHE", "Quotation"},
             {"GRAVE", "Tilde"}, {"LEFT_BRACKET", "Brackets_L"}, {"RIGHT_BRACKET", "Brackets_R"}, {"PRINT_SCREEN", "PrtScrn"}};
+        // MKSM 0111: the mouse's buttons and wheel (the side buttons have no icon: written out)
+        static const std::unordered_map<std::string, const char *> kMouse = {
+            {"MOUSE_LEFT", "T_Mouse_Left_Key_Dark"}, {"MOUSE_RIGHT", "T_Mouse_Right_Key_Dark"},
+            {"MOUSE_MIDDLE", "T_Mouse_Middle_Key_Dark"}, {"WHEEL_UP", "T_Mouse_Scroll_Up_Key_Dark_Key_Dark"},
+            {"WHEEL_DOWN", "T_Mouse_Scroll_Down_Key_Dark_Key_Dark"}};
+        if (const auto it = kMouse.find(name); it != kMouse.end())
+        {
+            const std::string file = std::string("keyboard/") + it->second + ".png";
+            return promptIconPicture(file) ? file : std::string();
+        }
         std::string key = name;
         if (const auto it = kNames.find(key); it != kNames.end())
             key = it->second;
@@ -6203,6 +6354,7 @@ namespace
         configureDebugMenu(runtime);
         replaceSbrk(runtime);
         installMovieSkip(runtime);
+        installScorpionUnfiltered(runtime);
         installBootMessageSkip(runtime);
         installGameText(runtime);
         installSaveDeletion(runtime);

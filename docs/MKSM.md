@@ -3141,3 +3141,59 @@ the first game's window (GLFW class, title "WuShi Recomp"; the USER calls are ta
 `MKSM_SINGLE_INSTANCE=0` lets two run. Verified: with a game running, a second start printed `[mksm] the game is
 running already (...wushi.lock is held): this start ends` and ended at once; the first went on, and the file was gone
 after it closed.
+
+## 2026-12-14 - mouse camera (`patches/0111`) and Ko-op gamepads (`patches/0112`)
+
+Ideas from OpenShao's input (`docs/research/2026-12-14-openshao-input-menus.md`), written our own way.
+
+- **Mouse camera** (0111): the window's thread samples the mouse once a frame after `EndDrawing`
+  (`PSPadBackend::windowFrame`). A click in play or F10 takes the mouse (`DisableCursor`, raw motion where GLFW has it;
+  the click itself presses nothing, the first two frames' jump is dropped); F10 gives it back; a menu (`markMenu` in the
+  last 250 ms) gives it back and takes it again when it closes; losing the focus gives it back for good. Its speed,
+  over the last 25 ms or more of frames, pushes the right stick on player 1's port in play: in proportion, the end at
+  1200 px/s with sensitivity 1, lifted by 0.2 past the dead zone. The buttons and wheel bind as keys (codes 1000-1011,
+  past raylib's keys; a wheel turn holds its button 100 ms), count as the keyboard for the prompts, and press only while
+  the game has the mouse (always with the mouse camera off). Settings `controls.mouse_camera`, `mouse_sensitivity`,
+  `mouse_invert_y`; the launcher's Controls page has the rows and catches mouse buttons and the wheel in a slot. The
+  prompts show the mouse icons of the Input Prompts pack for the left, right, middle buttons and the wheel.
+- **Ko-op gamepads** (0112): the game's mode lives in the preferences object (`*0x4D8E70`, getter 0x1DA828) at
+  `+0x88`: 0 one player, 1 Ko-op, 2 Versus, written by 0x166330. The room watcher polls it every 100 ms and tells the
+  pad (`PSPadBackend::setMultiplayer`). With `controls.player2 = auto` (the new default), entering Ko-op or Versus
+  with one gamepad gives that gamepad to player 2 and the keyboard to player 1; with two, one each. The choice is
+  made on entering the mode and kept until it ends (a gamepad connected later joins player 1; none changes hands).
+  `MKSM_TRACE_ROOM=1` logs the mode (`[mksm-room] game mode`), the pad logs the switch (`[pad] two players ...`).
+
+Tests: `ps2xTest` pad cases (mouse names, speed to stick, the capture steps, the port choice). Not yet checked in the
+game by hand: the feel of the mouse speed, and when the mode word changes in the front end (before Player 2's
+Start or after it).
+
+## 2026-12-14 - crash log and support report, Scorpion Unfiltered, HUD corners by identity
+
+- **Crash log** (`src/z_crash.cpp`, from OpenShao's support reports, our own code): an unhandled exception filter and a
+  SIGABRT handler write `logs\crash.txt` (what, where as module+offset with a symbol when a PDB is beside the program,
+  the thread's name, the access address, the stack as module+offset) and `logs\crash.dmp` (MiniDumpNormal + thread
+  info, module paths filtered: no full memory); the text also goes to the game's output. Both are removed at the
+  next start. `MKSM_CRASH_LOG=0` turns it off. Not yet seen in a real crash.
+- **Support report** (launcher, `launcher/src/support_report.cpp`, `redact.h`): when `logs\crash.txt` is there the
+  launcher asks once ("The game stopped"); Make a support report writes `reports\WuShi-report-<time>.txt` (versions,
+  Windows' version, the display/controls/language settings, never `game.iso`; the crash; `logs\game.log`, its start
+  and end when over 1 MiB) and copies the dump beside it, then opens the folder and GitHub's new-issue page; nothing is
+  sent. Every line is redacted: the game folder -> `<GAME>`, the user's folder -> `<HOME>`, URLs, e-mails, secrets after
+  `token=`/`password:`..., other absolute paths -> `<PATH>` with the rest of the line dropped, IPv4, and the user and
+  computer names as whole words -> `<IDENTITY>`. The Game files page has the same button and "Report a problem on
+  GitHub". Tests: `launcher_tests` (redaction rules, the report text).
+- **Scorpion Unfiltered** (`game.scorpion_unfiltered`, `MKSM_SCORPION_UNFILTERED=1`; off by default and in Classic
+  mode): the 3D sound call `0x31B150` is wrapped; at the voice-queue call site (return address `0x34A5A4`, actor in
+  `$s2`, queue count byte `+0x236B`, ids from `+0x2404`) a queue that starts with `0x12F19BF6` gets its take drawn
+  5 / 5 / 50 / 40 % among the four takes that are queued (`docs/research/2026-12-14-scorpion-voice.md`).
+  `MKSM_TRACE_SCORPION=1` logs those calls. Not verified in the game: only `0x12F19BF6` is in the ELF, the other three
+  ids are OpenShao's (Xbox) and come from the animation data here; a trace with Scorpion fighting settles them.
+- **HUD corners by identity** (wide 2D, box and anchor modes): in one-player play a HUD sprite whose callback
+  (`+0x204`) is a corner piece of the HUD tables (the player's orb, frame, bar and name `0x18E508`, `0x18EBE0`,
+  `0x1882B8`, `0x18F3A8`; bottom left `0x181F58`...; the side pieces and the minimap by their side) keeps its edge
+  of the picture instead of the 4:3 box. Its text (the name, the experience) is queued by the HUD and drawn later by
+  the font, so each anchored sprite leaves a region (its box, in the font's coordinates: frame lines = (field y +
+  half the field) x 2, plus 16, with a 28-line margin) that the font's strings inside take. Verified at 16:9 in Wu Shi
+  Map 06: the orb, the bar, "EXP: 900" and the name at the left edge, the pause menu still in the middle. Not done:
+  Ko-op and Versus (the other rules still apply), the "Activate" prompt (text without a sprite, stays in the box).
+

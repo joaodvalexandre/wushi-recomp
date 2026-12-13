@@ -21,6 +21,11 @@ namespace mksm_instance
     void hold(const std::filesystem::path &root); // z_single_instance.cpp
 }
 
+namespace mksm_crash
+{
+    void install(const std::filesystem::path &root); // z_crash.cpp
+}
+
 namespace mksm_settings
 {
     namespace
@@ -56,7 +61,8 @@ namespace mksm_settings
             static const char *const kOriginal[][2] = {{"MKSM_PC_TEXT", "0"},    {"MKSM_CONTINUE", "0"},
                                                        {"MKSM_FONT_LABELS", "0"}, {"MKSM_PC_OPTIONS", "0"},
                                                        {"MKSM_BOOT_MESSAGES", "1"},
-                                                       {"MKSM_PROMPTS", "playstation"}, {"MKSM_PROMPT_ICONS", "0"}};
+                                                       {"MKSM_PROMPTS", "playstation"}, {"MKSM_PROMPT_ICONS", "0"},
+                                                       {"MKSM_SCORPION_UNFILTERED", "0"}};
             for (const auto &setting : kOriginal)
                 if (!std::getenv(setting[0]))
                     _putenv_s(setting[0], setting[1]);
@@ -150,6 +156,7 @@ namespace mksm_settings
             {
                 load();
                 mksm_instance::hold(g_path.parent_path()); // one game at a time per data folder
+                mksm_crash::install(g_path.parent_path());  // logs\crash.txt when it crashes
             }
         } g_loader; // before main(): the environment is ready before anything reads it
     }

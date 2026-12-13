@@ -7,7 +7,8 @@ required. We credit the author anyway.
 
 - `playstation/`: the "Default" PlayStation set, with the face buttons in colour (`T_P5_*`).
 - `xbox/`: the "Default" Xbox set, with the face buttons in colour (`T_X_*`).
-- `keyboard/`: the "Dark" keycaps (`T_<key>_Key_Dark`).
+- `keyboard/`: the "Dark" keycaps (`T_<key>_Key_Dark`), and the mouse's left, right and middle buttons and wheel
+  (`T_Mouse_*_Key_Dark`).
 
 The game paints them over the glyph cells of its fonts and over the button pictures of its HUD
 (`patches/0101-texture-overlays.patch`, `src/mksm_overrides.cpp`, `registerPromptIcons`). A release puts this folder

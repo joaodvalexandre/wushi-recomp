@@ -107,6 +107,11 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    One game runs at a time per data folder: the first holds `wushi.lock` beside `settings.ini` (no sharing, deleted
    when it closes); a second start brings that game's window to the front and ends (`src/z_single_instance.cpp`;
    `MKSM_SINGLE_INSTANCE=0` lets two run).
+   A crash writes `logs\crash.txt` and `logs\crash.dmp` (`src/z_crash.cpp`, `MKSM_CRASH_LOG=0` off); the launcher then
+   offers a redacted support report in `reports\` (`launcher/src/support_report.cpp`, `redact.h`; nothing is sent).
+   `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
+   (`MKSM_TRACE_SCORPION=1` logs his voice picks). In one-player play the HUD's corner pieces keep the picture's edges
+   at a wide aspect, chosen by their callback (`hudSideOf`), their text following them.
    The game's text is reworded for a PC game where it names the PS2's hardware (memory card, MEMORY CARD slot, console,
    DUALSHOCK 2); `MKSM_PC_TEXT=0` keeps the original. `MKSM_LANGUAGE=en|fr|it|de|es` picks one of the disc's text sets (the words
    only: the game itself stays English, its splash screens, menu pictures and voices);
@@ -171,8 +176,14 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    settings `controls.<action>` (`controls.jump = X SPACE PAD_SOUTH`, key and gamepad button names; each sets the
    pad button's `PS2X_PAD_<BUTTON>` or the stick direction's `PS2X_PAD_LSTICK_UP` .. `RSTICK_RIGHT`, the actions in `launcher/src/control_actions.h`), edited on the launcher's Controls
    page; the menus have their own (`controls.menu_accept`, `menu_back`, ...: `PS2X_PAD_MENU_<BUTTON>`, `patches/0097`),
-   read while a menu was drawn in the last 250 ms (`MKSM_TRACE_MENU=1` logs the switches, `[mksm-menu]`); player 2 (Ko-op, Versus) plays on the second gamepad
-   (`controls.player2 = pad1`: on the first, player 1 on the keyboard).
+   read while a menu was drawn in the last 250 ms (`MKSM_TRACE_MENU=1` logs the switches, `[mksm-menu]`); player 2 (Ko-op, Versus) plays on the second gamepad,
+   or on the first when it is the only one, player 1 on the keyboard (`controls.player2 = auto`, `patches/0112`: from the
+   game's mode word, decided on entering the mode; `pad2` always the second, `pad1` always the first).
+   The mouse turns the camera (`patches/0111`): a click in play or F10 lets the window take the mouse (hidden, its
+   speed pushes the right stick), F10 gives it back, a menu gives it back until it closes, losing the focus for good;
+   its buttons and wheel bind like keys (`MOUSE_LEFT`, `MOUSE_RIGHT`, `MOUSE_MIDDLE`, `MOUSE_BACK`, `MOUSE_FORWARD`,
+   `WHEEL_UP`, `WHEEL_DOWN`); `controls.mouse_camera` (`PS2X_MOUSE_CAMERA=0` off), `controls.mouse_sensitivity`
+   (`PS2X_MOUSE_SENSITIVITY`, 0.1 to 10), `controls.mouse_invert_y` (`PS2X_MOUSE_INVERT_Y=1`).
    The button prompts show icons of the controller in use or the bound key's keycap (Julio Cacko's Input Prompts, CC0,
    `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large font and the
    HUD's button pictures by the GS backend's texture overlays (`patches/0101`, `PS2X_TEXTURE_OVERLAYS=1`, set by

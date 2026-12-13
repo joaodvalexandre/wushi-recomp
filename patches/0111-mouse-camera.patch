@@ -1,0 +1,406 @@
+diff --git a/ps2xRuntime/include/runtime/ps2_pad_bindings.h b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+--- a/ps2xRuntime/include/runtime/ps2_pad_bindings.h
++++ b/ps2xRuntime/include/runtime/ps2_pad_bindings.h
+@@ -11,6 +11,7 @@
+ 
+ #include <algorithm>
+ #include <cctype>
++#include <cmath>
+ #include <cstdint>
+ #include <cstdlib>
+ #include <cstring>
+@@ -109,8 +110,20 @@ namespace PS2PadBindings
+         {"KP_MULTIPLY", 332}, {"KP_SUBTRACT", 333}, {"KP_ADD", 334}, {"KP_ENTER", 335}, {"KP_EQUAL", 336},
+         {"LEFT_SHIFT", 340}, {"LEFT_CONTROL", 341}, {"LEFT_ALT", 342}, {"LEFT_SUPER", 343},
+         {"RIGHT_SHIFT", 344}, {"RIGHT_CONTROL", 345}, {"RIGHT_ALT", 346}, {"RIGHT_SUPER", 347}, {"KB_MENU", 348},
++        // MKSM 0111: the mouse's buttons and wheel (kMouseFirst)
++        {"MOUSE_LEFT", 1000}, {"MOUSE_RIGHT", 1001}, {"MOUSE_MIDDLE", 1002}, {"MOUSE_BACK", 1003},
++        {"MOUSE_FORWARD", 1004}, {"WHEEL_UP", 1010}, {"WHEEL_DOWN", 1011},
+     };
+ 
++    // MKSM 0111: the mouse's buttons and wheel bind as keys, by the names above; their codes are past raylib's keys
++    // (IsKeyDown never sees them): kMouseFirst + raylib's MouseButton (0 left, 1 right, 2 middle, 3 and 4 the side
++    // buttons, back and forward), and the wheel turned up or down, which holds its button for kWheelHoldMs. They press
++    // only while the game has the mouse (PSPadBackend::windowFrame), or always while the mouse camera is off.
++    inline constexpr int kMouseFirst = 1000;
++    inline constexpr int kWheelUp = 1010, kWheelDown = 1011;
++    inline constexpr int kWheelHoldMs = 100;
++    inline bool mouseCode(int code) { return code >= kMouseFirst && code <= kWheelDown; }
++
+     // raylib's GamepadButton values
+     inline constexpr Name kPadButtons[] = {
+         {"PAD_UP", 1}, {"PAD_RIGHT", 2}, {"PAD_DOWN", 3}, {"PAD_LEFT", 4},
+@@ -119,9 +132,12 @@ namespace PS2PadBindings
+         {"PAD_SELECT", 13}, {"PAD_START", 15}, {"PAD_L3", 16}, {"PAD_R3", 17},
+     };
+ 
+-    // F-keys the window keeps for itself (F1 debug panel, F2 settings overlay, F3 frame panel, F4 aspect, F11
+-    // fullscreen): bindable, but the launcher warns about them
+-    inline bool reservedKey(int code) { return code == 290 || code == 291 || code == 292 || code == 293 || code == 300; }
++    // F-keys the window keeps for itself (F1 debug panel, F2 settings overlay, F3 frame panel, F4 aspect, F10 the
++    // mouse camera (MKSM 0111), F11 fullscreen): bindable, but the launcher warns about them
++    inline bool reservedKey(int code)
++    {
++        return code == 290 || code == 291 || code == 292 || code == 293 || code == 299 || code == 300;
++    }
+ 
+     // MKSM 0099: Esc is no binding's: it does not close the window, and presses the button PS2X_PAD_ESCAPE names in
+     // play and PS2X_PAD_MENU_ESCAPE in menus (a button's name, SELECT, TRIANGLE; unset: nothing). A binding that names
+@@ -372,6 +388,99 @@ namespace PS2PadBindings
+         return btns;
+     }
+ 
++    // MKSM 0111: the mouse camera. PS2X_MOUSE_CAMERA=0 turns it off (the mouse's buttons still press, the window never
++    // takes the mouse); PS2X_MOUSE_SENSITIVITY scales the speed (1 by default, 0.1 to 10); PS2X_MOUSE_INVERT_Y=1
++    // turns the camera down when the mouse goes up.
++    struct MouseSettings
++    {
++        bool camera = true;
++        float sensitivity = 1.0f;
++        bool invertY = false;
++    };
++
++    inline MouseSettings mouseFromEnvironment()
++    {
++        MouseSettings m;
++        if (const char *v = std::getenv("PS2X_MOUSE_CAMERA"))
++            m.camera = std::strcmp(v, "0") != 0;
++        if (const char *v = std::getenv("PS2X_MOUSE_SENSITIVITY"))
++        {
++            const float f = std::strtof(v, nullptr);
++            if (f > 0.0f)
++                m.sensitivity = std::clamp(f, 0.1f, 10.0f);
++        }
++        if (const char *v = std::getenv("PS2X_MOUSE_INVERT_Y"))
++            m.invertY = std::strcmp(v, "1") == 0;
++        return m;
++    }
++
++    // MKSM 0111: the mouse's speed (pixels a second) as a stick byte: pushed in proportion to the speed, its end at
++    // kMouseFullSpeed with sensitivity 1, and lifted past the game's dead zone (kMouseLift) so that a slow move turns
++    // the camera too; below kMouseStill the centre (0x80).
++    inline constexpr float kMouseFullSpeed = 1200.0f;
++    inline constexpr float kMouseLift = 0.2f;
++    inline constexpr float kMouseStill = 10.0f;
++
++    inline uint8_t mouseStickByte(float speed, float sensitivity)
++    {
++        const float scaled = speed * sensitivity;
++        if (std::fabs(scaled) < kMouseStill)
++            return 0x80;
++        const float push = std::min(1.0f, kMouseLift + (1.0f - kMouseLift) * std::fabs(scaled) / kMouseFullSpeed);
++        const float value = 128.0f + (scaled < 0.0f ? -push : push) * 127.0f;
++        return static_cast<uint8_t>(std::clamp(value, 0.0f, 255.0f));
++    }
++
++    // MKSM 0111: when the window takes the mouse (hides it and reads its movement) and gives it back. F10 (toggle)
++    // switches; a click in play takes it; a menu gives it back and takes it again when the menu closes, unless F10
++    // gave it back; losing the focus gives it back for good (a click takes it again). Returns +1 to take, -1 to give
++    // back, 0 for nothing.
++    struct MouseCapture
++    {
++        bool captured = false;
++        bool resumeAfterMenu = false;
++    };
++
++    inline int mouseCaptureStep(MouseCapture &s, bool enabled, bool focused, bool menu, bool toggle, bool click)
++    {
++        if (!enabled || !focused)
++        {
++            s.resumeAfterMenu = false;
++            if (!s.captured)
++                return 0;
++            s.captured = false;
++            return -1;
++        }
++        if (toggle)
++        {
++            s.resumeAfterMenu = false;
++            if (s.captured)
++            {
++                s.captured = false;
++                return -1;
++            }
++            if (menu)
++                return 0;
++            s.captured = true;
++            return 1;
++        }
++        if (menu)
++        {
++            if (!s.captured)
++                return 0;
++            s.captured = false;
++            s.resumeAfterMenu = true;
++            return -1;
++        }
++        if (!s.captured && (click || s.resumeAfterMenu))
++        {
++            s.captured = true;
++            s.resumeAfterMenu = false;
++            return 1;
++        }
++        return 0;
++    }
++
+     // MKSM 0110: which device the prompts follow after a read: 0 none yet, 1 keyboard, 2 gamepad (PSPadBackend::
+     // InputDevice). Only player 1's port (0) decides; the keyboard wins when both were used; a gamepad that went away
+     // (not useGamepad) hands the prompts back to the keyboard.
+diff --git a/ps2xRuntime/include/runtime/ps2_pad.h b/ps2xRuntime/include/runtime/ps2_pad.h
+--- a/ps2xRuntime/include/runtime/ps2_pad.h
++++ b/ps2xRuntime/include/runtime/ps2_pad.h
+@@ -19,6 +19,10 @@ public:
+     static InputDevice lastInputDevice();
+     static std::string lastGamepadName();
+     static void markMenu(); // MKSM: a menu is open: the menu bindings (PS2X_PAD_MENU_<BUTTON>) apply for the next 250 ms
++    // MKSM 0111: the mouse, sampled by the window's thread once a frame (after EndDrawing): takes or gives back the
++    // mouse (F10, a click in play, menus, the focus), its buttons and wheel, and its speed for the right stick
++    static void windowFrame();
++    static bool mouseCaptured();
+ };
+ 
+ #endif
+diff --git a/ps2xRuntime/src/lib/ps2_pad.cpp b/ps2xRuntime/src/lib/ps2_pad.cpp
+--- a/ps2xRuntime/src/lib/ps2_pad.cpp
++++ b/ps2xRuntime/src/lib/ps2_pad.cpp
+@@ -73,6 +73,15 @@ namespace
+             .count();
+     }
+     bool g_player2FirstPad = false;
++
++    // MKSM 0111: the mouse, written by the window's thread (PSPadBackend::windowFrame), read by the pad reads
++    std::atomic<bool> g_mouseStale{true};
++    std::atomic<bool> g_mouseCaptured{false};
++    std::atomic<bool> g_mouseCamera{true};
++    std::atomic<uint32_t> g_mouseButtons{0}; // bit n: the code kMouseFirst + n is down
++    std::atomic<float> g_mouseSpeedX{0.0f}, g_mouseSpeedY{0.0f};
++    std::atomic<float> g_mouseSensitivity{1.0f};
++    std::atomic<bool> g_mouseInvertY{false};
+     int g_escapeButton[2] = {-1, -1}; // MKSM 0099: in play, in menus
+ 
+     const PS2PadBindings::Map &currentBindings(bool menu)
+@@ -99,6 +108,102 @@ namespace
+ void PSPadBackend::reloadBindings()
+ {
+     g_bindingsStale = true;
++    g_mouseStale = true;
++}
++
++bool PSPadBackend::mouseCaptured()
++{
++    return g_mouseCaptured.load();
++}
++
++void PSPadBackend::windowFrame()
++{
++    using namespace PS2PadBindings;
++    if (g_mouseStale.exchange(false))
++    {
++        const MouseSettings m = mouseFromEnvironment();
++        g_mouseCamera = m.camera;
++        g_mouseSensitivity = m.sensitivity;
++        g_mouseInvertY = m.invertY;
++    }
++    static MouseCapture state;
++    static bool swallowLeft = false; // the click that took the mouse presses nothing
++    static int skipFrames = 0;       // the jump of the cursor put in the middle
++    static int64_t wheelUntil[2] = {0, 0};
++    const int64_t now = nowMs();
++    const bool camera = g_mouseCamera.load();
++    const bool focused = IsWindowFocused();
++    const bool menu = now < g_menuUntil.load();
++    const bool toggle = IsKeyPressed(KEY_F10);
++    const bool click = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
++    const int step = mouseCaptureStep(state, camera, focused, menu, toggle, click);
++    if (step > 0)
++    {
++        DisableCursor();
++        skipFrames = 2;
++        swallowLeft = click && !toggle;
++    }
++    else if (step < 0)
++        EnableCursor();
++    g_mouseCaptured = state.captured;
++
++    uint32_t buttons = 0;
++    if (focused && (state.captured || !camera))
++    {
++        for (int b = 0; b <= 4; ++b)
++            if (IsMouseButtonDown(b))
++                buttons |= 1u << b;
++        const float wheel = GetMouseWheelMove();
++        if (wheel > 0.0f)
++            wheelUntil[0] = now + kWheelHoldMs;
++        else if (wheel < 0.0f)
++            wheelUntil[1] = now + kWheelHoldMs;
++    }
++    if (swallowLeft)
++    {
++        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT))
++            swallowLeft = false;
++        buttons &= ~1u;
++    }
++    if (now < wheelUntil[0])
++        buttons |= 1u << (kWheelUp - kMouseFirst);
++    if (now < wheelUntil[1])
++        buttons |= 1u << (kWheelDown - kMouseFirst);
++    g_mouseButtons = buttons;
++
++    // the speed over the last 25 ms or more of frames (the mouse reports less often than a fast window draws)
++    struct Sample
++    {
++        double dt;
++        float dx, dy;
++    };
++    static Sample samples[16] = {};
++    static int next = 0;
++    static double last = 0.0;
++    const double t = GetTime();
++    const double dt = last > 0.0 ? t - last : 0.0;
++    last = t;
++    Vector2 delta = GetMouseDelta();
++    if (!state.captured || skipFrames > 0)
++    {
++        if (skipFrames > 0)
++            --skipFrames;
++        delta = Vector2{0.0f, 0.0f};
++    }
++    samples[next] = Sample{dt, delta.x, delta.y};
++    next = (next + 1) % 16;
++    double span = 0.0;
++    float dx = 0.0f, dy = 0.0f;
++    for (int i = 1; i <= 16 && span < 0.025; ++i)
++    {
++        const Sample &s = samples[(next - i + 16) % 16];
++        span += s.dt;
++        dx += s.dx;
++        dy += s.dy;
++    }
++    const bool moving = state.captured && span > 0.001;
++    g_mouseSpeedX = moving ? static_cast<float>(dx / span) : 0.0f;
++    g_mouseSpeedY = moving ? static_cast<float>(dy / span) : 0.0f;
+ }
+ 
+ PSPadBackend::InputDevice PSPadBackend::lastInputDevice()
+@@ -138,7 +243,12 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+     struct RaylibSource
+     {
+         int gamepad;
+-        bool keyDown(int key) const { return IsKeyDown(key); }
++        bool keyDown(int key) const
++        {
++            if (PS2PadBindings::mouseCode(key)) // MKSM 0111
++                return (g_mouseButtons.load() >> (key - PS2PadBindings::kMouseFirst)) & 1u;
++            return IsKeyDown(key);
++        }
+         bool padDown(int button) const { return IsGamepadButtonDown(gamepad, button); }
+         float axis(int which) const
+         {
+@@ -153,6 +263,21 @@ bool PSPadBackend::readState(int port, int /*slot*/, uint8_t *data, size_t size)
+     const uint16_t btns = PS2PadBindings::compose(bindings, menu, keyboard, useGamepad, g_escapeButton, escapeContext,
+                                                   source, data, used);
+ 
++    // MKSM 0111: the mouse's movement turns the camera (the right stick), in play, on player 1's port
++    if (keyboard && !menu && g_mouseCaptured.load())
++    {
++        const float sensitivity = g_mouseSensitivity.load();
++        const float speedY = g_mouseSpeedY.load();
++        const uint8_t x = PS2PadBindings::mouseStickByte(g_mouseSpeedX.load(), sensitivity);
++        const uint8_t y = PS2PadBindings::mouseStickByte(g_mouseInvertY.load() ? -speedY : speedY, sensitivity);
++        if (x != kPadStickCenter || y != kPadStickCenter)
++        {
++            data[4] = x;
++            data[5] = y;
++            used.key = true;
++        }
++    }
++
+     // MKSM 0110: only player 1's port says which device is in use (player 2's gamepad is not the prompts' device);
+     // a gamepad that went away leaves the keyboard
+     const int before = g_lastDevice.load();
+diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runtime.cpp
+--- a/ps2xRuntime/src/lib/ps2_runtime.cpp
++++ b/ps2xRuntime/src/lib/ps2_runtime.cpp
+@@ -3013,6 +3013,7 @@ void PS2Runtime::run()
+         }
+         ps2DrawHostOverlay(screenWidth, screenHeight, picture); // MKSM: a game override's overlay, last
+         EndDrawing();
++        PSPadBackend::windowFrame(); // MKSM 0111: the mouse, after the frame's input events
+ 
+         if (WindowShouldClose())
+         {
+diff --git a/ps2xTest/src/pad_input_tests.cpp b/ps2xTest/src/pad_input_tests.cpp
+--- a/ps2xTest/src/pad_input_tests.cpp
++++ b/ps2xTest/src/pad_input_tests.cpp
+@@ -821,5 +821,71 @@ void register_pad_input_tests()
+             t.IsTrue(deviceAfter(2, 0, none_, false) == 1 && deviceAfter(0, 0, none_, false) == 0,
+                      "a gamepad that went away: back to the keyboard; never used one: still none");
+         });
++
++        // MKSM: patch 0111: the mouse: its buttons and wheel as keys, its speed on the right stick, when the window
++        // takes it
++        tc.Run("mouse: bindable buttons and wheel, speed to the right stick, capture steps", [](TestCase &t)
++        {
++            using namespace PS2PadBindings;
++            Binding b;
++            t.IsTrue(parse("mouse_left WHEEL_UP x", b) && b.keys.size() == 3 && mouseCode(b.keys[0]) &&
++                         b.keys[0] == kMouseFirst && b.keys[1] == kWheelUp && !mouseCode(b.keys[2]) &&
++                         format(b) == "MOUSE_LEFT WHEEL_UP X",
++                     "mouse names parse as keys and format back");
++            t.IsTrue(keyCode("MOUSE_FORWARD") == kMouseFirst + 4 && keyCode("WHEEL_DOWN") == kWheelDown &&
++                         !mouseCode(348) && !mouseCode(kWheelDown + 1),
++                     "the mouse's codes are past raylib's keys");
++            t.IsTrue(reservedKey(299) && !reservedKey(298), "F10 is the window's (the mouse camera)");
++
++            // a mouse button bound to an action presses it through compose's keyDown
++            struct Fake
++            {
++                std::vector<int> keys;
++                bool keyDown(int k) const { return std::find(keys.begin(), keys.end(), k) != keys.end(); }
++                bool padDown(int) const { return false; }
++                float axis(int) const { return 0.0f; }
++            };
++            Map m = defaults();
++            parse("MOUSE_RIGHT", m.buttons[L2]);
++            Fake f;
++            f.keys = {kMouseFirst + 1};
++            uint8_t d[32];
++            std::memset(d, 0x80, sizeof d);
++            Used u;
++            int ctx = -1;
++            const int noEscape[2] = {-1, -1};
++            const uint16_t w = compose(m, false, true, false, noEscape, ctx, f, d, u);
++            t.IsTrue((w & kButtons[L2].mask) == 0 && u.key, "a mouse button presses its action and counts as the keyboard");
++
++            // speed to stick
++            t.IsTrue(mouseStickByte(0.0f, 1.0f) == 0x80 && mouseStickByte(5.0f, 1.0f) == 0x80, "still or nearly: centre");
++            const uint8_t slow = mouseStickByte(50.0f, 1.0f), slowLeft = mouseStickByte(-50.0f, 1.0f);
++            t.IsTrue(slow > 0x80 + 25 && slow < 0x80 + 40 && slowLeft < 0x80 - 25, "a slow move lifted past the dead zone, both ways");
++            t.IsTrue(mouseStickByte(600.0f, 1.0f) > slow && mouseStickByte(600.0f, 1.0f) < 0xFF, "faster: further");
++            t.IsTrue(mouseStickByte(5000.0f, 1.0f) == 0xFF && mouseStickByte(-5000.0f, 1.0f) == 0x01, "fast: the end");
++            t.IsTrue(mouseStickByte(600.0f, 2.0f) == 0xFF && mouseStickByte(6.0f, 2.0f) > 0x80, "sensitivity scales the speed");
++
++            // capture steps
++            MouseCapture c;
++            t.IsTrue(mouseCaptureStep(c, true, true, false, false, false) == 0 && !c.captured, "nothing: nothing");
++            t.IsTrue(mouseCaptureStep(c, true, true, false, false, true) == 1 && c.captured, "a click in play takes it");
++            t.IsTrue(mouseCaptureStep(c, true, true, true, false, false) == -1 && !c.captured && c.resumeAfterMenu,
++                     "a menu gives it back");
++            t.IsTrue(mouseCaptureStep(c, true, true, true, false, true) == 0, "a click in a menu does not take it");
++            t.IsTrue(mouseCaptureStep(c, true, true, false, false, false) == 1 && c.captured, "the menu closed: taken again");
++            t.IsTrue(mouseCaptureStep(c, true, true, false, true, false) == -1 && !c.captured, "F10 gives it back");
++            t.IsTrue(mouseCaptureStep(c, true, true, true, false, false) == 0 &&
++                         mouseCaptureStep(c, true, true, false, false, false) == 0 && !c.captured,
++                     "after F10, a menu closing does not take it");
++            t.IsTrue(mouseCaptureStep(c, true, true, false, true, false) == 1 && c.captured, "F10 takes it");
++            t.IsTrue(mouseCaptureStep(c, true, false, false, false, false) == -1 && !c.captured && !c.resumeAfterMenu,
++                     "the focus lost gives it back");
++            t.IsTrue(mouseCaptureStep(c, true, true, false, false, false) == 0 && !c.captured, "and the focus back does not take it");
++            t.IsTrue(mouseCaptureStep(c, true, true, true, true, false) == 0 && !c.captured, "F10 in a menu: nothing");
++            c.captured = true;
++            t.IsTrue(mouseCaptureStep(c, false, true, false, false, true) == -1 && !c.captured &&
++                         mouseCaptureStep(c, false, true, false, true, true) == 0,
++                     "the mouse camera off: given back, never taken");
++        });
+     });
+ }

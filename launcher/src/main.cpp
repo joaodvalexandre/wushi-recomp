@@ -5,6 +5,7 @@
 #include "launcher_core.h"
 #include "saves.h"
 #include "steam_shortcuts.h"
+#include "support_report.h"
 #include "updates.h"
 #include "win_dialogs.h"
 
@@ -432,6 +433,8 @@ namespace
         choiceRow("Language", "game.language", languages,
                   "The words of the game, from the disc's five languages or a translation in Packs\\lang. The game "
                   "itself stays English: its splash screens, menu pictures and voices.");
+        onOffRow("Scorpion Unfiltered", "game.scorpion_unfiltered",
+                 "Scorpion's two rare explicit combat lines are heard most of the time.");
         ImGui::Spacing();
         heading("Classic mode");
         onOffRow("Classic mode", "game.classic",
@@ -558,6 +561,24 @@ namespace
                     g_controls.capturedAt = GetTime();
                     return;
                 }
+            // the mouse's buttons and wheel (not the click that started the capture)
+            if (GetTime() - g_controls.startedAt > 0.3)
+            {
+                int code = -1;
+                for (int b = 0; b <= 4 && code < 0; ++b)
+                    if (IsMouseButtonPressed(b))
+                        code = PS2PadBindings::kMouseFirst + b;
+                const float wheel = GetMouseWheelMove();
+                if (code < 0 && wheel != 0.0f)
+                    code = wheel > 0.0f ? PS2PadBindings::kWheelUp : PS2PadBindings::kWheelDown;
+                if (code >= 0)
+                {
+                    setSlot(g_controls.capturing, g_controls.slot, code);
+                    g_controls.capturing = -1;
+                    g_controls.capturedAt = GetTime();
+                    return;
+                }
+            }
         }
         else
         {
@@ -687,7 +708,7 @@ namespace
         for (const PS2PadBindings::Name &key : PS2PadBindings::kKeys)
             if (PS2PadBindings::reservedKey(key.code) && (uses.keys[0].count(key.code) || uses.keys[1].count(key.code)))
             {
-                ImGui::TextColored(kGold, "%s is also a key of the game window (F1-F4, F11).", key.name);
+                ImGui::TextColored(kGold, "%s is also a key of the game window (F1-F4, F10, F11).", key.name);
                 break;
             }
         choiceRow("Button prompts", "controls.prompts",
@@ -695,14 +716,26 @@ namespace
                    {"keyboard", "Keyboard keys"}},
                   "What the game's messages and menus show for a button: on the keyboard the bound key's name.");
         choiceRow("Player 2", "controls.player2",
-                  {{"pad2", "Second gamepad"}, {"pad1", "First gamepad (player 1 on the keyboard)"}},
-                  "For Ko-op and Versus.");
+                  {{"auto", "Automatic"}, {"pad2", "Second gamepad"}, {"pad1", "First gamepad (player 1 on the keyboard)"}},
+                  "For Ko-op and Versus. Automatic: the second gamepad, or the only one when one is connected "
+                  "(player 1 on the keyboard).");
+        choiceRow("Mouse camera", "controls.mouse_camera", {{"1", "On"}, {"0", "Off"}},
+                  "The mouse turns the camera: click in the game or press F10 to let it take the mouse, F10 gives it "
+                  "back (menus give it back too). The mouse's buttons and wheel can be bound above.");
+        choiceRow("Mouse sensitivity", "controls.mouse_sensitivity",
+                  {{"0.5", "0.5"}, {"0.75", "0.75"}, {"1", "1"}, {"1.5", "1.5"}, {"2", "2"}, {"3", "3"}},
+                  "How fast the mouse turns the camera.", g_app.settings.get("controls.mouse_camera") != "0");
+        choiceRow("Invert mouse", "controls.mouse_invert_y", {{"0", "Off"}, {"1", "Up looks down"}},
+                  "Turns the camera down when the mouse goes up.", g_app.settings.get("controls.mouse_camera") != "0");
         if (restoreButton())
         {
             for (const control_actions::Action &action : control_actions::kActions)
                 g_app.settings.set(control_actions::settingKey(action), control_actions::defaults(action));
-            g_app.settings.set("controls.player2", "pad2");
+            g_app.settings.set("controls.player2", "auto");
             g_app.settings.set("controls.prompts", "auto");
+            g_app.settings.set("controls.mouse_camera", "1");
+            g_app.settings.set("controls.mouse_sensitivity", "1");
+            g_app.settings.set("controls.mouse_invert_y", "0");
             saveSettings();
             g_controls.capturing = -1;
         }
@@ -807,6 +840,19 @@ namespace
         return text;
     }
 
+    void makeSupportReport()
+    {
+        std::filesystem::path report;
+        std::string error;
+        if (support::write(g_app.paths, g_app.settings, report, error))
+        {
+            setStatus("Support report saved: reports\\" + report.filename().u8string());
+            launcher::openFolder(report.parent_path());
+        }
+        else
+            setStatus(error);
+    }
+
     void gameFilesPage()
     {
         heading("Game files");
@@ -876,6 +922,16 @@ namespace
             std::filesystem::create_directories(g_app.paths.root / "logs", error);
             launcher::openFolder(g_app.paths.root / "logs");
         }
+        ImGui::Spacing();
+        heading("Support");
+        note("A support report gathers what helps to find a problem: the versions, the display and control settings, "
+             "the last crash and the game's output, with your folders, user name and computer name taken out. It is "
+             "saved in the reports folder; nothing is sent. Attach it to an issue on GitHub.");
+        if (ImGui::Button("Make a support report"))
+            makeSupportReport();
+        ImGui::SameLine();
+        if (ImGui::Button("Report a problem on GitHub"))
+            OpenURL(support::kIssueUrl);
     }
 
     struct SavesView
@@ -2362,6 +2418,36 @@ namespace
             ImGui::TextColored(kGold, "%s", g_app.status.c_str());
         else
             ImGui::TextColored(kDim, "Settings: %s", g_app.settings.file().string().c_str());
+
+        // the game crashed (logs\crash.txt, written by the game): asked once
+        static double crashChecked = -100.0;
+        if (GetTime() - crashChecked > 2.0 && !ImGui::IsPopupOpen("The game stopped"))
+        {
+            crashChecked = GetTime();
+            if (!support::crashLog(g_app.paths).empty() && !launcher::gameRunning())
+                ImGui::OpenPopup("The game stopped");
+        }
+        if (ImGui::BeginPopupModal("The game stopped", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextUnformatted("The game stopped with an error last time it ran.");
+            ImGui::TextUnformatted("A support report (your folders and names taken out) helps to find why;");
+            ImGui::TextUnformatted("attach it to an issue on GitHub. Nothing is sent by the launcher.");
+            ImGui::Spacing();
+            if (ImGui::Button("Make a support report", ImVec2(220.0f, 0.0f)))
+            {
+                makeSupportReport();
+                OpenURL(support::kIssueUrl);
+                support::dismissCrash(g_app.paths);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Not now", ImVec2(120.0f, 0.0f)))
+            {
+                support::dismissCrash(g_app.paths);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
 
         // a disc image placed in the games folder while the game is not installed: asked once per image
         static double scanned = -100.0;
