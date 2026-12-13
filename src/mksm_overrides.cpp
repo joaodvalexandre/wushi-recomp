@@ -28,6 +28,7 @@
 #include "settings_live.h"
 #include "settings_file.h"
 #include "runtime/gs/gs_texture_replacements.h"
+#include "runtime/gs/gs_texture_overlay.h"
 #include "runtime/ps2_pad.h"
 #include "runtime/ps2_pad_bindings.h"
 
@@ -47,6 +48,9 @@
 #include <io.h>
 #include <cctype>
 #include <memory>
+
+// the runtime's PNG reader (gs_png_decode.cpp): the prompt icons
+bool ps2xDecodePngRgba8(const std::string &path, std::vector<uint8_t> &pixels, uint32_t &width, uint32_t &height);
 
 namespace ps2_stubs
 {
@@ -5845,6 +5849,189 @@ namespace
         return single ? keys[0] + keys[2] + keys[1] + keys[3] : keys[0] + "/" + keys[2] + "/" + keys[1] + "/" + keys[3];
     }
 
+    // Prompt icons (patches/0101, docs/research/2026-12-13-prompt-icons.md): the glyph cells of the prompt characters
+    // in the game's fonts and the button pictures of the HUD atlas are painted with Julio Cacko's Input Prompts (CC0,
+    // assets/prompts): the PlayStation or Xbox buttons in colour, on the keyboard the keycap of the bound key. The cells
+    // are registered as texture overlays by the textures' pack names (texture and palette hash) and composed by the GS
+    // backend over the HD pack's picture or the game's own texture. A prompt character whose icon is drawn stays in
+    // the text; one without (a key with no keycap picture, the sticks on the keyboard) is written out as before.
+    // MKSM_PROMPT_ICONS=0 (and Classic mode) keeps the game's PS2 icons.
+    struct PromptPage
+    {
+        uint64_t tex, clut;
+        uint32_t font, map; // a font: its struct and character map (the cells read from it); 0: the cells below
+        const char *name;
+    };
+    constexpr PromptPage kPromptPages[] = {
+        {0xb643c293854b83a2ull, 0x942c949cc21bab48ull, 0x006CC350u, 0x0052D910u, "large font"},
+        {0x35e49bbfbce8a47bull, 0x605e6cb56f0cfc97ull, 0u, 0u, "HUD atlas"},
+    };
+    struct AtlasCell
+    {
+        char c;
+        float u0, v0, u1, v1;
+    };
+    // the HUD atlas's buttons (measured on the HD pack's picture, 1024x1024, one texel of margin)
+    constexpr AtlasCell kHudAtlasCells[] = {{'~', 0.2236f, 0.4502f, 0.3467f, 0.5732f}, {'*', 0.3486f, 0.4502f, 0.4717f, 0.5732f},
+                                            {'=', 0.2236f, 0.5752f, 0.3467f, 0.6982f}, {'|', 0.3486f, 0.5752f, 0.4717f, 0.6982f},
+                                            {'@', 0.5947f, 0.8994f, 0.7998f, 0.9951f}};
+    bool g_promptIcons = false;
+    std::filesystem::path g_promptIconDir;
+    uint32_t g_promptIconKey = 0xFFFFFFFFu;
+    struct IconPicture
+    {
+        uint32_t width = 0, height = 0;
+        std::vector<uint8_t> rgba;
+    };
+    std::map<std::string, std::shared_ptr<IconPicture>> g_iconPictures; // file -> picture (null: missing)
+
+    std::shared_ptr<IconPicture> promptIconPicture(const std::string &file)
+    {
+        if (const auto it = g_iconPictures.find(file); it != g_iconPictures.end())
+            return it->second;
+        auto picture = std::make_shared<IconPicture>();
+        const std::filesystem::path path = g_promptIconDir / file;
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error) ||
+            !ps2xDecodePngRgba8(path.string(), picture->rgba, picture->width, picture->height))
+            picture.reset();
+        else
+        {
+            // trimmed to what is drawn: the pack's pictures have wide transparent margins, the cells are small
+            uint32_t x0 = picture->width, y0 = picture->height, x1 = 0, y1 = 0;
+            for (uint32_t y = 0; y < picture->height; ++y)
+                for (uint32_t x = 0; x < picture->width; ++x)
+                    if (picture->rgba[(size_t(y) * picture->width + x) * 4 + 3] > 8)
+                    {
+                        x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
+                    }
+            if (x1 > x0 && y1 > y0 && (x1 - x0 != picture->width || y1 - y0 != picture->height))
+            {
+                std::vector<uint8_t> trimmed(size_t(x1 - x0) * (y1 - y0) * 4);
+                for (uint32_t y = y0; y < y1; ++y)
+                    std::memcpy(&trimmed[size_t(y - y0) * (x1 - x0) * 4], &picture->rgba[(size_t(y) * picture->width + x0) * 4],
+                                size_t(x1 - x0) * 4);
+                picture->rgba.swap(trimmed);
+                picture->width = x1 - x0;
+                picture->height = y1 - y0;
+            }
+        }
+        g_iconPictures[file] = picture;
+        return picture;
+    }
+
+    // the keycap picture of a key (raylib's key name), "" when the pack has none
+    std::string keycapFile(int code)
+    {
+        const char *name = PS2PadBindings::keyName(code);
+        if (!name)
+            return {};
+        static const std::unordered_map<std::string, const char *> kNames = {
+            {"SPACE", "Space"}, {"LEFT_SHIFT", "Shift"}, {"RIGHT_SHIFT", "Shift"}, {"LEFT_CONTROL", "Crtl"},
+            {"RIGHT_CONTROL", "Crtl"}, {"LEFT_ALT", "Alt"}, {"RIGHT_ALT", "Alt"}, {"ENTER", "Enter"}, {"KP_ENTER", "Enter"},
+            {"TAB", "Tab"}, {"ESCAPE", "Esc"}, {"BACKSPACE", "BackSpace"}, {"UP", "Up"}, {"DOWN", "Down"}, {"LEFT", "Left"},
+            {"RIGHT", "Right"}, {"HOME", "Home"}, {"END", "End"}, {"PAGE_UP", "PageUp"}, {"PAGE_DOWN", "PageDown"},
+            {"INSERT", "Ins"}, {"DELETE", "Del"}, {"CAPS_LOCK", "CapsLock"}, {"NUM_LOCK", "NumLock"}, {"MINUS", "Minus"},
+            {"EQUAL", "Plus"}, {"SLASH", "Slash"}, {"SEMICOLON", "Semicolon"}, {"APOSTROPHE", "Quotation"},
+            {"GRAVE", "Tilde"}, {"LEFT_BRACKET", "Brackets_L"}, {"RIGHT_BRACKET", "Brackets_R"}, {"PRINT_SCREEN", "PrtScrn"}};
+        std::string key = name;
+        if (const auto it = kNames.find(key); it != kNames.end())
+            key = it->second;
+        else if (key.size() > 1 && key[0] == 'F' && std::isdigit(static_cast<unsigned char>(key[1])))
+            ; // F1 .. F12 as they are
+        else if (key.size() != 1)
+            return {};
+        const std::string file = "keyboard/T_" + key + "_Key_Dark.png";
+        return promptIconPicture(file) ? file : std::string();
+    }
+
+    // the icon file of a prompt character in a style, "" when it has none (the character is written out)
+    std::string promptIconFile(char c, PromptStyle style, bool menu)
+    {
+        if (!g_promptIcons)
+            return {};
+        using namespace PS2PadBindings;
+        int button = -1;
+        const char *ps = nullptr, *xbox = nullptr;
+        switch (c)
+        {
+        case '=': button = Cross, ps = "T_P5_Cross_Color", xbox = "T_X_A_Color"; break;
+        case '|': button = Circle, ps = "T_P5_Circle_Color", xbox = "T_X_B_Color"; break;
+        case '*': button = Square, ps = "T_P5_Square_Color", xbox = "T_X_X_Color"; break;
+        case '~': button = Triangle, ps = "T_P5_Triangle_Color", xbox = "T_X_Y_Color"; break;
+        case '@': button = L1, ps = "T_P5_L1", xbox = "T_X_LB"; break;
+        case '$': button = R1, ps = "T_P5_R1", xbox = "T_X_RB"; break;
+        case '#': button = L2, ps = "T_P5_L2", xbox = "T_X_LT"; break;
+        case '^': button = R2, ps = "T_P5_R2", xbox = "T_X_RT"; break;
+        case '`': ps = "T_P5_R", xbox = "T_X_R"; break;
+        case ']': ps = "T_P5_L", xbox = "T_X_L"; break;
+        default: return {};
+        }
+        if (style == PromptStyle::Keyboard)
+        {
+            if (button < 0)
+                return {}; // a stick: its keys written out
+            const Map &map = menu ? g_promptMenu : g_promptPlay;
+            return map.buttons[button].keys.empty() ? std::string() : keycapFile(map.buttons[button].keys[0]);
+        }
+        const std::string file = style == PromptStyle::Xbox ? std::string("xbox/") + xbox + ".png"
+                                                            : std::string("playstation/") + ps + ".png";
+        return promptIconPicture(file) ? file : std::string();
+    }
+
+    GSTextureOverlay::Cell promptCell(const std::string &file, float u0, float v0, float u1, float v1)
+    {
+        GSTextureOverlay::Cell cell;
+        cell.u0 = u0, cell.v0 = v0, cell.u1 = u1, cell.v1 = v1;
+        if (const std::shared_ptr<IconPicture> picture = promptIconPicture(file))
+        {
+            cell.width = picture->width;
+            cell.height = picture->height;
+            cell.rgba = picture->rgba;
+        }
+        return cell;
+    }
+
+    // The icons of the style in use registered (again when the style or, on the keyboard, the menu state changes)
+    void registerPromptIcons(const uint8_t *rdram, PromptStyle style, bool menu)
+    {
+        if (!g_promptIcons)
+            return;
+        const uint32_t key = static_cast<uint32_t>(style) | (menu && style == PromptStyle::Keyboard ? 0x10u : 0u);
+        if (key == g_promptIconKey || rdram[0x0052D910u + '='] == 0u) // the fonts not loaded yet
+            return;
+        g_promptIconKey = key;
+        for (const PromptPage &page : kPromptPages)
+        {
+            auto set = std::make_shared<GSTextureOverlay::Set>();
+            if (page.font)
+            {
+                for (const char c : std::string(kPromptChars))
+                {
+                    const std::string file = promptIconFile(c, style, menu);
+                    const uint32_t glyph = rdram[page.map + static_cast<uint8_t>(c)];
+                    if (file.empty() || glyph == 0u)
+                        continue;
+                    float r[4];
+                    for (int i = 0; i < 4; ++i)
+                        r[i] = readF32(rdram, page.font + 0x6EFCu + glyph * 16u + i * 4u);
+                    set->cells.push_back(promptCell(file, r[0], r[1], r[2], r[3]));
+                }
+            }
+            else
+                for (const AtlasCell &cell : kHudAtlasCells)
+                {
+                    const std::string file = promptIconFile(cell.c, style, menu);
+                    if (!file.empty())
+                        set->cells.push_back(promptCell(file, cell.u0, cell.v0, cell.u1, cell.v1));
+                }
+            std::fprintf(stderr, "[mksm-prompts] %s: %zu icon cells (%s%s)\n", page.name, set->cells.size(),
+                         style == PromptStyle::Xbox ? "xbox" : style == PromptStyle::Keyboard ? "keyboard" : "playstation",
+                         key & 0x10u ? ", menu" : "");
+            GSTextureOverlay::set(page.tex, page.clut, std::move(set));
+        }
+    }
+
     void textGetBefore(uint8_t *, R5900Context *) {}
 
     // MKSM_TRACE_FONT=1: once, the glyph cell of each prompt character in the normal and large fonts ([mksm-font]:
@@ -5858,6 +6045,17 @@ namespace
         done = true;
         static const struct { uint32_t font, map; const char *name; } kFonts[] = {
             {0x006DD130u, 0x0052D810u, "normal"}, {0x006CC350u, 0x0052D910u, "large"}};
+        for (const auto &font : kFonts) // the struct's first words (where its texture's GS address is kept)
+        {
+            std::string words;
+            for (uint32_t i = 0; i < 0x80u; i += 4u)
+            {
+                char w[16];
+                std::snprintf(w, sizeof w, " %08x", readU32(rdram, font.font + i));
+                words += w;
+            }
+            std::fprintf(stderr, "[mksm-font] %s struct:%s\n", font.name, words.c_str());
+        }
         for (const auto &font : kFonts)
             for (const char c : std::string("=~*|#$^@`]{}<>?"))
             {
@@ -5874,6 +6072,7 @@ namespace
     {
         traceFontCells(rdram);
         const PromptStyle style = promptStyle();
+        registerPromptIcons(rdram, style, style == PromptStyle::Keyboard && menuOpen());
         if (style == PromptStyle::PlayStation || g_promptBuffer == 0u)
             return;
         const uint32_t source = getRegU32(ctx, 2) & 0x1FFFFFFFu;
@@ -5904,7 +6103,8 @@ namespace
             std::string out;
             for (size_t i = 0; i < length; ++i)
             {
-                const std::string with = promptFor(text[i], style, menu);
+                // an icon drawn in its cell keeps the character (patches/0101)
+                const std::string with = promptIconFile(text[i], style, menu).empty() ? promptFor(text[i], style, menu) : std::string();
                 out += with.empty() ? std::string(1, text[i]) : with;
             }
             if (out.size() + 1u > kPromptSlotSize)
@@ -5924,7 +6124,18 @@ namespace
                         : choice == "xbox"        ? static_cast<int>(PromptStyle::Xbox)
                         : choice == "keyboard"    ? static_cast<int>(PromptStyle::Keyboard)
                                                   : -1;
-        if (g_promptSetting == static_cast<int>(PromptStyle::PlayStation))
+        const char *icons = std::getenv("MKSM_PROMPT_ICONS");
+        g_promptIcons = GSTextureOverlay::wanted() && !(icons && std::strcmp(icons, "0") == 0);
+        if (g_promptIcons)
+        {
+            const std::filesystem::path root = mksm_settings::path().parent_path();
+            std::error_code error;
+            g_promptIconDir = root / "Packs" / "prompts";
+            if (!std::filesystem::is_directory(g_promptIconDir, error))
+                g_promptIconDir = root / "assets" / "prompts"; // a build from the repository
+            std::fprintf(stderr, "[mksm-prompts] icons from %s\n", g_promptIconDir.string().c_str());
+        }
+        if (g_promptSetting == static_cast<int>(PromptStyle::PlayStation) && !g_promptIcons)
             return; // the game's own icons
         g_promptPlay = PS2PadBindings::fromEnvironment();
         g_promptMenu = PS2PadBindings::menuFromEnvironment(g_promptPlay);

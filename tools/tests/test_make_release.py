@@ -33,6 +33,11 @@ class MakeReleaseTest(unittest.TestCase):
         self.launcher = os.path.join(self.root, "launcher")
         os.makedirs(self.runner)
         os.makedirs(self.launcher)
+        self.prompts = os.path.join(self.root, "prompts")
+        os.makedirs(os.path.join(self.prompts, "xbox"))
+        for name in ("README.md", os.path.join("xbox", "a.png"), os.path.join("xbox", "notes.txt")):
+            with open(os.path.join(self.prompts, name), "wb") as f:
+                f.write(b"icon")
         for name, data in (("ps2EntryRunner.exe", b"MZrunner" * 4096), ("SDL2.dll", b"dll"), ("notes.txt", b"x"),
                            ("ps2EntryRunner.pdb", b"p")):
             with open(os.path.join(self.runner, name), "wb") as f:
@@ -45,7 +50,8 @@ class MakeReleaseTest(unittest.TestCase):
 
     def release(self, *extra):
         out = os.path.join(self.root, "out")
-        make_release.main(["--runner", self.runner, "--launcher", self.launcher, "--version", "v1.2.3", "--out", out]
+        make_release.main(["--runner", self.runner, "--launcher", self.launcher, "--version", "v1.2.3", "--out", out,
+                           "--prompts", self.prompts]
                           + list(extra))
         return out
 
@@ -58,7 +64,8 @@ class MakeReleaseTest(unittest.TestCase):
         with open(os.path.join(out, make_release.PACKAGE_NAME), "rb") as f:
             version, checksum, files = read_package(f.read())
         self.assertEqual(version, "v1.2.3")
-        self.assertEqual(list(files), ["bin/SDL2.dll", "bin/ps2EntryRunner.exe", "WuShiLauncher.exe"])
+        self.assertEqual(list(files), ["bin/SDL2.dll", "bin/ps2EntryRunner.exe", "WuShiLauncher.exe",
+                                       "Packs/prompts/README.md", "Packs/prompts/xbox/a.png"])
         digest, length, method, stored = files["bin/ps2EntryRunner.exe"]
         self.assertEqual((digest, length, method, stored),
                          (hashlib.sha256(b"MZrunner" * 4096).hexdigest(), 8 * 4096, 0, b"MZrunner" * 4096))

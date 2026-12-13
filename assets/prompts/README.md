@@ -1,0 +1,14 @@
+# Button prompt icons
+
+The pictures in this folder are from **Input Prompts** by Julio Cacko
+(<https://juliocacko.itch.io/free-input-prompts>), released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): free to use, change and share, no attribution
+required. We credit the author anyway.
+
+- `playstation/`: the "Default" PlayStation set, with the face buttons in colour (`T_P5_*`).
+- `xbox/`: the "Default" Xbox set, with the face buttons in colour (`T_X_*`).
+- `keyboard/`: the "Dark" keycaps (`T_<key>_Key_Dark`).
+
+The game paints them over the glyph cells of its fonts and over the button pictures of its HUD
+(`patches/0101-texture-overlays.patch`, `src/mksm_overrides.cpp`, `registerPromptIcons`). A release puts this folder
+in `Packs/prompts`.

@@ -48,9 +48,12 @@ def sha256_of(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def collect(runner_dir, launcher_dir):
+PROMPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "prompts")
+
+
+def collect(runner_dir, launcher_dir, prompts_dir=None):
     """(path in the release, source file) for the runner and its DLLs (in bin/, which keeps the player's folder
-    tidy) and the launcher (beside the folders)."""
+    tidy), the launcher (beside the folders) and the button prompt icons (assets/prompts, CC0, in Packs/prompts)."""
     files = []
     for name in sorted(os.listdir(runner_dir)):
         lower = name.lower()
@@ -62,6 +65,13 @@ def collect(runner_dir, launcher_dir):
     if not any(path == "bin/ps2EntryRunner.exe" for path, _ in files):
         raise SystemExit("no ps2EntryRunner.exe in " + runner_dir)
     files.append(("WuShiLauncher.exe", launcher))
+    prompts = PROMPTS_DIR if prompts_dir is None else prompts_dir
+    if prompts and os.path.isdir(prompts):
+        for folder, _, names in sorted(os.walk(prompts)):
+            for name in sorted(names):
+                if name.lower().endswith((".png", ".md")):
+                    relative = os.path.relpath(os.path.join(folder, name), prompts).replace(os.sep, "/")
+                    files.append(("Packs/prompts/" + relative, os.path.join(folder, name)))
     for path, _ in files:
         if path.lower().endswith(REFUSED_SUFFIXES) or os.path.basename(path) in REFUSED_NAMES:
             raise SystemExit("refusing to release " + path)
@@ -170,8 +180,10 @@ def main(argv=None):
     parser.add_argument("--version", required=True, help="the release's tag, v0.1.0")
     parser.add_argument("--out", required=True)
     parser.add_argument("--store", action="store_true", help="no compression")
+    parser.add_argument("--prompts", default=PROMPTS_DIR, help="the prompt icons (default assets/prompts)")
     args = parser.parse_args(argv)
-    checksum, entries = write_release(collect(args.runner, args.launcher), args.version, args.out, not args.store)
+    checksum, entries = write_release(collect(args.runner, args.launcher, args.prompts), args.version, args.out,
+                                      not args.store)
     packed = sum(e[3] for e in entries)
     print("%d files (%d bytes, %d packed) in %s; release checksum %s" %
           (len(entries), sum(e[1] for e in entries), packed, args.out, checksum))

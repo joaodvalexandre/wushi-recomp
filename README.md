@@ -75,6 +75,8 @@ See [AGENTS.md](AGENTS.md): extract the disc into `game\`, run `scripts\build.cm
   recompilation: the design of the native settings pages and of drawing the menu label pictures as text in the
   game's font comes from it, and its catalogue of the label bitmaps' CRCs (the PS2 clips have the same ones) gives
   the labels of all five languages. Ideas and data only; the PS2 code is this project's own.
+- [Julio Cacko](https://juliocacko.itch.io/free-input-prompts), for the Input Prompts icons (CC0 1.0): the button
+  prompts the game shows for a PlayStation or Xbox controller and for the keyboard (`assets/prompts`).
 - [Richard Geldreich](https://github.com/richgel999), for bc7enc from [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo)
   (MIT or public domain, in `launcher/third_party/bc7enc`): the launcher compresses the HD pack's pictures to BC7 with it.
 - [ran-j](https://github.com/ran-j) and the contributors of [PS2Recomp](https://github.com/ran-j/PS2Recomp), the

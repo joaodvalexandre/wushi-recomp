@@ -170,3 +170,8 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    page; the menus have their own (`controls.menu_accept`, `menu_back`, ...: `PS2X_PAD_MENU_<BUTTON>`, `patches/0097`),
    read while a menu was drawn in the last 250 ms (`MKSM_TRACE_MENU=1` logs the switches, `[mksm-menu]`); player 2 (Ko-op, Versus) plays on the second gamepad
    (`controls.player2 = pad1`: on the first, player 1 on the keyboard).
+   The button prompts show icons of the controller in use or the bound key's keycap (Julio Cacko's Input Prompts, CC0,
+   `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large font and the
+   HUD's button pictures by the GS backend's texture overlays (`patches/0101`, `PS2X_TEXTURE_OVERLAYS=1`, set by
+   `z_settings.cpp`); `MKSM_PROMPT_ICONS=0` (and Classic mode) keeps the PS2 icons. `MKSM_TRACE_FONT=1` logs the prompt
+   glyph cells (`[mksm-font]`); `[mksm-prompts]` lines name the cells registered.

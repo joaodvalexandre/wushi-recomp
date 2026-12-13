@@ -51,11 +51,20 @@ namespace mksm_settings
             static const char *const kOriginal[][2] = {{"MKSM_PC_TEXT", "0"},    {"MKSM_CONTINUE", "0"},
                                                        {"MKSM_FONT_LABELS", "0"}, {"MKSM_PC_OPTIONS", "0"},
                                                        {"MKSM_BOOT_MESSAGES", "1"},
-                                                       {"MKSM_PROMPTS", "playstation"}};
+                                                       {"MKSM_PROMPTS", "playstation"}, {"MKSM_PROMPT_ICONS", "0"}};
             for (const auto &setting : kOriginal)
                 if (!std::getenv(setting[0]))
                     _putenv_s(setting[0], setting[1]);
             std::fprintf(stderr, "[mksm] settings: Classic mode, the game's menus and text as they were made\n");
+        }
+
+        // The prompt icons (Input Prompts, CC0) are painted over the game's textures by the GS backend's texture overlays
+        // (patches/0101), which it turns on as it starts: wanted unless MKSM_PROMPT_ICONS=0 (Classic mode sets it).
+        void wantPromptIcons()
+        {
+            const char *icons = std::getenv("MKSM_PROMPT_ICONS");
+            if (!(icons && std::strcmp(icons, "0") == 0) && !std::getenv("PS2X_TEXTURE_OVERLAYS"))
+                _putenv_s("PS2X_TEXTURE_OVERLAYS", "1");
         }
 
         // Esc is not a binding's (patches/0099): it opens the pause menu in play (Select) and goes back in menus
@@ -102,6 +111,7 @@ namespace mksm_settings
             if (!file)
             {
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)
+                wantPromptIcons();
                 return;
             }
             std::string content;
@@ -126,6 +136,7 @@ namespace mksm_settings
             }
             std::fprintf(stderr, "[mksm] settings: %s (%u changed from their defaults)\n", g_path.string().c_str(), applied);
             applyClassicMode();
+            wantPromptIcons();
         }
 
         struct Loader

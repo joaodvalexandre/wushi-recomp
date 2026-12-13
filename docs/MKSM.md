@@ -2863,6 +2863,33 @@ and the pause menu (the dim over the whole picture). Not checked: the dimming ar
 (the Quit box opens its dim pieces gradually, none seen in a picture), an in-game fade on a room change, Ko-op and
 Versus. The legal screen at boot fills the frame as in the earlier runs (unchanged here).
 
+## 2026-12-14 - prompt icons: texture overlays (`patches/0101`)
+
+The button prompts now show Julio Cacko's Input Prompts (CC0, `assets/prompts`): PlayStation and Xbox "Default" with
+coloured face buttons, the keyboard's "Dark" keycap of the bound key. The runtime gained **texture overlays**
+(`gs_texture_overlay.h`): a game registers cells (u0, v0, u1, v1 and a picture) for a texture named by its texture and
+palette hash; paraLLEl-GS's texture replacer composes them on its loader thread over the HD pack's picture (its PNG,
+not the BC7 cache) or, with no pack picture, over the game's own texture read from the CPU copy of GS memory and
+scaled to 1024 (bilinear). A change of the registered cells (style, or the menu state on the keyboard) composes the
+pictures again; the old one stays bound until the new one is ready (a load number drops older loads). With no pack,
+`PS2X_TEXTURE_OVERLAYS=1` runs the replacer for the overlays alone. Tests: compose (cell cleared, picture fitted and
+centred, alpha 128), registry, base decode and upscale (557 runtime tests, IOP, vu1n 2172 checks, launcher 354, all
+pass). The release tool puts `assets/prompts` in `Packs/prompts`.
+
+The override module registers, per style, the prompt glyph cells of the large font (read from the font struct
+0x6CC350, map 0x52D910, page `b643c293854b83a2-942c949cc21bab48`) and the four buttons and the L1 cap of the HUD
+atlas (`35e49bbfbce8a47b-605e6cb56f0cfc97`, cells measured on the HD picture). A prompt character whose icon is drawn
+stays in the text; without one (keys with no keycap picture, the sticks on the keyboard) it is written out as with
+`patches/0100`. The icons are trimmed to their drawn part (the pack's pictures have 16-texel margins).
+
+- Runs (Continue into Wu Shi Map 06, pause menu, with the HD pack): the pause footer shows the X and V keycaps on the
+  keyboard, a green A and yellow Y with `MKSM_PROMPTS=xbox`, the blue cross and teal triangle with `playstation`.
+  `[mksm-prompts]` registered 8 cells (keyboard) or 10 (pads) on the large font and 5 on the HUD atlas.
+- Not seen yet: the HUD atlas's buttons in play (fatality prompts), the normal font's prompts (its page, font struct
+  0x6DD130, was not drawn in the GS dumps of the menu and a level: texture 3DE4 is the large font, 3288 the HUD
+  atlas; its name is still to find), a run without the HD pack, a switch of device by hand.
+- OpenShao (read 2026-12-14) has no per-device prompts: the game there always draws its Xbox glyphs.
+
 ## 2026-12-13 - button prompts of the player's controls (`patches/0100`)
 
 Asked for: the prompts show the controller in use and the bound keys. The game's text names buttons with characters
