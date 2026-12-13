@@ -323,15 +323,19 @@ namespace
                   {{"parallel", "paraLLEl-GS (PS2 resolution)"}, {"native", "Native (screen resolution, in development)"}},
                   "Native draws the game with OpenGL at your screen's resolution; some effects are still missing.");
         const bool native = g_app.settings.get("display.renderer") == "native";
+        choiceRow("Screen resolution", "display.screen_resolution",
+                  {{"native", "Native (the monitor's)"}, {"1280x720", "1280 x 720"}, {"1600x900", "1600 x 900"},
+                   {"1920x1080", "1920 x 1080"}, {"2560x1440", "2560 x 1440"}, {"3840x2160", "3840 x 2160"}},
+                  "The resolution the native renderer draws at (1x), in a window too.", native);
         choiceRow("Resolution", "display.resolution",
-                  native ? std::vector<Choice>{{"1", "1x (screen resolution)"}, {"2", "2x (twice, scaled down)"}}
+                  native ? std::vector<Choice>{{"1", "1x (the screen resolution)"}, {"2", "2x (twice, scaled down)"}}
                          : std::vector<Choice>{{"1", "1x (original)"}, {"2", "2x (sharper)"}},
-                  native ? "1x draws at the size the picture has on your screen; 2x at twice it, smoother edges."
+                  native ? "1x draws at the screen resolution above; 2x at twice it, scaled down: smoother edges."
                          : "2x is twice as wide and sharp, still interlaced (uses 4x super-sampling or more).");
         choiceRow("Scaling filter", "display.filter", {{"bilinear", "Bilinear (smooth)"}, {"nearest", "Nearest (sharp pixels)"}}, nullptr);
         if (restoreButton())
             restoreDefaults({"display.aspect", "display.fullscreen", "display.fullscreen_mode", "display.monitor", "display.framerate", "display.supersampling",
-                             "display.renderer", "display.resolution", "display.filter"});
+                             "display.renderer", "display.screen_resolution", "display.resolution", "display.filter"});
     }
 
     std::filesystem::path backupFolder();

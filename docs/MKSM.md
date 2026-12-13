@@ -3219,3 +3219,18 @@ texture is not done). The one-picture trace (`PS2X_NATIVE_TRACE=<n>`) did not ca
 A shake reported on the installed release (whole picture up and down) did not reproduce on this build: 231 pairs of
 pictures three fields apart (both parities), Kung Lao standing still, no shift at all.
 
+### Screen resolution and the progressive picture
+
+- 1x is now the resolution set in the launcher (Graphics, "Screen resolution", enabled with the native renderer) or
+  in the game's PC rows (`display.screen_resolution`: `native`, the monitor's own, or `<width>x<height>`;
+  `PS2X_NATIVE_RESOLUTION` at start); the window too draws at that size, scaled down to it. With 1920x1080 and 1x the
+  level's field picture is drawn at 2.41 x 4.82 PS2 pixels (1080 lines), as logged.
+- Jitter: the native picture bobbed up and down (shots 0.05 s apart, both fields, at 720p: 111 of 151 pairs moved
+  2 pixels). The game keeps XYOFFSET the same on both fields (traced: 27648,30976 on both) and moves its 3D by half a
+  field line through its projection, which a TV puts back. The output pass now moves each picture a quarter field line
+  the other way by the parity of the field it was first shown on (a frame shown twice keeps its place), with a small
+  shader instead of a blit; both parities are resampled alike. After: 311 pairs, 0 moved. The first sign tried doubled
+  the shake (all 150 pairs moved 3 pixels); `PS2X_NATIVE_FIELD_SHIFT=0` leaves the fields as drawn, `-1` the other way.
+- A trace of the level (`PS2X_NATIVE_TRACE=3700`, now two pictures in a row, with the XYOFFSET of each draw) shows
+  draws into 0x12C, 0x14C and 0x8C besides the display buffer (the bloom's steps), 4586 skipped draws with alpha test
+  NEVER and KEEP, no local-to-local transfers; Z24 textures (0x31) are still drawn untextured.

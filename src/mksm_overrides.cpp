@@ -30,6 +30,7 @@
 #include "settings_file.h"
 #include "runtime/gs/gs_texture_replacements.h"
 #include "runtime/gs/gs_texture_overlay.h"
+#include "runtime/gs/gs_native_backend.h"
 #include "runtime/ps2_pad.h"
 #include "runtime/ps2_pad_bindings.h"
 
@@ -493,6 +494,7 @@ namespace
         {"quit_title", "Quit the game?"},
         {"delete_screen_title", "Delete Game"},
         {"pc_volume", "Volume"},
+        {"pc_screen_resolution", "Screen Resolution"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -532,6 +534,7 @@ namespace
         kPortQuitTitle,
         kPortDeleteScreenTitle,
         kPortPcVolume,
+        kPortPcScreenResolution,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
@@ -2835,6 +2838,11 @@ namespace
             {"display.supersampling", kPortPcSupersampling, true,
              {{"1", nullptr, kGameText | kTextOff}, {"2", "2x", kNoText}, {"4", "4x", kNoText}, {"8", "8x", kNoText}, {"16", "16x", kNoText}}},
             {"display.resolution", kPortPcProgressive, true, {{"1", "1x", kNoText}, {"2", "2x", kNoText}}},
+            // the native renderer's 1x: the screen's native resolution or a chosen one (patches/0102)
+            {"display.screen_resolution", kPortPcScreenResolution, true,
+             {{"native", "Native", kNoText}, {"1280x720", "1280x720", kNoText}, {"1600x900", "1600x900", kNoText},
+              {"1920x1080", "1920x1080", kNoText}, {"2560x1440", "2560x1440", kNoText},
+              {"3840x2160", "3840x2160", kNoText}}},
             // HD only with a pack (Packs/replacements); without one the row shows Classic and has nothing to change
             {"display.textures", kPortPcTextures, true,
              std::getenv("PS2X_HD_TEXTURES") && *std::getenv("PS2X_HD_TEXTURES")
@@ -2933,7 +2941,7 @@ namespace
             mksm_live::applyFilter(value);
         else if (key == "display.framerate")
             mksm_live::applyFramerate(value);
-        else if (key == "display.supersampling" || key == "display.resolution")
+        else if (key == "display.supersampling" || key == "display.resolution" || key == "display.screen_resolution")
             mksm_live::applyPicture();
         else if (key == "display.textures")
             ps2xSetTextureReplacements(value != "classic");
@@ -6430,6 +6438,11 @@ namespace mksm_live
         const int samples = std::atoi(mksm_settings::value("display.supersampling").c_str());
         const bool highResolution = mksm_settings::value("display.resolution") == "2";
         g_displayRuntime->gs().setPictureSettings(static_cast<uint32_t>(std::max(samples, 1)), highResolution);
+        // the native renderer's resolution: "native" (the monitor's) or <width>x<height>
+        unsigned width = 0, height = 0;
+        if (std::sscanf(mksm_settings::value("display.screen_resolution").c_str(), "%ux%u", &width, &height) != 2)
+            width = height = 0;
+        NativeGSSetResolution(width, height);
     }
 
 
