@@ -3066,3 +3066,11 @@ in lines and a graph of the last minute (CPU, GPU, RAM in %). `patches/0092` nam
 - Wu Shi Map 06 with HD (960x720 window, 144 Hz, cap 240): the process 12% of 16 threads (machine 20%); GS thread 66%,
   game 49%, window 44%, VIF1 19%, IOP 8%, other 27; GPU 30% (3D), 892 MB of video memory; 1.2 GB in use. The game
   thread is not the limit there; the GS thread is the busiest.
+
+## 2026-12-13 (cloud) - `.mksmslot` files in `tools/save_tool.py`
+
+`export-slot <save> <n> <file>` and `import-slot <save> <file> <n>` added, with the launcher's refusals (size, magic,
+version, CRC of the record, empty record, slot out of 1..9; a backup before the write, the save's CRC fixed after).
+Verified on Linux: `python3 -I -m unittest discover -s tools/tests` passes (70 tests); the test builds
+`launcher/src/saves.cpp` with g++ (it needs no Windows) through `tools/tests/slot_file_cpp_helper.cpp` and checks that
+the file the launcher exports equals the tool's byte for byte, and that importing each other's file gives the same save.
