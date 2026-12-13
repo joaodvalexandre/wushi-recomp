@@ -21,7 +21,7 @@ namespace updates
     // Where the releases are (owner/name on GitHub)
     constexpr const char *kRepository = "joaodvalexandre/wushi-recomp";
     // Where the HD texture pack (by TheSampaio) is kept: its newest release holds the pack as
-    // HDTextures.p1.zip, HDTextures.p2.zip (and MKSMHook.zip, a copy of ermaccer's hook)
+    // HDTextures.p1.zip, HDTextures.p2.zip (the launcher takes only HDTextures*.zip)
     constexpr const char *kHdPackRepository = "joaodvalexandre/mksm-mods";
 
     struct Release

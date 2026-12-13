@@ -67,7 +67,7 @@ namespace support
         bool reported(const std::string &key)
         {
             return key.rfind("display.", 0) == 0 || key.rfind("controls.", 0) == 0 || key.rfind("launcher.", 0) == 0 ||
-                   key == "game.language" || key == "game.classic";
+                   key == "game.language" || key == "game.classic" || key == "mods.mksmhook";
         }
     }
 

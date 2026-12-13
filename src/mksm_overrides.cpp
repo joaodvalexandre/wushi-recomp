@@ -1918,7 +1918,8 @@ namespace
         }
     }
 
-    // MKSM_PROFILE=host: samples the host call stack of the runtime's game thread (the EE executor) every two
+    // MKSM_PROFILE=host: samples the host call stack of the runtime's game thread (the EE executor; or the thread
+    // MKSM_PROFILE_THREAD names) every two
     // milliseconds and prints, every ten seconds, the hottest functions by leaf and by inclusive samples, with the
     // names from the build's debug information. Windows only.
 #if defined(_WIN32)
@@ -1969,7 +1970,11 @@ namespace
             PWSTR description = nullptr;
             if (SUCCEEDED(GetThreadDescription(thread, &description)) && description)
             {
-                if (std::wcscmp(description, L"GameThread") == 0)
+                // MKSM_PROFILE_THREAD=<name> samples another named thread (GsThread, Vif1Thread, WindowThread, ...)
+                std::wstring wanted = L"GameThread";
+                if (const char *name = std::getenv("MKSM_PROFILE_THREAD"); name && *name)
+                    wanted.assign(name, name + std::strlen(name));
+                if (wanted == description)
                     found = thread;
                 LocalFree(description);
             }
@@ -5450,6 +5455,84 @@ namespace
         }
     }
 
+    // A progressive picture for the native renderer, made by the game itself. The game draws 640x224 fields and puts
+    // every other one half a field line lower, which a TV interleaves: BuildProjectionMatrices 0x24A0C8 adds 0.5 to the
+    // projection's y offset (0x4F4E04) when the frame parity 0x4F5038 is odd, unless 0x661B9C (read nowhere else: the
+    // developers' switch) or 0x67BA58 is set; the text 0x37E4B8 moves its glyphs 8/16 of a pixel down when the parity
+    // is even, the other phase; the screen copies of the wave and swirl effects (0x22A540, 0x22A8A8) take the parity
+    // as their `interlace` argument (a1). The native renderer shows each field at full height, one picture a frame, so
+    // these offsets made the picture bob a line every frame; lining the pictures up afterwards depended on guessing
+    // each picture's field (a late frame got the other one). Here the offsets are not made: 0x661B9C is set, the copies
+    // are told the screen is not interlaced, and the text reads an odd parity while it is built (with the guest's
+    // interrupts deferred, as its DI would: the GS signal handler reads the parity to kick the texture streams).
+    // Only with the native renderer and MKSM_PROGRESSIVE=1 (with PS2X_NATIVE_FIELD_SHIFT=0); MKSM_FRAME_MODE=1 also
+    // switches the game to its frame mode (below).
+    constexpr uint32_t kFrameParity = 0x004F5038u;
+    constexpr uint32_t kNoHalfLineOffset = 0x00661B9Cu;
+    GuestHook g_projectionHook{0x0024A0C8u, 0x0024A990u, 0x27BDFEE0u, "the projection matrices", nullptr, 0u};
+    GuestHook g_screenCopyHook{0x0022A540u, 0x0022A8A8u, 0x27BDFF60u, "the screen copy packet", nullptr, 0u};
+    GuestHook g_rotatedCopyHook{0x0022A8A8u, 0x0022AFA0u, 0x27BDFEA0u, "the rotated screen copy packet", nullptr, 0u};
+    GuestHook g_textFlushHook{0x0037E4B8u, 0x0037E878u, 0x27BDFED0u, "the text packet", nullptr, 0u};
+    bool g_textParityForced = false;
+    uint32_t g_textSavedStatus = 0u;
+
+    void projectionBefore(uint8_t *rdram, R5900Context *) { writeU32(rdram, kNoHalfLineOffset, 1u); }
+    void noAfter(uint8_t *, R5900Context *) {}
+    void screenCopyBefore(uint8_t *, R5900Context *ctx) { ctx->r[5] = _mm_set_epi64x(0, 0); }
+    void textFlushBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        g_textParityForced = readU32(rdram, kFrameParity) == 0u;
+        if (!g_textParityForced)
+            return;
+        g_textSavedStatus = ctx->cop0_status;
+        ctx->cop0_status &= ~0x10000u; // Status.EIE: the scheduler holds interrupts while it is clear
+        writeU32(rdram, kFrameParity, 1u);
+    }
+    void textFlushAfter(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (!g_textParityForced)
+            return;
+        g_textParityForced = false;
+        writeU32(rdram, kFrameParity, 0u);
+        ctx->cop0_status = (ctx->cop0_status & ~0x10000u) | (g_textSavedStatus & 0x10000u);
+    }
+
+    // The display set-up 0x274030 (screen object 0x67BA58, PAL flag, frame flag, full-height flag): the game calls it
+    // with (obj, pal, 0, 0), field mode (sceGsResetGraph's ffmd 1, 640x224 buffers). Its own other path, (obj, pal, 1, 1), sets the
+    // screen object's +0 and +4: FRAME mode (ffmd 0), full-height 640x448 buffers with a 16-bit depth buffer, the
+    // projection twice as tall without the half-line offset (0x24A0C8), the loading bar at full height (0x24BA10).
+    // That is the progressive picture: every frame drawn whole, the same lines every time.
+    GuestHook g_displaySetupHook{0x00274030u, 0x00274308u, 0x27BDFFB0u, "the display set-up", nullptr, 0u};
+    void displaySetupBefore(uint8_t *, R5900Context *ctx)
+    {
+        std::fprintf(stderr, "[mksm] progressive: display set-up (%u, %u) made frame mode (1, 1)\n",
+                     getRegU32(ctx, 6), getRegU32(ctx, 7));
+        ctx->r[6] = _mm_set_epi64x(0, 1);
+        ctx->r[7] = _mm_set_epi64x(0, 1);
+    }
+
+    void installProgressive(PS2Runtime &runtime)
+    {
+        const char *backend = std::getenv("PS2X_GS_BACKEND");
+        if (!backend || std::strcmp(backend, "native") != 0)
+            return;
+        // an experiment, off by default (2026-12-13: the menu background still flickered, its 448-line picture drawn
+        // into 224-line fields; frame mode stalled the game): the native renderer lines the fields up afterwards
+        const char *mode = std::getenv("MKSM_PROGRESSIVE");
+        if (!(mode && std::strcmp(mode, "1") == 0))
+            return;
+        const char *frameMode = std::getenv("MKSM_FRAME_MODE"); // opt-in: the front end's 2D is laid out for fields
+        if (frameMode && std::strcmp(frameMode, "1") == 0)
+            installGuestHook(runtime, g_displaySetupHook, hookedCall<displaySetupBefore, noAfter, &g_displaySetupHook>);
+        const bool ok =
+            installGuestHook(runtime, g_projectionHook, hookedCall<projectionBefore, noAfter, &g_projectionHook>) &&
+            installGuestHook(runtime, g_screenCopyHook, hookedCall<screenCopyBefore, noAfter, &g_screenCopyHook>) &&
+            installGuestHook(runtime, g_rotatedCopyHook, hookedCall<screenCopyBefore, noAfter, &g_rotatedCopyHook>) &&
+            installGuestHook(runtime, g_textFlushHook, hookedCall<textFlushBefore, textFlushAfter, &g_textFlushHook>);
+        std::fprintf(stderr, "[mksm] progressive: %s\n",
+                     ok ? "the game draws every field at the same place" : "not installed (a function differs)");
+    }
+
     void installUnlockAll(PS2Runtime &runtime)
     {
         const char *unlock = std::getenv("MKSM_UNLOCK_ALL");
@@ -5634,21 +5717,38 @@ namespace
     constexpr uint32_t kDebugMenuText = 0x19Fu;
     constexpr uint32_t kDebugMenuHandler = 0x001AB150u;
 
+    // whether the pause menu's first entry is the game's Continue or the debug menu put there (also by the hook
+    // menu's "Debug Menu" row, its section below)
+    bool pauseEntryKnown(PS2Runtime &runtime)
+    {
+        const uint8_t *rdram = runtime.memory().getRDRAM();
+        const uint32_t text = readU32(rdram, kPauseMenuEntry), handler = readU32(rdram, kPauseMenuEntry + 4u);
+        return runtime.lookupFunction(kDebugMenuHandler) &&
+               ((text == kContinueText && handler == kContinueHandler) ||
+                (text == kDebugMenuText && handler == kDebugMenuHandler));
+    }
+
+    bool pauseEntryIsDebugMenu(const uint8_t *rdram) { return readU32(rdram, kPauseMenuEntry) == kDebugMenuText; }
+
+    void setPauseEntryDebugMenu(uint8_t *rdram, bool debug)
+    {
+        writeU32(rdram, kPauseMenuEntry, debug ? kDebugMenuText : kContinueText);
+        writeU32(rdram, kPauseMenuEntry + 4u, debug ? kDebugMenuHandler : kContinueHandler);
+    }
+
     void configureDebugMenu(PS2Runtime &runtime)
     {
         const char *setting = std::getenv("MKSM_DEBUG_MENU");
         if (!setting || *setting == '0')
             return;
         uint8_t *rdram = runtime.memory().getRDRAM();
-        if (readU32(rdram, kPauseMenuEntry) != kContinueText || readU32(rdram, kPauseMenuEntry + 4u) != kContinueHandler ||
-            !runtime.lookupFunction(kDebugMenuHandler))
+        if (!pauseEntryKnown(runtime))
         {
             std::fprintf(stderr, "[mksm] MKSM_DEBUG_MENU: the pause menu entry at 0x%06X is not the expected one\n",
                          kPauseMenuEntry);
             return;
         }
-        writeU32(rdram, kPauseMenuEntry, kDebugMenuText);
-        writeU32(rdram, kPauseMenuEntry + 4u, kDebugMenuHandler);
+        setPauseEntryDebugMenu(rdram, true);
         std::fprintf(stderr, "[mksm] MKSM_DEBUG_MENU: the pause menu's Continue opens the debug menu\n");
     }
 
@@ -6326,6 +6426,569 @@ namespace
             std::thread(menuTraceLoop).detach();
     }
 
+    // ---- The hook menu (MKSM_HOOK=1, mods.mksmhook) -----------------------------------------------------------------
+    // Our own trainer menu, inspired by MKSMHook by ermaccer (github.com/ermaccer/MKSMHook; written for the US release
+    // on a PCSX2 fork): its features rebuilt here for the PAL disc from its behaviour, with the PAL addresses mapped in
+    // docs/research/2026-12-13-mksmhook-integration.md. None of its code is used, nor its ELF. Where the hook writes jumps into the
+    // game's code, whole functions are wrapped:
+    // - 0x1D7738 (the per-frame state update, its three callers the game's loops): after it, L3 (F7 on the keyboard,
+    //   z_settings.cpp) opens and closes the menu, which is updated and drawn with the game's centred text (0x2F53A0)
+    //   as the hook lays it out: four pages (Camera, Game, Enemy Spawner, Misc), D-pad up and down move, Cross enters,
+    //   switches or adds one, Circle takes one away, Triangle goes back to the pages.
+    // - 0x1EB198 (the player's control, one caller): skipped while the menu is open.
+    // - 0x13CCD0 (the character select's update, reached only through the pointers at 0x573C9C and 0x4B0C5C, which the
+    //   runtime resolves by address): after it, Up and Down on either pad change the character of the box under that
+    //   player's cursor (struct 0x5CC8F0: +0x3C, +0x40 the cursors, +0x4C seven boxes of {state, name text, character},
+    //   names at game text 1660 + character, 0 to 90).
+    // - 0x36F748 (the camera manager's update, a0 the manager): with the free camera on, the current camera's virtual
+    //   update is skipped and its position (+0x140) and rotation (+0x150), and the global copies the renderer reads
+    //   (0x6CBDD0, 0x6CBDE0), are written from the free camera's own, steered with the pad as the hook does on a pad:
+    //   the world's axes (D-pad X and Z, L1 / R1 up and down), Square / Circle, Triangle / Cross and L2 / R2 turn,
+    //   Select faster. The hook's keyboard-only modes (camera-relative movement through the matrix 0x2250B8, its G and
+    //   H keys) are not rebuilt.
+    // Data as the hook writes it: the FOV (float 0x4F501C, 700), the update flag 0x511648 (set while the free camera
+    // is on: the player and the enemies stand still), freeze characters (0x5160D4), the spawner's four enemy ids
+    // (0x5160B0..BC) and amounts (0x5160C0..CC) with its spawn function 0x3082E8, the game mode through SetGameType
+    // (0x166330) and the life bars' refresh 0x1EEAC0, the pause menu's Continue swapped for the debug menu as
+    // MKSM_DEBUG_MENU does. The pad words are read as the game's own leaf readers do (gPxPad 0x6B4630: the pressed
+    // edges of port n at +0x28 + n * 0x98, held buttons at +0x24, when bit n of +0x1C is set; the hook's bit layout,
+    // L3 0x200). Each wrapped function and each game function called is checked by its first words; a feature whose
+    // check fails is left out with a [mksm-hook] line.
+    namespace hookmod
+    {
+        constexpr uint32_t kPxPad = 0x006B4630u;
+        constexpr uint32_t kPadEdge = 0x002C7780u;
+        constexpr uint32_t kPadRaw = 0x002C7628u;
+        enum : uint16_t
+        {
+            kL2 = 0x0001u, kR2 = 0x0002u, kL1 = 0x0004u, kR1 = 0x0008u, kTriangle = 0x0010u, kCircle = 0x0020u,
+            kCross = 0x0040u, kSquare = 0x0080u, kSelect = 0x0100u, kL3 = 0x0200u, kUp = 0x1000u, kRight = 0x2000u,
+            kDown = 0x4000u, kLeft = 0x8000u
+        };
+        constexpr uint32_t kCameraManagerPointer = 0x004B23F0u; // GetCameraManager 0x143A68 returns it (makes it if 0)
+        constexpr uint32_t kGetCameraManager = 0x00143A68u;
+        constexpr uint32_t kCurrentCamera = 0x0036F848u;
+        constexpr uint32_t kCameraPosition = 0x140u, kCameraRotation = 0x150u;
+        constexpr uint32_t kGlobalCameraPosition = 0x006CBDD0u, kGlobalCameraRotation = 0x006CBDE0u;
+        constexpr uint32_t kFov = 0x004F501Cu;
+        constexpr float kFovDefault = 700.0f;
+        constexpr uint32_t kUpdateFlag = 0x00511648u;
+        constexpr uint32_t kFreezeCharacters = 0x005160D4u;
+        constexpr uint32_t kSpawnerIds = 0x005160B0u, kSpawnerAmounts = 0x005160C0u;
+        constexpr uint32_t kSpawnEnemies = 0x003082E8u;
+        constexpr int32_t kLastCharacter = 90; // ids 0..90, as the hook
+        constexpr uint32_t kCharacterNames = 1660u;
+        constexpr uint32_t kSetGameType = 0x00166330u;
+        constexpr uint32_t kRefreshLifeBars = 0x001EEAC0u;
+        constexpr uint32_t kSelectScreen = 0x005CC8F0u;
+        constexpr uint32_t kSelectBoxes = 7u;
+        constexpr uint32_t kTextSlots = 40u, kTextSlotSize = 96u;
+
+        GuestHook g_frameHook{0x001D7738u, 0x001D7AC8u, 0x27BDFF90u, "hook menu: the frame update", nullptr, 0u};
+        GuestHook g_playerHook{0x001EB198u, 0x001EB5E0u, 0x27BDFF90u, "hook menu: the player control", nullptr, 0u};
+        GuestHook g_selectHook{0x0013CCD0u, 0x0013DF90u, 0x27BDFF30u, "hook menu: the character select", nullptr, 0u};
+        GuestHook g_cameraHook{0x0036F748u, 0x0036F7F8u, 0x27BDFFB0u, "hook menu: the camera update", nullptr, 0u};
+
+        enum Item
+        {
+            FreeCamera, FovUp, FovDown, FovReset, UpdateFlag,
+            ModeSingle, ModeVersus, ModeKoop, ModePractice,
+            SpawnerId0, SpawnerId1, SpawnerId2, SpawnerId3,
+            SpawnerAmount0, SpawnerAmount1, SpawnerAmount2, SpawnerAmount3,
+            SpawnNow, SpawnerReset,
+            DebugMenu, Freeze
+        };
+
+        struct Entry
+        {
+            Item item;
+            const char *name;
+            const char *tip;
+        };
+
+        struct Page
+        {
+            const char *name;
+            std::vector<Entry> entries;
+        };
+
+        std::vector<Page> g_pages;
+        int g_page = -1;  // -1: the list of pages
+        int g_row = 0;
+        bool g_open = false;
+        bool g_freeCamera = false;
+        bool g_cameraOn = false, g_fovOn = false, g_modeOn = false, g_spawnerOn = false, g_debugMenuOn = false;
+        float g_cameraPosition[3] = {}, g_cameraRotation[3] = {};
+        uint32_t g_textArea = 0;
+        uint32_t g_textUsed = 0;
+        PS2Runtime *g_runtime = nullptr;
+
+        bool wordsMatch(const uint8_t *rdram, const char *feature, std::initializer_list<std::pair<uint32_t, uint32_t>> words)
+        {
+            for (const auto &[address, expected] : words)
+                if (readU32(rdram, address) != expected)
+                {
+                    std::fprintf(stderr, "[mksm-hook] %s: 0x%08X holds %08X, %08X expected; left out\n", feature, address,
+                                 readU32(rdram, address), expected);
+                    return false;
+                }
+            return true;
+        }
+
+        uint16_t padWord(const uint8_t *rdram, uint32_t port, uint32_t offset)
+        {
+            if (port > 1u || ((rdram[kPxPad + 0x1Cu] >> port) & 1u) == 0u)
+                return 0u;
+            uint16_t value = 0;
+            std::memcpy(&value, rdram + kPxPad + port * 0x98u + offset, sizeof(value));
+            return value;
+        }
+
+        uint16_t padPressed(const uint8_t *rdram, uint32_t port) { return padWord(rdram, port, 0x28u); }
+        uint16_t padHeld(const uint8_t *rdram, uint32_t port) { return padWord(rdram, port, 0x24u); }
+
+        float readFloat(const uint8_t *rdram, uint32_t address)
+        {
+            float value;
+            std::memcpy(&value, rdram + address, sizeof(value));
+            return value;
+        }
+
+        void writeFloat(uint8_t *rdram, uint32_t address, float value) { std::memcpy(rdram + address, &value, sizeof(value)); }
+
+        bool guestPointer(uint32_t address, uint32_t size)
+        {
+            return address >= 0x00100000u && address < 0x02000000u - size;
+        }
+
+        // the current camera, as 0x36F848(manager) finds it: the index at +0x18 within [+0x11C, +0x120], the cameras
+        // from +0x1C; 0 when there is none
+        uint32_t currentCamera(const uint8_t *rdram, uint32_t manager)
+        {
+            if (!guestPointer(manager, 0x200u))
+                return 0u;
+            const int32_t index = static_cast<int32_t>(readU32(rdram, manager + 0x18u));
+            const int32_t first = static_cast<int32_t>(readU32(rdram, manager + 0x11Cu));
+            const int32_t last = static_cast<int32_t>(readU32(rdram, manager + 0x120u));
+            if (index < first || index > last || index - first >= 64)
+                return 0u;
+            const uint32_t camera = readU32(rdram, manager + 0x1Cu + static_cast<uint32_t>(index - first) * 4u);
+            return guestPointer(camera, 0x200u) ? camera : 0u;
+        }
+
+        bool flagWord(const uint8_t *rdram, uint32_t address) { return readU32(rdram, address) != 0u; }
+
+        bool toggleState(const uint8_t *rdram, Item item)
+        {
+            switch (item)
+            {
+            case FreeCamera: return g_freeCamera;
+            case UpdateFlag: return flagWord(rdram, kUpdateFlag);
+            case DebugMenu: return pauseEntryIsDebugMenu(rdram);
+            case Freeze: return flagWord(rdram, kFreezeCharacters);
+            default: return false;
+            }
+        }
+
+        bool isToggle(Item item) { return item == FreeCamera || item == UpdateFlag || item == DebugMenu || item == Freeze; }
+        bool isSpawnerId(Item item) { return item >= SpawnerId0 && item <= SpawnerId3; }
+        bool isSpawnerAmount(Item item) { return item >= SpawnerAmount0 && item <= SpawnerAmount3; }
+
+        uint32_t spawnerAddress(Item item)
+        {
+            return isSpawnerId(item) ? kSpawnerIds + 4u * (item - SpawnerId0) : kSpawnerAmounts + 4u * (item - SpawnerAmount0);
+        }
+
+        std::string characterName(uint8_t *rdram, int32_t id)
+        {
+            if (id == 0)
+                return "None";
+            std::string name = gameText(rdram, kCharacterNames + static_cast<uint32_t>(id));
+            for (char &c : name)
+                if (static_cast<unsigned char>(c) < 32u)
+                    c = ' ';
+            return name.empty() ? "?" : name;
+        }
+
+        std::string entryText(uint8_t *rdram, const Entry &entry)
+        {
+            char text[160];
+            if (isToggle(entry.item))
+                std::snprintf(text, sizeof text, "%s - %s", entry.name, toggleState(rdram, entry.item) ? "On" : "Off");
+            else if (isSpawnerId(entry.item))
+            {
+                const int32_t id = static_cast<int32_t>(readU32(rdram, spawnerAddress(entry.item)));
+                std::snprintf(text, sizeof text, "%s - %s (ID %03d)", entry.name, characterName(rdram, id).c_str(), id);
+            }
+            else if (isSpawnerAmount(entry.item))
+                std::snprintf(text, sizeof text, "%s - %d", entry.name,
+                              static_cast<int32_t>(readU32(rdram, spawnerAddress(entry.item))));
+            else
+                return entry.name;
+            return text;
+        }
+
+        void setFreeCamera(uint8_t *rdram, bool on)
+        {
+            g_freeCamera = on;
+            writeU32(rdram, kUpdateFlag, on ? 1u : 0u); // the player and the enemies stand still, as the hook does
+            std::fprintf(stderr, "[mksm-hook] free camera %s\n", on ? "on" : "off");
+        }
+
+        void setGameMode(uint8_t *rdram, R5900Context *ctx, uint32_t mode)
+        {
+            callGameFunctionF(rdram, ctx, g_runtime, kSetGameType, {mode});
+            callGameFunctionF(rdram, ctx, g_runtime, kRefreshLifeBars, {});
+            static const char *const kNames[] = {"one player", "Ko-op", "Versus", "Practice"};
+            std::fprintf(stderr, "[mksm-hook] game mode %u (%s)\n", mode, kNames[mode & 3u]);
+        }
+
+        // Cross (+1) or Circle (-1) on a row
+        void activate(uint8_t *rdram, R5900Context *ctx, const Entry &entry, int step)
+        {
+            if (isSpawnerId(entry.item) || isSpawnerAmount(entry.item))
+            {
+                const uint32_t address = spawnerAddress(entry.item);
+                int32_t value = static_cast<int32_t>(readU32(rdram, address)) + step;
+                if (value > kLastCharacter)
+                    value = 0;
+                if (value < 0)
+                    value = kLastCharacter;
+                writeU32(rdram, address, static_cast<uint32_t>(value));
+                return;
+            }
+            if (step < 0)
+                return; // Circle only counts down
+            switch (entry.item)
+            {
+            case FreeCamera: setFreeCamera(rdram, !g_freeCamera); break;
+            case FovUp: writeFloat(rdram, kFov, readFloat(rdram, kFov) + 10.0f); break;
+            case FovDown: writeFloat(rdram, kFov, readFloat(rdram, kFov) - 10.0f); break;
+            case FovReset: writeFloat(rdram, kFov, kFovDefault); break;
+            case UpdateFlag: writeU32(rdram, kUpdateFlag, flagWord(rdram, kUpdateFlag) ? 0u : 1u); break;
+            case ModeSingle: setGameMode(rdram, ctx, 0u); break;
+            case ModeKoop: setGameMode(rdram, ctx, 1u); break;
+            case ModeVersus: setGameMode(rdram, ctx, 2u); break;
+            case ModePractice: setGameMode(rdram, ctx, 3u); break;
+            case SpawnNow:
+                callGameFunctionF(rdram, ctx, g_runtime, kSpawnEnemies, {});
+                std::fprintf(stderr, "[mksm-hook] enemies spawned\n");
+                g_open = false; // as the hook: the menu closes
+                break;
+            case SpawnerReset:
+                for (uint32_t i = 0; i < 4u; ++i)
+                {
+                    writeU32(rdram, kSpawnerIds + 4u * i, 0u);
+                    writeU32(rdram, kSpawnerAmounts + 4u * i, 0u);
+                }
+                break;
+            case DebugMenu: setPauseEntryDebugMenu(rdram, !pauseEntryIsDebugMenu(rdram)); break;
+            case Freeze: writeU32(rdram, kFreezeCharacters, flagWord(rdram, kFreezeCharacters) ? 0u : 1u); break;
+            default: break;
+            }
+        }
+
+        int rowCount()
+        {
+            return g_page < 0 ? static_cast<int>(g_pages.size()) : static_cast<int>(g_pages[g_page].entries.size());
+        }
+
+        void updateMenu(uint8_t *rdram, R5900Context *ctx, uint16_t pressed)
+        {
+            if (pressed & kUp)
+                --g_row;
+            if (pressed & kDown)
+                ++g_row;
+            if (pressed & kTriangle)
+            {
+                g_page = -1;
+                g_row = 0;
+            }
+            if (pressed & kCross)
+            {
+                if (g_page < 0)
+                {
+                    if (g_row >= 0 && g_row < rowCount())
+                    {
+                        g_page = g_row;
+                        g_row = 0;
+                    }
+                }
+                else if (g_row >= 0 && g_row < rowCount())
+                    activate(rdram, ctx, g_pages[g_page].entries[g_row], +1);
+            }
+            if ((pressed & kCircle) && g_page >= 0 && g_row >= 0 && g_row < rowCount())
+                activate(rdram, ctx, g_pages[g_page].entries[g_row], -1);
+            const int count = rowCount();
+            if (g_row >= count)
+                g_row = 0;
+            if (g_row < 0)
+                g_row = count > 0 ? count - 1 : 0;
+        }
+
+        void drawText(uint8_t *rdram, R5900Context *ctx, int32_t x, int32_t y, uint32_t colour, uint32_t font,
+                      const std::string &text)
+        {
+            if (g_textArea == 0u || g_textUsed >= kTextSlots)
+                return;
+            const uint32_t address = g_textArea + g_textUsed++ * kTextSlotSize;
+            const size_t length = std::min<size_t>(text.size(), kTextSlotSize - 1u);
+            std::memcpy(rdram + address, text.data(), length);
+            rdram[address + length] = 0;
+            callGameFunctionF(rdram, ctx, g_runtime, kDrawCenteredText,
+                              {static_cast<uint32_t>(x), static_cast<uint32_t>(y), colour, font, address});
+        }
+
+        // the hook's layout: rows at 320 x 110 + 22 each, a shadow 5 pixels down and right, the selected row red, the
+        // selected row's tip at y 395, the credit at the bottom
+        void drawMenu(uint8_t *rdram, R5900Context *ctx)
+        {
+            constexpr uint32_t kShadow = 0xFFFFFFFFu, kNormal = 0x000000FFu, kSelected = 0xFF0000FFu;
+            g_textUsed = 0;
+            const int count = rowCount();
+            for (int i = 0; i < count; ++i)
+            {
+                std::string text;
+                const char *tip = nullptr;
+                if (g_page < 0)
+                    text = g_pages[i].name;
+                else
+                {
+                    const Entry &entry = g_pages[g_page].entries[i];
+                    text = entryText(rdram, entry);
+                    tip = entry.tip;
+                }
+                if (i == g_row && tip && *tip)
+                {
+                    drawText(rdram, ctx, 323, 398, kShadow, 1u, tip);
+                    drawText(rdram, ctx, 320, 395, kNormal, 1u, tip);
+                }
+                drawText(rdram, ctx, 325, 115 + i * 22, kShadow, 2u, text);
+                drawText(rdram, ctx, 320, 110 + i * 22, i == g_row ? kSelected : kNormal, 2u, text);
+            }
+            drawText(rdram, ctx, 320, 425, kNormal, 1u, "Hook menu - inspired by MKSMHook by ermaccer");
+        }
+
+        void noBefore(uint8_t *, R5900Context *) {}
+
+        void frameAfter(uint8_t *rdram, R5900Context *ctx)
+        {
+            const uint16_t pressed = padPressed(rdram, 0u);
+            if (pressed & kL3)
+            {
+                g_open = !g_open;
+                std::fprintf(stderr, "[mksm-hook] menu %s\n", g_open ? "opened" : "closed");
+            }
+            // the camera as the game left it, the free camera's start
+            if (g_cameraOn && !g_freeCamera)
+                if (const uint32_t camera = currentCamera(rdram, readU32(rdram, kCameraManagerPointer)))
+                    for (uint32_t i = 0; i < 3u; ++i)
+                    {
+                        g_cameraPosition[i] = readFloat(rdram, camera + kCameraPosition + 4u * i);
+                        g_cameraRotation[i] = readFloat(rdram, camera + kCameraRotation + 4u * i);
+                    }
+            if (!g_open)
+                return;
+            markMenuOpen("mksmhook"); // the menu controls (W and S move too, Esc goes back)
+            if (!(pressed & kL3))
+                updateMenu(rdram, ctx, pressed);
+            if (g_open)
+                drawMenu(rdram, ctx);
+        }
+
+        // the player's control, skipped while the menu is open (a fresh call only; a resumed one runs on)
+        void playerControl(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc == g_playerHook.address && g_open)
+            {
+                ctx->pc = getRegU32(ctx, 31);
+                return;
+            }
+            g_playerHook.original(rdram, ctx, runtime);
+        }
+
+        // the free camera steered with the held buttons, as the hook's pad controls (25 units a frame, 50 with Select)
+        void steerFreeCamera(const uint8_t *rdram)
+        {
+            const uint16_t held = padHeld(rdram, 0u);
+            const float speed = (held & kSelect) ? 50.0f : 25.0f;
+            if (held & kUp) g_cameraPosition[2] += speed;
+            if (held & kDown) g_cameraPosition[2] -= speed;
+            if (held & kLeft) g_cameraPosition[0] -= speed;
+            if (held & kRight) g_cameraPosition[0] += speed;
+            if (held & kL1) g_cameraPosition[1] += speed;
+            if (held & kR1) g_cameraPosition[1] -= speed;
+            if (held & kSquare) g_cameraRotation[1] -= speed;
+            if (held & kCircle) g_cameraRotation[1] += speed;
+            if (held & kTriangle) g_cameraRotation[0] += speed;
+            if (held & kCross) g_cameraRotation[0] -= speed;
+            if (held & kL2) g_cameraRotation[2] -= speed;
+            if (held & kR2) g_cameraRotation[2] += speed;
+        }
+
+        void cameraUpdate(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc != g_cameraHook.address || !g_freeCamera)
+            {
+                g_cameraHook.original(rdram, ctx, runtime);
+                return;
+            }
+            if (const uint32_t camera = currentCamera(rdram, getRegU32(ctx, 4)))
+            {
+                if (!g_open)
+                    steerFreeCamera(rdram);
+                for (uint32_t i = 0; i < 3u; ++i)
+                {
+                    writeFloat(rdram, camera + kCameraPosition + 4u * i, g_cameraPosition[i]);
+                    writeFloat(rdram, camera + kCameraRotation + 4u * i, g_cameraRotation[i]);
+                    writeFloat(rdram, kGlobalCameraPosition + 4u * i, g_cameraPosition[i]);
+                    writeFloat(rdram, kGlobalCameraRotation + 4u * i, g_cameraRotation[i]);
+                }
+            }
+            ctx->pc = getRegU32(ctx, 31);
+        }
+
+        // Up and Down on either pad change the character of the box under that player's cursor
+        void selectAfter(uint8_t *rdram, R5900Context *)
+        {
+            for (uint32_t port = 0; port < 2u; ++port)
+            {
+                const uint16_t pressed = padPressed(rdram, port);
+                if ((pressed & (kUp | kDown)) == 0u)
+                    continue;
+                const uint32_t cursor = readU32(rdram, kSelectScreen + (port == 0u ? 0x3Cu : 0x40u));
+                if (cursor >= kSelectBoxes)
+                    continue;
+                const uint32_t box = kSelectScreen + 0x4Cu + cursor * 12u;
+                int32_t character = static_cast<int32_t>(readU32(rdram, box + 8u));
+                if (pressed & kUp)
+                    --character;
+                if (pressed & kDown)
+                    ++character;
+                if (character < 0)
+                    character = kLastCharacter;
+                if (character > kLastCharacter)
+                    character = 0;
+                writeU32(rdram, box + 4u, kCharacterNames + static_cast<uint32_t>(character));
+                writeU32(rdram, box + 8u, static_cast<uint32_t>(character));
+                std::fprintf(stderr, "[mksm-hook] select: player %u's box %u is character %d (%s)\n", port + 1u, cursor,
+                             character, characterName(rdram, character).c_str());
+            }
+        }
+
+        void buildPages()
+        {
+            g_pages.clear();
+            Page camera{"Camera", {}};
+            if (g_cameraOn)
+                camera.entries.push_back({FreeCamera, "Free Camera",
+                                          "D-pad, L1, R1 move; Square, Circle, Triangle, Cross, L2, R2 turn; Select faster."});
+            if (g_fovOn)
+            {
+                camera.entries.push_back({FovUp, "Increase FOV", "Only works in free camera."});
+                camera.entries.push_back({FovDown, "Decrease FOV", "Only works in free camera."});
+                camera.entries.push_back({FovReset, "Reset FOV", "Only works in free camera."});
+            }
+            camera.entries.push_back({UpdateFlag, "Update Flag", "Freezes player and entities while in free camera."});
+            g_pages.push_back(camera);
+            if (g_modeOn)
+            {
+                const char *tip = "Open and close the Start menu to refresh the life bars.";
+                g_pages.push_back({"Game",
+                                   {{ModeSingle, "Set Single Player Mode", tip},
+                                    {ModeVersus, "Set Versus Mode", tip},
+                                    {ModeKoop, "Set Ko-op Mode", tip},
+                                    {ModePractice, "Set Practice Mode", tip}}});
+            }
+            if (g_spawnerOn)
+            {
+                Page spawner{"Enemy Spawner", {}};
+                static const char *const kIds[] = {"Enemy 1", "Enemy 2", "Enemy 3", "Enemy 4"};
+                static const char *const kAmounts[] = {"Enemy 1 Amount", "Enemy 2 Amount", "Enemy 3 Amount", "Enemy 4 Amount"};
+                for (int i = 0; i < 4; ++i)
+                {
+                    spawner.entries.push_back({static_cast<Item>(SpawnerId0 + i), kIds[i], "Cross: next, Circle: previous."});
+                    spawner.entries.push_back({static_cast<Item>(SpawnerAmount0 + i), kAmounts[i], "Cross: more, Circle: fewer."});
+                }
+                spawner.entries.push_back({SpawnNow, "Spawn Enemies", ""});
+                spawner.entries.push_back({SpawnerReset, "Reset Values", ""});
+                g_pages.push_back(spawner);
+            }
+            Page misc{"Misc.", {}};
+            if (g_debugMenuOn)
+                misc.entries.push_back({DebugMenu, "Debug Menu", "Swaps the Continue option of the pause menu."});
+            misc.entries.push_back({Freeze, "Freeze Characters", ""});
+            g_pages.push_back(misc);
+        }
+
+        void install(PS2Runtime &runtime)
+        {
+            const char *flag = std::getenv("MKSM_HOOK");
+            if (!flag || std::strcmp(flag, "1") != 0)
+                return;
+            g_runtime = &runtime;
+            uint8_t *rdram = runtime.memory().getRDRAM();
+            // the pad words as the game's readers find them (edge, held)
+            if (!wordsMatch(rdram, "the pad reads (all features)",
+                            {{kPadEdge, 0x0000182Du}, {kPadEdge + 0x1Cu, 0x9082001Cu}, {kPadEdge + 0x30u, 0x24020098u},
+                             {kPadEdge + 0x3Cu, 0x94430028u}, {kPadRaw + 0x1Cu, 0x9082001Cu}, {kPadRaw + 0x3Cu, 0x94430024u}}) ||
+                !wordsMatch(rdram, "the centred text (all features)", {{kDrawCenteredText, 0x27BDFF50u}}))
+                return;
+            g_textArea = runtime.guestMalloc(kTextSlots * kTextSlotSize, 16u);
+            if (g_textArea == 0u)
+            {
+                std::fprintf(stderr, "[mksm-hook] no guest memory for the menu's text; hook menu off\n");
+                return;
+            }
+            if (!wordsMatch(rdram, "the frame update (the menu)", {{g_frameHook.address, g_frameHook.firstWord}}) ||
+                !installGuestHook(runtime, g_frameHook, hookedCall<noBefore, frameAfter, &g_frameHook>))
+            {
+                std::fprintf(stderr, "[mksm-hook] the menu could not be installed; hook menu off\n");
+                return;
+            }
+            if (!wordsMatch(rdram, "the player control (blocked while the menu is open)",
+                            {{g_playerHook.address, g_playerHook.firstWord}}) ||
+                !installGuestHook(runtime, g_playerHook, playerControl))
+                std::fprintf(stderr, "[mksm-hook] the player is not held while the menu is open\n");
+            // the camera manager's update (its first words, the call of the current camera, the virtual update and the
+            // global copies), the manager's pointer in GetCameraManager and the current camera's reads
+            g_cameraOn = wordsMatch(rdram, "the free camera",
+                                    {{g_cameraHook.address, g_cameraHook.firstWord},
+                                     {g_cameraHook.address + 0x10u, 0x0C0DBE12u}, // jal 0x36F848
+                                     {g_cameraHook.address + 0x34u, 0x0060F809u}, // jalr v1
+                                     {g_cameraHook.address + 0x40u, 0x26250140u}, // addiu a1, s1, 0x140
+                                     {g_cameraHook.address + 0x58u, 0x2610BD50u}, // addiu s0, s0, -0x42B0 (0x6CBD50)
+                                     {g_cameraHook.address + 0x60u, 0x26250150u}, // addiu a1, s1, 0x150
+                                     {kGetCameraManager + 0x04u, 0x3C03004Bu}, {kGetCameraManager + 0x0Cu, 0x8C6223F0u},
+                                     {kCurrentCamera, 0x8C830018u}, {kCurrentCamera + 0x04u, 0x8C85011Cu},
+                                     {kCurrentCamera + 0x14u, 0x8C820120u}, {kCurrentCamera + 0x30u, 0x8C62001Cu}}) &&
+                         installGuestHook(runtime, g_cameraHook, cameraUpdate);
+            g_fovOn = readFloat(rdram, kFov) == kFovDefault;
+            if (!g_fovOn)
+                std::fprintf(stderr, "[mksm-hook] the FOV at 0x%08X is not 700; its rows are left out\n", kFov);
+            g_modeOn = wordsMatch(rdram, "the game mode",
+                                  {{kSetGameType, 0x27BDFFE0u}, {kRefreshLifeBars, 0x27BDFFD0u},
+                                   {kRefreshLifeBars + 0x10u, 0x0C0599BEu}}) && // jal 0x1666F8, the game type
+                       runtime.lookupFunction(kSetGameType) && runtime.lookupFunction(kRefreshLifeBars);
+            g_spawnerOn = wordsMatch(rdram, "the enemy spawner", {{kSpawnEnemies, 0x27BDFEA0u}}) &&
+                          runtime.lookupFunction(kSpawnEnemies);
+            g_debugMenuOn = pauseEntryKnown(runtime);
+            if (!g_debugMenuOn)
+                std::fprintf(stderr, "[mksm-hook] the pause menu entry at 0x%06X is not the expected one; no Debug Menu row\n",
+                             kPauseMenuEntry);
+            if (!wordsMatch(rdram, "the NPC select", {{g_selectHook.address, g_selectHook.firstWord},
+                                                       {0x00573C9Cu, g_selectHook.address},
+                                                       {0x004B0C5Cu, g_selectHook.address}}) ||
+                !installGuestHook(runtime, g_selectHook, hookedCall<noBefore, selectAfter, &g_selectHook>))
+                std::fprintf(stderr, "[mksm-hook] no NPC select on the character select\n");
+            buildPages();
+            std::fprintf(stderr, "[mksm-hook] hook menu (inspired by MKSMHook by ermaccer): L3 opens it; "
+                                 "free camera %s, game mode %s, spawner %s, debug menu %s\n",
+                         g_cameraOn ? "on" : "off", g_modeOn ? "on" : "off", g_spawnerOn ? "on" : "off",
+                         g_debugMenuOn ? "on" : "off");
+        }
+    }
+
     void applyMksmOverrides(PS2Runtime &runtime)
     {
         // The VU1 programs translated ahead of time (vu1_runtime.cpp, MKSM_VU1).
@@ -6373,6 +7036,8 @@ namespace
         installMenuControls(runtime);
         installButtonPrompts(runtime);
         installUnlockAll(runtime);
+        installProgressive(runtime);
+        hookmod::install(runtime); // the hook menu (MKSM_HOOK=1), inspired by MKSMHook
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);
         installStall(runtime);

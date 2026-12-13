@@ -13,7 +13,7 @@ namespace launcher
     void openFolder(const std::filesystem::path &folder);
     // A Yes/No question in a system box.
     bool askYesNo(const std::string &title, const std::string &text);
-    // The system's Open dialog for a mod: a zip, a text pack (.txt) or MKSMHook (.elf); empty when cancelled.
+    // The system's Open dialog for a mod: a zip or a text pack (.txt); empty when cancelled.
     std::filesystem::path chooseModFile();
     // The system's Open dialog for one saved game (.mksmslot); empty when cancelled.
     std::filesystem::path chooseSlotFile();

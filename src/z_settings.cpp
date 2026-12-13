@@ -88,6 +88,15 @@ namespace mksm_settings
                 _putenv_s("PS2X_PAD_MENU_ESCAPE", "triangle");
         }
 
+        // The hook menu (mods.mksmhook, MKSM_HOOK=1): L3 opens it; F7 presses L3 too, for the keyboard
+        // (the left stick's button has no row on the Controls page: the game does not use it)
+        void hookMenuKey()
+        {
+            const char *hook = std::getenv("MKSM_HOOK");
+            if (hook && std::strcmp(hook, "1") == 0 && !std::getenv("PS2X_PAD_L3"))
+                _putenv_s("PS2X_PAD_L3", "F7 PAD_L3");
+        }
+
         // An HD texture pack (PCSX2's format) in Packs/replacements beside the settings file (the launcher unpacks the
         // pack's zips there): the GS backend opens it (PS2X_HD_TEXTURES) and display.textures switches it on or off.
         void findTexturePack()
@@ -123,6 +132,7 @@ namespace mksm_settings
             {
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)
                 wantPromptIcons();
+                hookMenuKey();
                 return;
             }
             std::string content;
@@ -148,6 +158,7 @@ namespace mksm_settings
             std::fprintf(stderr, "[mksm] settings: %s (%u changed from their defaults)\n", g_path.string().c_str(), applied);
             applyClassicMode();
             wantPromptIcons();
+            hookMenuKey();
         }
 
         struct Loader

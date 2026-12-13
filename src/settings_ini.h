@@ -69,9 +69,11 @@ namespace mksm_settings
         {"controls.mouse_sensitivity", "PS2X_MOUSE_SENSITIVITY", "1", "how fast the mouse turns the camera, 0.1 to 10"},
         {"controls.mouse_invert_y", "PS2X_MOUSE_INVERT_Y", "0", "1: the mouse going up turns the camera down"},
         {"controls.player2", "PS2X_PAD_PLAYER2", "auto", "auto: player 2 (Ko-op, Versus) plays on the second gamepad, or on the first when it is the only one (player 1 on the keyboard); pad2: always on the second gamepad; pad1: always on the first gamepad, player 1 on the keyboard"},
+        {"mods.mksmhook", "MKSM_HOOK", "0", "1: the hook menu, inspired by ermaccer's MKSMHook (L3, F7 on the keyboard, opens it in the game: free camera, game mode, enemy spawner, freeze, debug menu; any character on the character select)"},
         {"launcher.close_on_play", "", "1", "1 closes the launcher when the game starts"},
         {"launcher.reopen_after_game", "", "1", "1: a launcher closed for the game (or the game started by Steam) opens again when the game closes"},
         {"launcher.update_reminders", "", "1", "1: when the launcher starts and a new release is out, it asks to update (0 after Never remind me)"},
+        {"launcher.hook_unlocked", "", "0", "1: the Mods page shows the hook menu's switch"},
     };
 
     inline const Setting *findSetting(const std::string &key)

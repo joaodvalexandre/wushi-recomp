@@ -3253,3 +3253,76 @@ pictures three fields apart (both parities), Kung Lao standing still, no shift a
   +15 on the whole picture (`fix 0x0F`). The glow needs only colour targets, which the native renderer has; the game's
   own glow is mild. Step (1) depends on the PS2's memory layout (a Z24 page read as CT32) and is still drawn
   untextured.
+
+## 2026-12-13 - MKSMHook features, rebuilt natively (the hook menu)
+
+ermaccer's MKSMHook (US release, PCSX2 plugin; no licence) cannot run in the recompiled game (it writes jumps into
+the game's code), so its features are rebuilt in the override module from its behaviour, with the PAL addresses of
+`docs/research/2026-12-13-mksmhook-integration.md` (approach (b)). The result is the port's own "hook menu": none of
+the hook's source is used, and its ELF is no longer used at all (the user's decision): the launcher no longer
+downloads it, shows whether it is in Packs, or installs `.elf` files. The in-game menu's footer, the launcher row's help
+and README's Credits say "inspired by MKSMHook by ermaccer". Switch: `MKSM_HOOK=1` (`mods.mksmhook`), off by default;
+the launcher's Mods page shows its on/off row ("Hook menu (L3)") once a code is entered on that page (then
+`launcher.hook_unlocked = 1`), always available from then on. Classic mode does not change it. Code:
+namespace `hookmod` in `src/mksm_overrides.cpp`, log lines `[mksm-hook]`. Written on 2026-12-13, **not built or
+run yet**.
+
+- **Wrapped functions** (each checked by its first word, and the free camera by the words of the functions it
+  reads; a failed check leaves that feature out with a `[mksm-hook]` line): `0x1D7738` (the per-frame state update:
+  after it, the menu), `0x1EB198` (player control: skipped while the menu is open), `0x13CCD0` (character select,
+  reached through the pointers `0x573C9C` / `0x4B0C5C`, both checked to hold it: after it, the NPC select),
+  `0x36F748` (camera manager update: with the free camera on, the camera's own update is skipped and its +0x140 /
+  +0x150 and the globals `0x6CBDD0` / `0x6CBDE0` are written from the free camera's position and rotation).
+- **Pad**: read as the game's leaf readers `0x2C7780` (pressed edges) and `0x2C7628` (held) do, without calling them:
+  gPxPad `0x6B4630`, port n at +0x28 / +0x24 + n * 0x98 when bit n of +0x1C is set (the reader code is checked
+  word by word). Bits as the hook: L2 0x1 ... Square 0x80, Select 0x100, L3 0x200, Up 0x1000, Right 0x2000,
+  Down 0x4000, Left 0x8000. L3 opens and closes the menu; for the keyboard `z_settings.cpp` binds F7 to L3 when
+  `MKSM_HOOK=1` and `PS2X_PAD_L3` is unset (the left stick's button has no Controls row). While the menu is open the
+  game is told a menu is up (`markMenuOpen`: W/S move too, Esc is Triangle).
+- **Menu**: drawn with `0x2F53A0` (centred text; strings in 40 guest slots of 96 bytes, one per call) at the hook's
+  layout (rows at 320 x 110 + 22, shadow +5, selected row red `0xFF0000FF`, tip at y 395, footer at y 425). Pages:
+  Camera (Free Camera, Increase / Decrease / Reset FOV on the float `0x4F501C`, checked to hold 700, Update Flag
+  `0x511648`), Game (SetGameType `0x166330` with 0 one player, 2 Versus, 1 Ko-op, 3 Practice, then `0x1EEAC0`,
+  checked by its call of the game-type getter `0x1666F8`), Enemy Spawner (ids `0x5160B0..BC` and amounts
+  `0x5160C0..CC`, 0..90 with wrap, Cross +1, Circle -1; names from game text 1660 + id, read from the text table as
+  `0x1E7158` does; Spawn Enemies calls `0x3082E8` and closes the menu; Reset Values), Misc (Debug Menu: the pause
+  menu's Continue entry swapped as `MKSM_DEBUG_MENU` does, shared helpers; Freeze Characters `0x5160D4`).
+- **Free camera**: turned on, it starts from the camera as the game left it (copied every frame while off, from the
+  manager `*0x4B23F0` and its current camera read as `0x36F848` does) and sets the update flag (the player and the
+  enemies stand still); held buttons move it on the world's axes as the hook's pad controls: D-pad X/Z, L1/R1 up and
+  down, Square/Circle, Triangle/Cross, L2/R2 rotation, 25 units a frame, 50 with Select. Not rebuilt: the hook's
+  keyboard-only camera-relative mode (which needs the camera matrix `0x2250B8`), its G / H keys.
+- **NPC select**: Up / Down on a pad change the character id (0..90, wrapping) and the name text (1660 + id) of the
+  box under that player's cursor (struct `0x5CC8F0`: cursors +0x3C / +0x40, seven boxes of 12 bytes from +0x4C). Unlike
+  the hook, other buttons leave the box alone.
+- **Untested**: everything. To check: the menu opens with L3 in a level and draws legibly (the colour words are the
+  hook's US ones), the player stands still while it is open, the free camera moves and turns, the FOV rows, each game
+  mode (the life bars after the Start menu), the spawner with a few ids, freeze, the Debug Menu row, the NPC select;
+  and that the game runs unchanged with the switch off.
+
+### The menu's shake, frame mode, and the VIF1 thread (2026-12-13, night)
+
+- **Picking each picture's field by when it was begun** (instead of when it was first shown) made the main menu worse:
+  89 of 326 frame pairs (0.05 s apart) moved 2-3 pixels, against 30 of 555 before. Reverted.
+- **Removing the game's own offsets** (`MKSM_PROGRESSIVE=1`, now off by default): `BuildProjectionMatrices` 0x24A0C8
+  adds 0.5 to the y offset 0x4F4E04 on odd frame parity (0x4F5038) unless 0x661B9C (read nowhere else) or 0x67BA58 is
+  set; the text 0x37E4B8 adds 8/16 px on even parity; the screen copies 0x22A540 / 0x22A8A8 take the parity as their
+  interlace argument. With those removed and no output shift the menu still moved (179 of 325 pairs): its background,
+  a 448-line picture drawn into the 224-line fields (two buffers, fbp 0 and 0x70, `PS2X_NATIVE_TRACE_DISPLAY=1`),
+  shows alternate lines on alternate fields (consecutive pictures differ 1.75 against 0.92 two apart).
+- **Frame mode** (`MKSM_FRAME_MODE=1`): the display set-up 0x274030 (screen object 0x67BA58, PAL flag, +4, +0) is
+  called with (0, 0) at boot, (1, 1) around the movies, (0, 1) for the front end. Forcing (1, 1) (ffmd 0, full-height
+  buffers) took the shake away but the front end drew its 2D at the wrong size and the game stalled (the shots' frame
+  counter stayed at 6, the user saw 0 game fps with the window at 230).
+- **What fixed it**: a buffer holds one field (the game picks the buffer it draws into by the parity that sets its
+  offsets), so the native renderer now gives each target the field of the majority of its pictures' first showings.
+  Menu, HD off and on: 0 of 135 and 0 of 159 pairs moved (background and text measured apart); the user confirmed.
+- **Speed**: the HD keys were hashed for every new texture whenever a pack was present, also with the pictures off (menu
+  12-38 fps against 47-52 with no pack); now only while they are on (textures already cached get their HD picture when
+  they are next uploaded). `MKSM_PROFILE=host` in the menu: the game thread spent 47 per cent in `syncVif1Worker` (a DMA
+  register read waiting for the VIF1 thread); `MKSM_PROFILE_THREAD=Vif1Thread` (new): that thread (which also feeds
+  the native renderer) was 46 per cent busy, 30 per cent of it in `UploadImage` (10.5 the loop's own division and
+  modulo per pixel, 19 `GSMem::WriteP8`). `patches/0113` copies whole-byte texels a run of a row at a time: the loop
+  2.4 per cent, the thread 63 per cent idle, the menu at 55-60 fps (the user: "more stable"). Next: the swizzled write
+  itself (`WriteP8`, a page-table lookup per pixel). A second game was running on the PC during these runs (3 of 16
+  logical processors), so the numbers vary from run to run.

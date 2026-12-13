@@ -11,6 +11,7 @@
 
 #include "settings_ini.h"
 #include "control_actions.h"
+#include "code_entry.h"
 
 #include "imgui.h"
 #include "raylib.h"
@@ -1326,8 +1327,8 @@ namespace
         return extension;
     }
 
-    // Installs a mod into Packs: a text pack (.txt) into Packs\lang, MKSMHook (.elf) into Packs, a zip unpacked
-    // (Windows' own tar) with its textures (.png, .dds) into Packs\replacements, its text packs and .elf files as above.
+    // Installs a mod into Packs: a text pack (.txt) into Packs\lang, a zip unpacked (Windows' own tar) with its
+    // textures (.png, .dds) into Packs\replacements and its text packs as above.
     bool installMod(const std::filesystem::path &file, std::string &message)
     {
         std::error_code error;
@@ -1342,15 +1343,15 @@ namespace
                 std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, error);
             return !error;
         };
-        if (extension == ".txt" || extension == ".elf")
+        if (extension == ".txt")
         {
-            const bool ok = place(file, extension == ".txt" ? packs / "lang" : packs, false);
+            const bool ok = place(file, packs / "lang", false);
             message = ok ? "Installed " + file.filename().string() + "." : "Not installed: " + file.filename().string() + " could not be copied.";
             return ok;
         }
         if (extension != ".zip")
         {
-            message = "Not installed: the launcher takes a .zip, a text pack (.txt) or MKSMHook (.elf).";
+            message = "Not installed: the launcher takes a .zip or a text pack (.txt).";
             return false;
         }
         const std::filesystem::path staging = packs / ".incoming";
@@ -1374,13 +1375,11 @@ namespace
                 textures += place(it->path(), packs / "replacements", true);
             else if (kind == ".txt" && it->path().filename().string().find("README") == std::string::npos)
                 others += place(it->path(), packs / "lang", true);
-            else if (kind == ".elf")
-                others += place(it->path(), packs, true);
         }
         std::filesystem::remove_all(staging, error);
         if (textures + others == 0)
         {
-            message = "Not installed: the zip holds no textures, text packs or MKSMHook.";
+            message = "Not installed: the zip holds no textures or text packs.";
             return false;
         }
         message = "Installed " + file.filename().string() + ": " + std::to_string(textures) + " textures, " + std::to_string(others) + " other files.";
@@ -1512,8 +1511,7 @@ namespace
         }
     };
     HdDownload g_hd("hdtextures", "The HD pack");
-    HdDownload g_hook("mksmhook", "MKSMHook");
-    bool downloading() { return g_hd.state == HdDownload::State::Working || g_hook.state == HdDownload::State::Working; }
+    bool downloading() { return g_hd.state == HdDownload::State::Working; }
 
     // The HD pack's cache (hd_cache.h): every picture made ready for the GPU once, so the game never decodes one while it
     // runs. Made after the HD pack is installed, or from the Mods page; its state looked at on a thread (the pack is
@@ -1660,11 +1658,58 @@ namespace
         ImGui::PopID();
     }
 
+    // The hook menu's switch stays hidden until a code is entered on the Mods page, on the keyboard or a gamepad; once
+    // entered it stays shown (launcher.hook_unlocked)
+    enum HookCodeInput
+    {
+        kHookOther,
+        kHookDown,
+        kHookForward,
+        kHookBack,
+        kHookKick
+    };
+    code_entry::Matcher g_hookCode{{kHookDown, kHookForward, kHookBack, kHookBack, kHookKick}, 2.0};
+
+    bool hookUnlocked() { return g_app.settings.get("launcher.hook_unlocked") == "1"; }
+
+    void pollHookCode()
+    {
+        if (hookUnlocked() || ImGui::GetIO().WantTextInput)
+            return;
+        const double now = GetTime();
+        bool entered = false;
+        for (const PS2PadBindings::Name &key : PS2PadBindings::kKeys)
+            if (!PS2PadBindings::mouseCode(key.code) && IsKeyPressed(key.code))
+                entered = g_hookCode.feed(key.code == KEY_DOWN    ? kHookDown
+                                          : key.code == KEY_RIGHT ? kHookForward
+                                          : key.code == KEY_LEFT  ? kHookBack
+                                          : key.code == KEY_K     ? kHookKick
+                                                                  : kHookOther,
+                                          now) || entered;
+        for (int pad = 0; pad < 4; ++pad)
+            if (IsGamepadAvailable(pad))
+                for (int button = GAMEPAD_BUTTON_LEFT_FACE_UP; button <= GAMEPAD_BUTTON_RIGHT_THUMB; ++button)
+                    if (IsGamepadButtonPressed(pad, button))
+                        entered = g_hookCode.feed(button == GAMEPAD_BUTTON_LEFT_FACE_DOWN    ? kHookDown
+                                                  : button == GAMEPAD_BUTTON_LEFT_FACE_RIGHT ? kHookForward
+                                                  : button == GAMEPAD_BUTTON_LEFT_FACE_LEFT  ? kHookBack
+                                                  : button == GAMEPAD_BUTTON_RIGHT_FACE_UP   ? kHookKick
+                                                                                             : kHookOther,
+                                                  now) || entered;
+        if (entered)
+        {
+            g_app.settings.set("launcher.hook_unlocked", "1");
+            g_app.settings.save();
+            setStatus("The hook menu can now be switched on below.");
+        }
+    }
+
     void modsPage()
     {
+        pollHookCode();
         heading("Mods");
-        note("Mods go in the Packs folder: texture packs in Packs\\replacements, translations in Packs\\lang, MKSMHook in "
-             "Packs. Install one from a file here (a .zip is unpacked into the right folders), or put its files there yourself.");
+        note("Mods go in the Packs folder: texture packs in Packs\\replacements, translations in Packs\\lang. "
+             "Install one from a file here (a .zip is unpacked into the right folders), or put its files there yourself.");
         ImGui::BeginDisabled(downloading()); // they all unpack through Packs\.incoming
         if (ImGui::Button("Install a mod..."))
         {
@@ -1701,15 +1746,14 @@ namespace
         downloadControls(g_hd, "Download the HD pack");
         hdCacheControls();
 
-        ImGui::Spacing();
-        heading("MKSMHook");
-        if (std::filesystem::is_regular_file(packsFolder() / "MKSMHook.elf", error))
-            ImGui::TextUnformatted("MKSMHook is in Packs.");
-        else
-            ImGui::TextUnformatted("MKSMHook is not in Packs.");
-        note("ermaccer's MKSMHook (free camera, game modes, enemy spawner), from the port's copy on GitHub into Packs. "
-             "Running it in the recompiled game is planned.");
-        downloadControls(g_hook, "Download MKSMHook");
+        if (hookUnlocked())
+        {
+            ImGui::Spacing();
+            heading("Hook menu");
+            onOffRow("Hook menu (L3)", "mods.mksmhook",
+                     "In the game, L3 (F7 on the keyboard) opens a menu: free camera, game mode, enemy spawner, freeze, "
+                     "debug menu; Up and Down pick any character on the character select. Inspired by MKSMHook by ermaccer.");
+        }
     }
 
     updates::Updater g_updater;

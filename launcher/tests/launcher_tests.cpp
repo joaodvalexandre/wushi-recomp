@@ -13,6 +13,7 @@
 #include "gs_texture_cache.h"
 #include "cd_disc_map.h"
 #include "control_actions.h"
+#include "code_entry.h"
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -227,6 +228,28 @@ namespace
         CHECK(control_actions::liveIn(control_actions::kActions[0], false) &&
               !control_actions::liveIn(control_actions::kActions[0], true)); // move forward: keys on the sticks work in play only
         CHECK(mksm_settings::findSetting("controls.player2") != nullptr);
+    }
+
+    // a code entered in order, each input within the window of the last; a wrong input starts over
+    void testCodeEntry()
+    {
+        code_entry::Matcher m{{1, 2, 3, 3, 4}, 2.0};
+        CHECK(!m.feed(1, 0.0) && !m.feed(2, 0.5) && !m.feed(3, 1.0) && !m.feed(3, 1.5) && m.feed(4, 2.0));
+        CHECK(m.matched == 0); // starts over once entered
+        // too slow between two inputs
+        CHECK(!m.feed(1, 10.0) && !m.feed(2, 10.5) && !m.feed(3, 13.0) && !m.feed(3, 13.5) && !m.feed(4, 14.0));
+        // a wrong input resets; the first token starts again
+        CHECK(!m.feed(1, 20.0) && !m.feed(2, 20.1) && !m.feed(0, 20.2) && m.matched == 0);
+        CHECK(!m.feed(1, 21.0) && !m.feed(2, 21.1) && !m.feed(1, 21.2) && m.matched == 1);
+        CHECK(!m.feed(2, 21.3) && !m.feed(3, 21.4) && !m.feed(3, 21.5) && m.feed(4, 21.6));
+        // the settings it unlocks
+        CHECK(mksm_settings::findSetting("launcher.hook_unlocked") &&
+              *mksm_settings::findSetting("launcher.hook_unlocked")->environment == 0);
+        CHECK(mksm_settings::findSetting("mods.mksmhook") &&
+              std::string(mksm_settings::findSetting("mods.mksmhook")->environment) == "MKSM_HOOK" &&
+              std::string(mksm_settings::findSetting("mods.mksmhook")->defaultValue) == "0");
+        code_entry::Matcher empty;
+        CHECK(!empty.feed(1, 0.0));
     }
 
     void testBootLine()
@@ -663,15 +686,15 @@ namespace
             R"({"tag_name":"v1","name":"HD pack","assets":[)"
             R"({"url":"u1","id":1,"name":"replacements1.zip","label":null,"uploader":{"login":"x","name":"Someone"},)"
             R"("content_type":"application/zip","size":1290600850,"digest":"sha256:)" + abc + R"(","browser_download_url":"https://h/replacements1.zip"},)"
-            R"({"url":"u2","id":2,"name":"MKSMHook.zip","uploader":{"login":"x"},"size":12,"digest":null,)"
-            R"("browser_download_url":"https://h/MKSMHook.zip"}],"body":"notes"})";
+            R"({"url":"u2","id":2,"name":"Other.zip","uploader":{"login":"x"},"size":12,"digest":null,)"
+            R"("browser_download_url":"https://h/Other.zip"}],"body":"notes"})";
         const std::vector<updates::Asset> assets = updates::parseAssets(release);
         CHECK(assets.size() == 2);
         if (assets.size() == 2)
         {
             CHECK(assets[0].name == "replacements1.zip" && assets[0].size == 1290600850ull && assets[0].sha256 == abc);
             CHECK(assets[0].url == "https://h/replacements1.zip");
-            CHECK(assets[1].name == "MKSMHook.zip" && assets[1].size == 12 && assets[1].sha256.empty());
+            CHECK(assets[1].name == "Other.zip" && assets[1].size == 12 && assets[1].sha256.empty());
         }
         CHECK(updates::parseAssets(R"({"tag_name":"v1"})").empty());
     }
@@ -847,6 +870,7 @@ int main()
     std::filesystem::remove_all(scratch, error);
     std::filesystem::create_directories(scratch);
     testBootLine();
+    testCodeEntry();
     testControls();
     testIso(scratch);
     testSettingsText(scratch);

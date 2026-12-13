@@ -86,7 +86,7 @@ namespace launcher
 
     std::filesystem::path chooseModFile()
     {
-        return chooseFile(L"Mods (*.zip;*.txt;*.elf)\0*.zip;*.txt;*.elf\0All files (*.*)\0*.*\0", L"Choose a mod to install");
+        return chooseFile(L"Mods (*.zip;*.txt)\0*.zip;*.txt\0All files (*.*)\0*.*\0", L"Choose a mod to install");
     }
 
     std::string resourceBytes(const wchar_t *name)

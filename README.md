@@ -67,7 +67,10 @@ See [AGENTS.md](AGENTS.md): extract the disc into `game\`, run `scripts\build.cm
 
 - [ermaccer](https://github.com/ermaccer), for [MKSMHook](https://github.com/ermaccer/MKSMHook): the way into the
   game's own debug menu (rewriting the pause menu's Continue entry) comes from it. The PAL addresses were worked out
-  from its US ones, and `MKSM_DEBUG_MENU=1` uses that menu's Map Select to test the game room by room.
+  from its US ones, and `MKSM_DEBUG_MENU=1` uses that menu's Map Select to test the game room by room. The port's
+  hook menu (free camera, game modes, enemy spawner, freeze, any character on the character select) is inspired by
+  MKSMHook by ermaccer: our own code for the PAL release, written from its behaviour; MKSMHook itself (its source or
+  its ELF) is not used or distributed.
 - [TheSampaio](https://gbatemp.net/members/thesampaio.671890/), for the HD texture pack (2886 textures at 4x), which
   the launcher downloads from a mirror in [mksm-mods](https://github.com/joaodvalexandre/mksm-mods); the pack is their
   work and is not part of this repository.
