@@ -2427,7 +2427,7 @@ Verified in the game (quick build, English, screenshots every 1-2 s with `PS2X_S
     changed DLL: the new checksum showed, only that file came (110 KB); a server without ranges also worked.
   - **Mods**: "Install a mod..." takes a `.zip` (unpacked by Windows' `tar`: textures to `Packs\replacements`, text
     packs to `Packs\lang`, `.elf` to `Packs`), a `.txt` or an `.elf`. **The HD pack download**: the newest release of
-    `joaodvalexandre/mksm-mods` (a mirror of TheSampaio's pack and ermaccer's MKSMHook, made by the user) holds
+    `joaodvalexandre/mksm-mods` (made by the user; it holds an HD texture pack for testing purposes, and a copy of ermaccer's MKSMHook) holds
     `HDTextures.p1.zip` and `HDTextures.p2.zip`, every `HDTextures*.zip` is downloaded in turn, checked against
     GitHub's SHA-256 digest, unpacked and deleted (free space checked first, Cancel). The two zips were checked
     against `Packs/replacements`: 1443 + 1443 PNGs, none repeated within or between them, together exactly the 2886

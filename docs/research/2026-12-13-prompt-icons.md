@@ -29,7 +29,7 @@ Classic mode keeps the PS2 glyphs.
   | `]` | left stick | none | 132: 0.00,0.91-0.08,0.98 |
 
   The arrows `{ } < >` stay. The cells are read from guest memory at run time rather than from this table (exact).
-- **HD pages** (TheSampaio's pack, `Packs/replacements`): the large font page is
+- **HD pages** (the HD texture pack for testing purposes, `Packs/replacements`): the large font page is
   `b643c293854b83a2-942c949cc21bab48-00002213.png` (1024x1024, icons coloured in the page); the HUD atlas with the
   PlayStation buttons, an L1 cap and "FINISH HIM" is `35e49bbfbce8a47b-605e6cb56f0cfc97-00002213.png` (its button
   cells still to be measured: Triangle, Square, Cross, Circle around x 230-480, y 460-700 of 1024; L1 near the

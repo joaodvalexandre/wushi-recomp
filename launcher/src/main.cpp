@@ -1761,7 +1761,7 @@ namespace
                   classicOn() ? "Classic mode is on: the game's own textures."
                               : "Takes effect when the game starts. Classic leaves the pack unused, so it costs nothing.",
                   packInstalled && !classicOn());
-        note("The HD texture pack is by TheSampaio (gbatemp.net/members/thesampaio.671890). It downloads from the port's copy "
+        note("An HD texture pack for testing purposes only. It downloads from the port's copy "
              "on GitHub (about 2.5 GB, and as much again while it unpacks) into Packs\\replacements.");
         downloadControls(g_hd, "Download the HD pack");
         hdCacheControls();
