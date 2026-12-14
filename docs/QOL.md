@@ -55,8 +55,10 @@ keeps the choices; the environment variables stay as overrides for testing.
   work: fades and full-width fills, movies at 4:3 (`0x272740`), the HUD by callback (`+0x204`), HUD text by producer,
   the tutorial band, the scissor, the backdrops. In work: fades and fills to the edges, the clip player's scissor in
   the box and the movies at 4:3 are done (`docs/MKSM.md`, 2026-12-13); the HUD corners by callback in one-player play
-  (2026-12-14, Ko-op and Versus not yet); next the HUD text by producer (step 4 of the map), which also places text
-  without a sprite such as the "Activate" prompt.
+  (2026-12-14, Ko-op and Versus not yet); the HUD text by producer (step 4 of the map, 2026-12-14: the name and
+  experience by the bar widget, the OSD widgets, and the "Activate" prompt in the bottom right corner, checked in Wu Shi
+  Map 06 at 16:9; one-player play only, like the sprites); next the tutorial band (the message manager's band and
+  portrait, `0x196AA0`), then the Ko-op and Versus HUD.
 - [x] ~~**Widescreen and ultrawide, 4:3 default**~~ (2026-12-10) - done: the Aspect ratio row (4:3, 16:10, 16:9, 21:9,
   Fill window; `display.aspect`, `MKSM_ASPECT`), F4 steps through them, F11 or the Fullscreen row
   (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor. The 3D view widens; every 2D screen keeps its 4:3

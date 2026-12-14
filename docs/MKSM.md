@@ -3333,3 +3333,28 @@ run yet**.
   0-255 scaled to the PS2's 0-128, so every HD picture was half transparent (walls and rocks showed the fog and sky
   through them); the pack is in the PS2's scale, as PCSX2 dumps and loads it (of 300 sampled pictures 224 top out at
   exactly 128), and is now read as the game's own texture is.
+
+## 2026-12-14 - widescreen step 4: the HUD text by producer; Classic mode forces 4:3
+
+**HUD text by producer.** The font queues a string with `0x37E878(font, cmd)` (x, y at `cmd+0`, `+4`, the string
+at `cmd+0x34`; entries of 0x60 bytes at `font+0x10`, the count at `font+0`) and draws the queue later in `0x37EA18`,
+which copies each entry with `0x37FCF8(dst, font, index)` before packing its glyphs (`0x37E4B8`). A string queued
+while a HUD widget runs is tagged (font, index, x, y, side); the entry copy finds the tag (x and y still the same, so
+a later string at that index is not taken for it) and the glyph hook gives the string that edge of the picture. The
+producers: the solo bar `0x1882B8` (the name "KUNG LAO" at 94,56 and "Exp: 900" at 94,40: left), the OSD widgets
+`0x170AA8`, `0x172038`, `0x173700`, `0x173D68` (side from their x, `$a2` < 320), and the message manager's text
+`0x1805C0(manager, font, text, alpha, x, y, centred)`, whose left-aligned strings at x >= 400 and y >= 360 keep the
+right edge: the "Activate" prompt (478,400; its callers are the message objects' draws in `0x17EB60 .. 0x17F078`).
+All in one-player play only (as `hudSideOf`). `MKSM_TRACE_FONT_QUEUE=1` logs each string queued once, with four
+return addresses found on the stack (heuristic: a word whose instruction two before is a `jal`), its producer, side
+and place (`[mksm-fontq]`). Verified: Wu Shi Map 06 at 16:9 (native renderer), screenshots at 48 s: the HUD and
+its text at the left edge, "ACTIVATE" at the right edge (before: at 438, inside the 4:3 box). The Start screen's
+text (Character Stats, the map) has no producer tag and keeps its own rules.
+
+**Classic mode** (the user's request): every PC enhancement off, the resolution kept, the picture always 4:3.
+`applyClassicMode` now runs before the HD pack is looked for and overrides settings.ini's values (a variable set in
+the environment still wins): besides the menus and text it sets `MKSM_TEXTURES=classic`, `MKSM_HOOK=0`,
+`MKSM_SCORPION_UNFILTERED=0` and the PlayStation prompts, and `MKSM_ASPECT=4:3` always; F4 shows "Classic mode: 4:3"
+and changes nothing; the launcher greys out Aspect ratio, Textures, Button prompts, Scorpion Unfiltered and the hook
+menu while Classic is on. Verified: `MKSM_CLASSIC=1 MKSM_ASPECT=16:9` logs "display aspect 4:3" and "textures
+Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.

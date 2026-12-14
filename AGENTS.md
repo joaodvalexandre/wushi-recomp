@@ -111,16 +111,22 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    offers a redacted support report in `reports\` (`launcher/src/support_report.cpp`, `redact.h`; nothing is sent).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). In one-player play the HUD's corner pieces keep the picture's edges
-   at a wide aspect, chosen by their callback (`hudSideOf`), their text following them.
+   at a wide aspect, chosen by their callback (`hudSideOf`), and their text too, tagged when a HUD widget queues it
+   (the bar `0x1882B8`, the OSD widgets `0x170AA8`..`0x173D68`); the message manager's text in the bottom right corner (the
+   "Activate" prompt) keeps the right edge (`MKSM_TRACE_FONT_QUEUE=1` logs each string queued with its callers, producer
+   and side, `[mksm-fontq]`).
    The game's text is reworded for a PC game where it names the PS2's hardware (memory card, MEMORY CARD slot, console,
    DUALSHOCK 2); `MKSM_PC_TEXT=0` keeps the original. `MKSM_LANGUAGE=en|fr|it|de|es` picks one of the disc's text sets (the words
    only: the game itself stays English, its splash screens, menu pictures and voices);
    any other code reads the text pack `Packs/lang/<code>.txt` (a translation, any string length; `MKSM_LANG_DIR` moves
    the folder), and `MKSM_TEXT_EXPORT=<absolute file>` writes the loaded text as a pack template (`docs/TRANSLATING.md`). The main menu has a Continue row that loads the last played saved game (`continue.txt` beside `settings.ini`; `MKSM_CONTINUE=0` removes it; highlighted, it shows the save's character and progress), and greys out Load Game while no slot is used; a last row Quit Game closes the game (`MKSM_CONTINUE=0` removes both rows). Square on the Load Game screen deletes the highlighted saved game
    (after a No/Yes dialog; the file in `game\mc0` is rewritten).
-   `MKSM_CLASSIC=1` (`game.classic`) is Classic mode: the game as it was made, none of the port's changes to its menus
-   and text (it sets `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0` and
-   `MKSM_BOOT_MESSAGES=1` where they are not set, and turns off the deletion of saved games).
+   `MKSM_CLASSIC=1` (`game.classic`) is Classic mode: the game as it was made, none of the port's enhancements (it sets
+   `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0`, `MKSM_BOOT_MESSAGES=1`,
+   `MKSM_PROMPTS=playstation`, `MKSM_PROMPT_ICONS=0`, `MKSM_SCORPION_UNFILTERED=0`, `MKSM_TEXTURES=classic` and
+   `MKSM_HOOK=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
+   games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing, the launcher greys out the rows), the
+   resolution, renderer and window settings stay as chosen.
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence (`patches/0067`). Diagnostics from the cloud
    runs: `PS2X_TRACE_GUEST_WRITES=1` (what wrote near a bad branch target, `patches/0064`), `PS2X_TRACE_EE_TRANSFERS=1`
    (the EE's thread-switch unwinds a second, `patches/0066`).

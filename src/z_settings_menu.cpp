@@ -1047,8 +1047,15 @@ namespace mksm_settings_menu
             notice().time = 2.0f;
         }
 
-        // Keys outside the menu: F4 steps through the aspect ratios (as the menu's Aspect ratio row), F11 switches
-        // fullscreen. Both are saved to settings.ini at once.
+        // Classic mode keeps the picture 4:3 (z_settings.cpp)
+        bool classicMode()
+        {
+            const char *classic = std::getenv("MKSM_CLASSIC");
+            return classic && *classic == '1';
+        }
+
+        // Keys outside the menu: F4 steps through the aspect ratios (as the menu's Aspect ratio row; not in Classic
+        // mode), F11 switches fullscreen. Both are saved to settings.ini at once.
         void pictureKeys()
         {
             static bool started = false;
@@ -1066,7 +1073,9 @@ namespace mksm_settings_menu
                 mksm_settings::save();
                 showNotice(on ? "Fullscreen" : "Windowed");
             }
-            if (rl::IsKeyPressed(rl::KEY_F4))
+            if (rl::IsKeyPressed(rl::KEY_F4) && classicMode())
+                showNotice("Classic mode: 4:3");
+            else if (rl::IsKeyPressed(rl::KEY_F4))
             {
                 static const std::pair<const char *, const char *> kAspects[] = {
                     {"4:3", "4:3"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"window", "Fill window"}};

@@ -51,8 +51,19 @@ namespace mksm_settings
             return game.parent_path() / "settings.ini";
         }
 
-        // Classic mode (game.classic, MKSM_CLASSIC=1): the switches of the port's changes to the menus and text, each
-        // left as it is when its own variable is set
+        // whether a variable was set outside settings.ini (the environment wins over the file)
+        bool setOutsideFile(const char *variable)
+        {
+            for (const Setting &setting : kSettings)
+                if (std::strcmp(setting.environment, variable) == 0)
+                    return g_fromEnvironment[setting.key];
+            return std::getenv(variable) != nullptr;
+        }
+
+        // Classic mode (game.classic, MKSM_CLASSIC=1): the game as it was made, none of the port's enhancements: its
+        // menus and text, the HD textures, Scorpion's lines, the hook menu; each left as it is when its own variable is
+        // set outside settings.ini. The picture is always 4:3 (the file's and the environment's aspect too, and F4 does
+        // not change it); the resolution, the renderer and the window's settings stay as chosen.
         void applyClassicMode()
         {
             const char *classic = std::getenv("MKSM_CLASSIC");
@@ -62,11 +73,13 @@ namespace mksm_settings
                                                        {"MKSM_FONT_LABELS", "0"}, {"MKSM_PC_OPTIONS", "0"},
                                                        {"MKSM_BOOT_MESSAGES", "1"},
                                                        {"MKSM_PROMPTS", "playstation"}, {"MKSM_PROMPT_ICONS", "0"},
-                                                       {"MKSM_SCORPION_UNFILTERED", "0"}};
+                                                       {"MKSM_SCORPION_UNFILTERED", "0"}, {"MKSM_TEXTURES", "classic"},
+                                                       {"MKSM_HOOK", "0"}};
             for (const auto &setting : kOriginal)
-                if (!std::getenv(setting[0]))
+                if (!setOutsideFile(setting[0]))
                     _putenv_s(setting[0], setting[1]);
-            std::fprintf(stderr, "[mksm] settings: Classic mode, the game's menus and text as they were made\n");
+            _putenv_s("MKSM_ASPECT", "4:3");
+            std::fprintf(stderr, "[mksm] settings: Classic mode, the game as it was made (4:3, no PC enhancements)\n");
         }
 
         // The prompt icons (Input Prompts, CC0) are painted over the game's textures by the GS backend's texture overlays
@@ -135,8 +148,8 @@ namespace mksm_settings
             reserveEscape();
             if (!file)
             {
-                findTexturePack();
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)
+                findTexturePack();
                 wantPromptIcons();
                 hookMenuKey();
                 return;
@@ -162,8 +175,8 @@ namespace mksm_settings
                 }
             }
             std::fprintf(stderr, "[mksm] settings: %s (%u changed from their defaults)\n", g_path.string().c_str(), applied);
-            findTexturePack(); // after the file: its display.textures decides
             applyClassicMode();
+            findTexturePack(); // after the file and Classic mode: display.textures decides
             wantPromptIcons();
             hookMenuKey();
         }

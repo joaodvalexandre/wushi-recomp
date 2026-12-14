@@ -5126,6 +5126,120 @@ namespace
         return nullptr;
     }
 
+    // The HUD's text by producer (OpenShao's rule, step 4 of docs/research/2026-12-13-openshao-aspect-map.md): the
+    // font queues a string (0x37E878(font, cmd): x, y at cmd+0, +4, the string at cmd+0x34; entries of 0x60 bytes at
+    // font+0x10, their count at font+0) and draws the queue later (0x37EA18 copies each entry with 0x37FCF8(dst, font,
+    // index) and packs its glyphs with 0x37E4B8). A string queued by a HUD widget is tagged with the widget's side
+    // when it is queued, and its glyphs keep that edge of the picture when they are drawn, as the widget's sprites do.
+    GuestHook g_fontQueueHook{0x0037E878u, 0x0037EA18u, 0x27BDFFB0u, "the font's queue", nullptr, 0u};
+    GuestHook g_fontFlushHook{0x0037EA18u, 0x0037EC80u, 0x27BDFED0u, "the font's queue drawing", nullptr, 0u};
+    GuestHook g_fontEntryHook{0x0037FCF8u, 0x0037FD40u, 0x24020060u, "the font's entry copy", nullptr, 0u};
+    // the OSD frame's widgets cb(player, descriptor, x, y): experience (P1, P2) and combos; the solo bar fill
+    GuestHook g_hudText1Hook{0x00170AA8u, 0x00172038u, 0x27BDFE50u, "the HUD's experience text (P1)", nullptr, 0u};
+    GuestHook g_hudText2Hook{0x00172038u, 0x00173700u, 0x27BDFE30u, "the HUD's experience text (P2)", nullptr, 0u};
+    GuestHook g_hudText3Hook{0x00173700u, 0x00173D68u, 0x27BDFEA0u, "the HUD's combo text", nullptr, 0u};
+    GuestHook g_hudText4Hook{0x00173D68u, 0x00174308u, 0x27BDFEB0u, "the HUD's combo count", nullptr, 0u};
+    GuestHook g_hudBarHook{0x001882B8u, 0x00188830u, 0x27BDFEB0u, "the HUD's bar", nullptr, 0u};
+    // the message manager's text 0x1805C0(manager, font, text, alpha, x, y, centred): a left-aligned string it queues in
+    // the bottom right corner (the "Activate" prompt, at 478, 400) keeps the right edge, its other text the box
+    GuestHook g_messageTextHook{0x001805C0u, 0x00180668u, 0x27BDFFF0u, "the message manager's text", nullptr, 0u};
+    constexpr int kSideByCorner = 2; // a producer whose strings take their side from their place
+    int g_textProducerSide = 0;  // the side of the HUD widget running (-1 left, +1 right), 0 outside one
+    uint32_t g_textProducer = 0; // its address, for the trace
+    int g_textDrawSide = 0;      // the side of the entry being drawn
+    struct FontTag
+    {
+        float x, y;
+        int side;
+    };
+    std::unordered_map<uint64_t, FontTag> g_fontTags; // (font, index) -> the tag of the string queued there
+    // MKSM_TRACE_FONT_QUEUE=1: each string queued, once per (caller chain, text), with its place ([mksm-fontq])
+    const bool g_traceFontQueue = [] { const char *t = std::getenv("MKSM_TRACE_FONT_QUEUE"); return t && std::atoi(t) != 0; }();
+
+    bool soloPlay(const uint8_t *rdram)
+    {
+        const uint32_t preferences = readU32(rdram, 0x004D8E70u);
+        return preferences >= 0x00100000u && preferences < 0x02000000u && readU32(rdram, preferences + 0x88u) == 0u;
+    }
+    void hudWidgetBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        g_textProducer = ctx->pc;
+        g_textProducerSide = soloPlay(rdram) ? (static_cast<int32_t>(getRegU32(ctx, 6)) < 320 ? -1 : 1) : 0;
+    }
+    void hudBarBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        g_textProducer = ctx->pc;
+        g_textProducerSide = soloPlay(rdram) ? -1 : 0;
+    }
+    void messageTextBefore(uint8_t *, R5900Context *ctx)
+    {
+        g_textProducer = ctx->pc;
+        g_textProducerSide = getRegU32(ctx, 10) == 0u ? kSideByCorner : 0;
+    }
+    void hudWidgetAfter(uint8_t *, R5900Context *) { g_textProducerSide = 0, g_textProducer = 0u; }
+
+    void fontQueueBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        const uint32_t font = getRegU32(ctx, 4), cmd = getRegU32(ctx, 5);
+        if (font < 0x00100000u || font >= 0x02000000u - 0x10u || cmd < 0x00100000u || cmd >= 0x02000000u - 0x40u)
+            return;
+        const uint32_t index = readU32(rdram, font);
+        float x, y;
+        std::memcpy(&x, rdram + cmd, sizeof(x));
+        std::memcpy(&y, rdram + cmd + 4u, sizeof(y));
+        const uint64_t key = (static_cast<uint64_t>(font) << 32) | index;
+        const int side = g_textProducerSide == kSideByCorner ? (x >= 400.0f && y >= 360.0f ? 1 : 0) : g_textProducerSide;
+        if (side != 0 && index < 0x7Fu)
+            g_fontTags[key] = {x, y, side};
+        else
+            g_fontTags.erase(key);
+        if (!g_traceFontQueue)
+            return;
+        // the callers: return addresses on the stack (a word whose instruction two before is a jal)
+        uint32_t chain[4] = {getRegU32(ctx, 31), 0u, 0u, 0u};
+        const uint32_t sp = getRegU32(ctx, 29);
+        for (uint32_t at = sp, n = 1; n < 4 && at < sp + 0x800u && at + 4u <= PS2_RAM_SIZE; at += 4u)
+        {
+            const uint32_t word = readU32(rdram, at);
+            if (word >= 0x00100008u && word < 0x00500000u && (word & 3u) == 0u && (readU32(rdram, word - 8u) >> 26) == 3u &&
+                word != chain[n - 1])
+                chain[n++] = word;
+        }
+        char text[48] = {};
+        const uint32_t str = readU32(rdram, cmd + 0x34u);
+        for (uint32_t i = 0; i + 1 < sizeof(text) && str >= 0x00100000u && str + i < PS2_RAM_SIZE; ++i)
+        {
+            const uint8_t c = rdram[str + i];
+            if (c == 0)
+                break;
+            text[i] = c >= 0x20 && c < 0x7F ? static_cast<char>(c) : '.';
+        }
+        static std::set<std::tuple<uint32_t, uint32_t, uint32_t, std::string>> seen;
+        if (seen.size() > 2048u || !seen.insert({chain[0], chain[1], chain[2], text}).second)
+            return;
+        std::fprintf(stderr, "[mksm-fontq] %08X %08X %08X %08X producer %08X side %d at %.1f,%.1f \"%s\"\n", chain[0],
+                     chain[1], chain[2], chain[3], g_textProducer, side, x, y, text);
+    }
+    void fontQueueAfter(uint8_t *, R5900Context *) {}
+    void fontFlushBefore(uint8_t *, R5900Context *) { g_textDrawSide = 0; }
+    void fontFlushAfter(uint8_t *, R5900Context *) { g_textDrawSide = 0; }
+    void fontEntryBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        const uint32_t font = getRegU32(ctx, 5), index = getRegU32(ctx, 6);
+        g_textDrawSide = 0;
+        const auto tag = g_fontTags.find((static_cast<uint64_t>(font) << 32) | index);
+        if (tag == g_fontTags.end() || font >= 0x02000000u - 0x10u - 0x60u * 0x80u)
+            return;
+        // the entry still holds the string tagged (not a later one queued at its index)
+        float x, y;
+        std::memcpy(&x, rdram + font + 0x10u + index * 0x60u, sizeof(x));
+        std::memcpy(&y, rdram + font + 0x14u + index * 0x60u, sizeof(y));
+        if (x == tag->second.x && y == tag->second.y)
+            g_textDrawSide = tag->second.side;
+        g_fontTags.erase(tag);
+    }
+    void fontEntryAfter(uint8_t *, R5900Context *) {}
+
     void glyphBefore(uint8_t *rdram, R5900Context *ctx)
     {
         const int32_t glyphs = static_cast<int32_t>(getRegU32(ctx, 7));
@@ -5145,8 +5259,11 @@ namespace
         traceWide("text", static_cast<uint32_t>(glyphs), static_cast<uint32_t>(g_wideRegions.size()), 0u, left, right, top, bottom);
         const WideRegion *region = isWidePortText(left, right, top, bottom) ? nullptr : wideRegionOf(left, right, top, bottom);
         // the font's vertices are in a 640-wide frame, also while loading (when the game's frame is 512 wide)
+        const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
         const std::pair<float, float> anchor =
-            startScreenOpen() ? startScreenTextAnchor(wideAnchor(rdram, 0.0f, 1.0f).first, left, right, top, glyphs)
+            g_textDrawSide != 0 && k != 1.0f
+                ? (g_textDrawSide < 0 ? std::pair<float, float>{k, 0.0f} : std::pair<float, float>{k, 640.0f * (1.0f - k)})
+            : startScreenOpen() ? startScreenTextAnchor(k, left, right, top, glyphs)
             : region          ? region->anchor
                               : wideAnchor(rdram, left, right, 640.0f);
         if (anchor.first == 1.0f)
@@ -5540,6 +5657,15 @@ namespace
         if (!g_wide2d)
             return;
         installGuestHook(runtime, g_glyphHook, hookedCall<glyphBefore, glyphAfter, &g_glyphHook>);
+        installGuestHook(runtime, g_fontQueueHook, hookedCall<fontQueueBefore, fontQueueAfter, &g_fontQueueHook>);
+        installGuestHook(runtime, g_fontFlushHook, hookedCall<fontFlushBefore, fontFlushAfter, &g_fontFlushHook>);
+        installGuestHook(runtime, g_fontEntryHook, hookedCall<fontEntryBefore, fontEntryAfter, &g_fontEntryHook>);
+        installGuestHook(runtime, g_hudText1Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText1Hook>);
+        installGuestHook(runtime, g_hudText2Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText2Hook>);
+        installGuestHook(runtime, g_hudText3Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText3Hook>);
+        installGuestHook(runtime, g_hudText4Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText4Hook>);
+        installGuestHook(runtime, g_hudBarHook, hookedCall<hudBarBefore, hudWidgetAfter, &g_hudBarHook>);
+        installGuestHook(runtime, g_messageTextHook, hookedCall<messageTextBefore, hudWidgetAfter, &g_messageTextHook>);
         installGuestHook(runtime, g_spriteHook, hookedCall<spriteBefore, spriteAfter, &g_spriteHook>);
         installGuestHook(runtime, g_panelHook, hookedCall<panelBefore, panelAfter, &g_panelHook>);
         installGuestHook(runtime, g_spriteAllocHook, hookedCall<spriteAllocBefore, spriteAllocAfter, &g_spriteAllocHook>);

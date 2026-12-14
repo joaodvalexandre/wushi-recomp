@@ -258,6 +258,10 @@ namespace
         ImGui::PopID();
     }
 
+    // Classic mode (game.classic) overrides the port's enhancements: their rows are shown greyed out while it is on
+    bool classicOn() { return g_app.settings.get("game.classic") == "1"; }
+    constexpr const char *kClassicHelp = "Classic mode is on: the game as it was made.";
+
     void onOffRow(const char *label, const char *key, const char *help, bool enabled = true)
     {
         choiceRow(label, key, {{"0", "Off"}, {"1", "On"}}, help, enabled);
@@ -294,7 +298,9 @@ namespace
         heading("Display");
         choiceRow("Aspect ratio", "display.aspect",
                   {{"4:3", "4:3 (original)"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"window", "Fill the window"}},
-                  "Wider shapes widen the 3D view; the menus and the HUD stay a 4:3 picture in the middle for now.");
+                  classicOn() ? "Classic mode is on: the picture is 4:3."
+                              : "Wider shapes widen the 3D view; the menus and the HUD stay a 4:3 picture in the middle for now.",
+                  !classicOn());
         onOffRow("Fullscreen", "display.fullscreen", "F11 switches in the game.");
         choiceRow("Fullscreen mode", "display.fullscreen_mode", {{"borderless", "Borderless window"}, {"exclusive", "Exclusive"}},
                   "Borderless switches away quickly; exclusive takes the monitor. Other windows can come in front in both.");
@@ -447,12 +453,14 @@ namespace
                   "The words of the game, from the disc's five languages or a translation in Packs\\lang. The game "
                   "itself stays English: its splash screens, menu pictures and voices.");
         onOffRow("Scorpion Unfiltered", "game.scorpion_unfiltered",
-                 "Scorpion's two rare explicit combat lines are heard most of the time.");
+                 classicOn() ? kClassicHelp : "Scorpion's two rare explicit combat lines are heard most of the time.", !classicOn());
         ImGui::Spacing();
         heading("Classic mode");
         onOffRow("Classic mode", "game.classic",
-                 "The game as it was made: without the port's changes to its menus and text (Continue and Quit Game, the PC "
-                 "settings in the menus, the PC wording, deleting saved games).");
+                 "The game as it was made, without the port's enhancements: a 4:3 picture, the game's own textures, the "
+                 "PlayStation button prompts, and none of the changes to its menus and text (Continue and Quit Game, the PC "
+                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered or the hook menu. The "
+                 "resolution and the window's settings stay as chosen.");
         ImGui::Spacing();
         heading("Launcher");
         onOffRow("Close when the game starts", "launcher.close_on_play", nullptr);
@@ -727,7 +735,9 @@ namespace
         choiceRow("Button prompts", "controls.prompts",
                   {{"auto", "Follow the device in use"}, {"playstation", "PlayStation icons"}, {"xbox", "Xbox buttons"},
                    {"keyboard", "Keyboard keys"}},
-                  "What the game's messages and menus show for a button: on the keyboard the bound key's name.");
+                  classicOn() ? "Classic mode is on: the PlayStation's buttons."
+                              : "What the game's messages and menus show for a button: on the keyboard the bound key's name.",
+                  !classicOn());
         choiceRow("Player 2", "controls.player2",
                   {{"auto", "Automatic"}, {"pad2", "Second gamepad"}, {"pad1", "First gamepad (player 1 on the keyboard)"}},
                   "For Ko-op and Versus. Automatic: the second gamepad, or the only one when one is connected "
@@ -1744,7 +1754,9 @@ namespace
             ImGui::TextUnformatted("No texture pack installed.");
         // set here only: with Classic the game does not open the pack at all (no loading, no memory, no matching)
         choiceRow("Textures", "display.textures", {{"hd", "HD (the texture pack)"}, {"classic", "Classic (the game's own)"}},
-                  "Takes effect when the game starts. Classic leaves the pack unused, so it costs nothing.", packInstalled);
+                  classicOn() ? "Classic mode is on: the game's own textures."
+                              : "Takes effect when the game starts. Classic leaves the pack unused, so it costs nothing.",
+                  packInstalled && !classicOn());
         note("The HD texture pack is by TheSampaio (gbatemp.net/members/thesampaio.671890). It downloads from the port's copy "
              "on GitHub (about 2.5 GB, and as much again while it unpacks) into Packs\\replacements.");
         downloadControls(g_hd, "Download the HD pack");
@@ -1755,8 +1767,11 @@ namespace
             ImGui::Spacing();
             heading("Hook menu");
             onOffRow("Hook menu (L3)", "mods.mksmhook",
-                     "In the game, L3 (F7 on the keyboard) opens a menu: free camera, game mode, enemy spawner, freeze, "
-                     "debug menu; Up and Down pick any character on the character select. Inspired by MKSMHook by ermaccer.");
+                     classicOn() ? kClassicHelp
+                                 : "In the game, L3 (F7 on the keyboard) opens a menu: free camera, game mode, enemy spawner, "
+                                   "freeze, debug menu; Up and Down pick any character on the character select. Inspired by "
+                                   "MKSMHook by ermaccer.",
+                     !classicOn());
         }
     }
 
