@@ -3588,6 +3588,26 @@ not pressed in a run (the pad script presses pad buttons only); the gating is a 
   the timer in the middle. One-player play at 16:9 unchanged (HUD, the "Activate" prompt, the pause panel).
 - **The tutorial band** (`g_messageBandHook` on `0x196AA0`): the sprites it allocates (`0x30F948`) are tagged; at a
   wide aspect a piece half the width or wider covers the whole picture, a narrower one (the portrait, placed past 640)
-  keeps the edge of its side, and so do the narrower fills (`0x24BC60`) made during the call. **Not seen yet**: a new
-  game's first level (Wu Shi Map 01) showed no tutorial message in two runs (standing, then walking, attacking and
-  picking up); `MKSM_TRACE_WIDE=1` logs its pieces as `band`.
+  keeps the edge of its side, and so do the narrower fills (`0x24BC60`) made during the call. Seen and corrected
+  later that night (below, "The tutorial band seen"); `MKSM_TRACE_WIDE=1` logs its pieces as `band`.
+
+### The tutorial band seen (late night)
+
+The first tutorial of a new game comes when the blue dragon coin to the right of the start of Wu Shi Map 01 is picked
+up (the user's hint): a short cutscene, then Raiden's band ("Quick attacks...", 83 s). A new-game pad script reaches it
+every time, `MKSM_SKIP_MOVIES=1` and the save's slots untouched (Single Player, Liu Kang, the level at 64 s):
+`MKSM_PAD_SCRIPT=22:start,26:down,27:cross,31:cross,35:cross,39:cross,43:cross,62:start,66:lright:1.7,67.8:ldown:0.5,68.4:lright:0.6,69.2:ldown:0.4,69.8:lleft:0.6`
+(the game's save file is written on the way: back it up and restore it).
+
+- At 4:3 the band is two pieces in the HUD list `0x669471`: the band 0..432 (field lines 59..120.5) and the portrait's
+  panel 431.5..670.5 (two sprites), meeting at 432; the text (four lines with their button glyphs) is queued by the
+  message manager's text `0x1805C0` at 15, 366, left-aligned, the cross prompt at 454, 432.
+- The first rule (a piece half the width or wider at `{1, 0}`) kept the band at 0..432 while the panel moved to the
+  right edge: a gap of the scene between them at 16:9; the text stayed in the 4:3 box. The pieces were tagged (the
+  hook runs every frame the band is up, the three sprites are allocated on its first call); the `band` trace lines
+  were missing only because `traceWide` deduplicated by box and callback, not by kind (fixed).
+- Now the band's left end keeps the left edge and its right end meets the panel (stretched between; a piece across
+  the frame still covers the whole picture), and while the band was drawn in the last 250 ms the message manager's
+  left-aligned text at the bottom (y 360 and below, x under 400) keeps the left edge. Checked at 16:9: the band from the
+  edge to Raiden's panel without a gap, the panel and the cross prompt at the right edge, the text and icons at the
+  left as at 4:3.

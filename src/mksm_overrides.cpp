@@ -2324,9 +2324,9 @@ namespace
     const bool g_traceWide = [] { const char *t = std::getenv("MKSM_TRACE_WIDE"); return t && std::atoi(t) != 0; }();
     void traceWide(const char *what, uint32_t a, uint32_t b, uint32_t c, float left, float right, float top, float bottom)
     {
-        static std::set<std::tuple<uint32_t, uint32_t, uint32_t, int, int>> seen;
+        static std::set<std::tuple<const char *, uint32_t, uint32_t, uint32_t, int, int>> seen;
         if (!g_traceWide || seen.size() > 4096u ||
-            !seen.insert({a, b, c, static_cast<int>(left) / 8, static_cast<int>(right) / 8}).second)
+            !seen.insert({what, a, b, c, static_cast<int>(left) / 8, static_cast<int>(right) / 8}).second)
             return;
         std::fprintf(stderr, "[mksm-wide] %s %08X %08X %08X box %.1f,%.1f-%.1f,%.1f\n", what, a, b, c, left, top, right,
                      bottom);
@@ -5062,11 +5062,17 @@ namespace
     void panelAfter(uint8_t *, R5900Context *) { g_inPanel = false; }
     // The message manager's band (the tutorial's: 0x196AA0(manager, image, x0 0, x1 640, y0, y1, ...), from its frame
     // 0x17F5C8 for the kinds 6, 8 and 9; docs/research/2026-12-13-openshao-aspect-map.md S6): the pieces it allocates
-    // are tagged; at a wide aspect the band (a piece half the width or wider) covers the whole picture, as OpenShao's
-    // band, and the portrait (placed past 640 on the right) and the narrower pieces keep the edge of their side
+    // are tagged (it runs every frame the band is up; they are allocated on its first); at a wide aspect the band (a
+    // piece half the width or wider) reaches from the left edge to the portrait's panel, which keeps the right edge (as
+    // do the narrower pieces of each side), and the manager's text on the band keeps the left edge (fontQueueBefore)
     GuestHook g_messageBandHook{0x00196AA0u, 0x001973D8u, 0x27BDFF30u, "the message band building", nullptr, 0u};
     bool g_inMessageBand = false;
     std::unordered_set<uint32_t> g_bandObjects;
+    std::chrono::steady_clock::time_point g_bandShown{}; // the band's last piece drawn at a wide aspect
+    bool bandShown()
+    {
+        return std::chrono::steady_clock::now() - g_bandShown < std::chrono::milliseconds(250);
+    }
     void messageBandBefore(uint8_t *, R5900Context *) { g_inMessageBand = true; }
     void messageBandAfter(uint8_t *, R5900Context *) { g_inMessageBand = false; }
     void spriteAllocBefore(uint8_t *, R5900Context *) {}
@@ -5110,7 +5116,8 @@ namespace
     GuestHook g_hudText4Hook{0x00173D68u, 0x00174308u, 0x27BDFEB0u, "the HUD's combo count", nullptr, 0u};
     GuestHook g_hudBarHook{0x001882B8u, 0x00188830u, 0x27BDFEB0u, "the HUD's bar", nullptr, 0u};
     // the message manager's text 0x1805C0(manager, font, text, alpha, x, y, centred): a left-aligned string it queues in
-    // the bottom right corner (the "Activate" prompt, at 478, 400) keeps the right edge, its other text the box
+    // the bottom right corner (the "Activate" prompt, at 478, 400) keeps the right edge, the tutorial band's text the
+    // left edge while the band is up, its other text the box
     GuestHook g_messageTextHook{0x001805C0u, 0x00180668u, 0x27BDFFF0u, "the message manager's text", nullptr, 0u};
     constexpr int kSideByCorner = 2; // a producer whose strings take their side from their place
     int g_textProducerSide = 0;  // the side of the HUD widget running (-1 left, +1 right), 0 outside one
@@ -5157,7 +5164,13 @@ namespace
         std::memcpy(&x, rdram + cmd, sizeof(x));
         std::memcpy(&y, rdram + cmd + 4u, sizeof(y));
         const uint64_t key = (static_cast<uint64_t>(font) << 32) | index;
-        const int side = g_textProducerSide == kSideByCorner ? (x >= 400.0f && y >= 360.0f ? 1 : 0) : g_textProducerSide;
+        // the message manager's: the bottom right corner keeps the right edge; with the band up, its text (left-aligned
+        // at the bottom left, 15, 366) keeps the left edge as the band does
+        const int side = g_textProducerSide != kSideByCorner ? g_textProducerSide
+                         : y < 360.0f                        ? 0
+                         : x >= 400.0f                       ? 1
+                         : bandShown()                       ? -1
+                                                             : 0;
         if (side != 0 && index < 0x7Fu)
             g_fontTags[key] = {x, y, side};
         else
@@ -5376,9 +5389,14 @@ namespace
         else if (g_bandObjects.count(g_spriteObj) != 0u && wideAnchor(rdram, 0.0f, 1.0f).first != 1.0f)
         {
             const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
-            anchor = right - left >= width * 0.5f              ? std::pair<float, float>{1.0f, 0.0f}
+            // the band (0..432 beside the portrait's panel, 431.5..670.5): its left end keeps the left edge and its right
+            // end meets the panel, which keeps the right edge; stretched between (a piece across the frame covers it all)
+            const float l = left * k, r = right * k + width * (1.0f - k);
+            const float s = right - left > 1.0f ? (r - l) / (right - left) : k;
+            anchor = right - left >= width * 0.5f              ? std::pair<float, float>{s, l - s * left}
                      : (left + right) * 0.5f < width * 0.5f ? std::pair<float, float>{k, 0.0f}
                                                               : std::pair<float, float>{k, width * (1.0f - k)};
+            g_bandShown = std::chrono::steady_clock::now();
             if (g_traceWide)
                 traceWide("band", readU32(rdram, g_spriteObj + 0x204u), g_spriteList, 0u, left, right, top, bottom);
         }

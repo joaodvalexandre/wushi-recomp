@@ -64,10 +64,10 @@ keeps the choices; the environment variables stay as overrides for testing.
   the OSD widgets, and the "Activate" prompt in the bottom right corner, checked in Wu Shi Map 06 at 16:9). Evening
   of 2026-12-14: the Ko-op and Versus HUD by callback (Ko-op's shared top bar stretched from both edges, each
   player's pieces and text at their side; Versus's two bars at their sides, the timer in the middle; checked at 16:9
-  in Wu Shi Map 06 in Ko-op and on the Rooftops in Versus), and the tutorial band (`0x196AA0`: the band across the
-  whole picture, the portrait at the right edge) **written but not yet seen**: a new game's first level showed no
-  tutorial message in the test runs. Left: the band checked on screen, then the scissor and the backdrops (steps 6
-  and 7 of the map).
+  in Wu Shi Map 06 in Ko-op and on the Rooftops in Versus), and the tutorial band (`0x196AA0`: the band from the
+  left edge to the portrait's panel, the panel at the right edge, the text at the left edge; checked at 16:9 against
+  4:3 on the first tutorial of a new game, 2026-12-14). Left: the scissor and the backdrops (steps 6 and 7 of the
+  map).
 - [x] ~~**Widescreen and ultrawide, 4:3 default**~~ (2026-12-10) - done: the Aspect ratio row (4:3, 16:10, 16:9, 21:9,
   Fill window; `display.aspect`, `MKSM_ASPECT`), the Fullscreen row
   (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor (F4 and F11 for debugging only since 2026-12-14). The 3D view widens; every 2D screen keeps its 4:3

@@ -114,8 +114,8 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at
    their side, the shared top bar `0x186D50` stretched from both edges, OpenShao's TopStretch) and in Versus (each
-   fighter's bar at its side); the tutorial band of the message manager (`0x196AA0`) covers the whole width, its
-   portrait keeps the right edge (not yet seen in a run); and their text too, tagged when a HUD widget queues it
+   fighter's bar at its side); the tutorial band of the message manager (`0x196AA0`) reaches from the left edge to its
+   portrait's panel, which keeps the right edge, and its text keeps the left edge; and their text too, tagged when a HUD widget queues it
    (the bar `0x1882B8`, the OSD widgets `0x170AA8`..`0x173D68`); the message manager's text in the bottom right corner (the
    "Activate" prompt) keeps the right edge (`MKSM_TRACE_FONT_QUEUE=1` logs each string queued with its callers, producer
    and side, `[mksm-fontq]`).
