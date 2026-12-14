@@ -48,3 +48,12 @@ OpenShao locally and run the task on Windows, or give the cloud run the files.
 
 ## Board
 Nothing changes.
+
+# Cloud notes - 2026-12-14, task 42 (install-time recompile): done (research)
+
+Branch `cloud/2026-12-14-install-recompile` (from origin/vu1-native). Only a note: `docs/research/2026-12-14-install-time-recompile.md`.
+Verify on Windows: nothing to run; the open spikes are listed in its section 6 (clang-cl with import libs made from `.def`
+files, zig cc, timing on a 4-core PC). The Build Tools licence post and the LLVM licence text were not read.
+
+## Board
+Nothing changes (research, nothing measured).

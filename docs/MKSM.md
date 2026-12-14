@@ -3392,3 +3392,10 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
   and the picture in them is larger (the 3D work buffer, not the finished frame?): the first recording with the GS
   thread had 3 too, so this may not come from the thread. Open, next session: `PS2X_GS_THREAD=0` with the same
   recording, then `PS2X_NATIVE_TRACE_DISPLAY=1` around the bad frames (which buffer was shown).
+
+## 2026-12-14 (cloud): install-time recompile research (task 42)
+
+Research only, no build or run. `docs/research/2026-12-14-install-time-recompile.md` gathers the compile cost (13,588
+functions, 425 batches, 15 to 20 minutes on the owner's PC), the licence picture (the VS 2022 redistribution list read; the
+SDK libs are not on it; LLVM and zig candidates), what can be precompiled, and a progress/resume/failure design for the
+launcher. Inferred claims (sizes of a trimmed toolchain, ABI boundary, 4-core timings) are marked; a Windows spike is the next step.

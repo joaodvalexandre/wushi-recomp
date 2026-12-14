@@ -495,7 +495,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    `GameProfile` that holds them, so another game's launcher is the same code with its own profile. If the launcher's
    tests build on Linux, make the profile change for the names that need no game (keep every test passing);
    otherwise design only. `docs/research/<date>-launcher-template.md`.
-42. [ ] **The native port's install step (research, `docs/NATIVE_PORT.md`).** The plan: the player's disc is read at
+42. [x] **The native port's install step (research, `docs/NATIVE_PORT.md`).** The plan: the player's disc is read at
    install and the game's code is recompiled there, so a release ships no generated code. Find what that needs on a
    player's Windows PC: which compiler can be shipped or downloaded legally (LLVM clang-cl and lld, the Windows SDK
    libraries' licence, MSVC's runtime), the size of the download, how long compiling the generated code takes (count
