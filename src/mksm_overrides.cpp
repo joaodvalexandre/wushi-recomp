@@ -3165,6 +3165,43 @@ namespace
     } g_clipScissor;
     bool g_inScissorCall = false, g_scissorWidened = false;
 
+    // The front end's backdrops cover the picture (step 7 of docs/research/2026-12-13-openshao-aspect-map.md, OpenShao's
+    // "cover"): 0x1299E0 draws the background layers of the front end (the clips "main bg", "option bg", "kontent bg",
+    // "castle", loaded by 0x1287D0) with its first ten clip draws, fixed players of the array at 0x5BE6C8 (0x348 bytes
+    // each; isBackdropPlayer), then the screen's own clips (the logo, the rows: players on the heap), which stay in the
+    // box. In the box mode the backdrop's shapes keep the frame's x (the whole picture's width) and
+    // their y is stretched by 1/k about the middle (240): the picture keeps its proportions, cropped top and bottom,
+    // drawn under the clip's own (wide) scissor; so are the screen changes' pictures (isTransitionBitmap).
+    // MKSM_WIDE_COVER=0 keeps them in the box.
+    GuestHook g_backdropHook{0x001299E0u, 0x0012A338u, 0x3C020053u, "the front end's backdrop layers", nullptr, 0u};
+    bool g_inBackdrop = false;
+    const bool g_wideCover = [] { const char *t = std::getenv("MKSM_WIDE_COVER"); return !(t && std::atoi(t) == 0); }();
+    bool isBackdropPlayer(uint32_t player)
+    {
+        static constexpr uint32_t kPlayers[] = {0x005BE6C8u, 0x005BEA10u, 0x005BED58u, 0x005BF0A0u, 0x005BF3E8u,
+                                                0x005BF730u, 0x005C0108u, 0x005C0450u, 0x005C21D8u, 0x005C2868u};
+        for (uint32_t p : kPlayers)
+            if (player == p)
+                return true;
+        return false;
+    }
+    // the scenery of the screen changes (the blurred pictures of the move from one screen to the next), drawn by the
+    // screen's own clips: by bitmap CRC, OpenShao's keys (docs/research/2026-12-14-openshao-presentation.md), the same
+    // on the PS2 (seen: 0x6280E35F, 0xC46465E6, 0xAB8EFAE9, 0xFEE6AC1F, 0xB3940E03, 0x137124EA, 0x2BD63191)
+    bool isTransitionBitmap(uint32_t crc)
+    {
+        static constexpr uint32_t kCrcs[] = {0x6280E35Fu, 0xC46465E6u, 0x9587CD64u, 0x14BA29FAu, // scenery
+                                             0xAB8EFAE9u, 0xFEE6AC1Fu, 0x5E21FDB6u,              // the menu to Options
+                                             0xB3940E03u, 0x137124EAu, 0x2BD63191u,              // the menu to Kontent
+                                             0x25055CA7u, 0xA3DF797Du};                          // Kontent's categories
+        for (uint32_t c : kCrcs)
+            if (crc == c)
+                return true;
+        return false;
+    }
+    void backdropBefore(uint8_t *, R5900Context *) { g_inBackdrop = true; }
+    void backdropAfter(uint8_t *, R5900Context *) { g_inBackdrop = false; }
+
     void scissorBefore(uint8_t *rdram, R5900Context *ctx)
     {
         if (g_inScissorCall)
@@ -3767,7 +3804,21 @@ namespace
             if (const auto centre = wideAnchor(rdram, width * 0.5f - 1.0f, width * 0.5f + 1.0f); centre.first != 1.0f)
                 std::tie(g_wideA, g_wideB) = centre;
         }
-        if (g_clipScissor.squeezed && shape.bitmap == 0xFFFFFFFFu)
+        bool cover = false;
+        if (g_wideCenter && g_wideCover &&
+            ((g_inBackdrop && isBackdropPlayer(getRegU32(ctx, 16))) || (shape.crc != 0u && isTransitionBitmap(shape.crc))))
+            if (const float k = wideAnchor(rdram, 0.0f, 1.0f).first; k != 1.0f)
+            {
+                cover = true;
+                g_wideA = 1.0f, g_wideB = 0.0f;
+                const float s = 1.0f / k, middle = 240.0f * 20.0f; // the matrix is in twips
+                setShapeWord(rdram, kShapeMatrix + 12u, readF32(rdram, kShapeMatrix + 12u) * s);
+                setShapeWord(rdram, kShapeMatrix + 16u, readF32(rdram, kShapeMatrix + 16u) * s);
+                setShapeWord(rdram, kShapeMatrix + 20u, (readF32(rdram, kShapeMatrix + 20u) - middle) * s + middle);
+                if (g_traceWide)
+                    traceWide("cover", getRegU32(ctx, 16), shape.bitmap, shape.crc, shape.left, shape.right, shape.top, shape.bottom);
+            }
+        if (g_clipScissor.squeezed && (shape.bitmap == 0xFFFFFFFFu || cover))
         {
             const std::pair<float, float> box = wideAnchor(rdram, 0.0f, 1.0f);
             if (g_wideA != box.first || g_wideB != box.second)
@@ -5740,6 +5791,8 @@ namespace
             g_fontLabels = g_fePc = false;
         if (!installGuestHook(runtime, g_shapeDrawHook, shapeDrawBefore, shapeDrawAfter))
             return;
+        if (g_wide2d && g_wideCover)
+            installGuestHook(runtime, g_backdropHook, backdropBefore, backdropAfter);
         if (wantContinue && g_labelText != 0u && g_feStateWord != 0u)
             installContinue(runtime);
         if ((g_fePc || g_mmOn) && !installGuestHook(runtime, g_screenRenderHook, screenRenderBefore, screenRenderAfter))

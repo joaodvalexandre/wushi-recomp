@@ -53,7 +53,7 @@ keeps the choices; the environment variables stay as overrides for testing.
   frame per vertical blank of the game, with vertical sync, section 2), 120, 240 or Monitor (every refresh, vertical
   sync). A limit above the monitor's refresh rate draws without vertical sync (may tear). The game runs at 60 and 100 %
   speed with every choice (measured in a level, walking and fighting); the higher limits draw its pictures more often.
-- [ ] **Widescreen as OpenShao does it** (added 2026-12-13, the user's request: study first, implement later) - studied:
+- [x] ~~**Widescreen as OpenShao does it**~~ (added 2026-12-13, the user's request: study first, implement later) - studied:
   `docs/research/2026-12-13-openshao-aspect-map.md` maps OpenShao's aspect logic (2D in a 4:3 box with a short list
   of exceptions: full-screen fades and shades to the edges, backdrops covering, the HUD anchored by each sprite's
   callback, the tutorial band, movies at their own shape, a scissor on the box) onto the PS2 code, with an order of
@@ -66,8 +66,12 @@ keeps the choices; the environment variables stay as overrides for testing.
   player's pieces and text at their side; Versus's two bars at their sides, the timer in the middle; checked at 16:9
   in Wu Shi Map 06 in Ko-op and on the Rooftops in Versus), and the tutorial band (`0x196AA0`: the band from the
   left edge to the portrait's panel, the panel at the right edge, the text at the left edge; checked at 16:9 against
-  4:3 on the first tutorial of a new game, 2026-12-14). Left: the scissor and the backdrops (steps 6 and 7 of the
-  map).
+  4:3 on the first tutorial of a new game, 2026-12-14). Done (late night of 2026-12-14): the front end's backdrops
+  and the screen changes' pictures cover the picture (step 7: kept as wide as the picture, cropped top and bottom; the
+  logo, rows and dialogs stay in the box; `MKSM_WIDE_COVER=0` keeps them boxed); the scissor (step 6) needs no more
+  work: the clip player's scissor is in the box since 2026-12-13, and the overhangs the map names (the HUD's slide-ins,
+  the portrait past 640) are placed off the picture by the edge anchors. Not done, optional extras of the map's step
+  8: the gallery and Level Select walls mirrored to the edges, artwork fit, a cinematic bars option.
 - [x] ~~**Widescreen and ultrawide, 4:3 default**~~ (2026-12-10) - done: the Aspect ratio row (4:3, 16:10, 16:9, 21:9,
   Fill window; `display.aspect`, `MKSM_ASPECT`), the Fullscreen row
   (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor (F4 and F11 for debugging only since 2026-12-14). The 3D view widens; every 2D screen keeps its 4:3

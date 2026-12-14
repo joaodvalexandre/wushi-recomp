@@ -3611,3 +3611,31 @@ every time, `MKSM_SKIP_MOVIES=1` and the save's slots untouched (Single Player, 
   left-aligned text at the bottom (y 360 and below, x under 400) keeps the left edge. Checked at 16:9: the band from the
   edge to Raiden's panel without a gap, the panel and the cross prompt at the right edge, the text and icons at the
   left as at 4:3.
+
+### The front end's backdrops cover the picture (step 7 of the OpenShao map)
+
+At a wide aspect the front end (main menu, Options, Kontent, the character select) was a 4:3 box between black bars.
+OpenShao draws its background scenes with a "cover" transform: as wide as the output, proportions kept, cropped top
+and bottom. Here:
+
+- `0x1299E0 .. 0x12A338` (`3C020053`) is the front end's whole render, not only its backdrops: hooked around it, every
+  clip drawn inside took the cover, the logo and rows too (they came out enlarged and cut, and the Kontent rows came
+  apart from their label text). Its first ten clip draws are fixed players of the array at `0x5BE6C8` (`0x348` bytes
+  each: `0x5BE6C8`, `0x5BEA10`, `0x5BED58`, `0x5BF0A0`, `0x5BF3E8`, `0x5BF730`, `0x5C0108`, `0x5C0450`, `0x5C21D8`,
+  `0x5C2868`): the background layers ("main bg", "option bg", "kontent bg", "castle"). The screen's own clips (the
+  logo, the rows, the dialogs) are players on the heap, drawn after them.
+- The cover is applied to those ten players only: in the clip shape hook the shape keeps the frame's x (the anchor
+  `{1, 0}`, the whole picture's width) and its y is stretched by 1/k about line 240 (the shape matrix's second row
+  scaled, in twips), drawn under the clip's own wide scissor.
+- The screen changes (the blurred pictures between two screens) are drawn by the screen's clip (`0x130D280` for the
+  main menu); they are found by bitmap CRC: OpenShao's keys are the PS2's CRCs too (seen in a run: `0x6280E35F`,
+  `0xC46465E6`, `0xAB8EFAE9`, `0xFEE6AC1F`, `0xB3940E03`, `0x137124EA`, `0x2BD63191`; the list in
+  `isTransitionBitmap` has OpenShao's twelve).
+- Checked at 16:9 (shots every half second): the main menu, Options, Kontent and the character select with their
+  backdrops from edge to edge and the menus in the box; the moves to Options, to Kontent and to the character select
+  without the box. The faint vertical line in the main menu's sky is a joint of the game's tiles, there at 4:3 too.
+  The doubled label text during a screen change ("Single Player" over the next screen's row) is there at 4:3 too.
+- `MKSM_WIDE_COVER=0` keeps the backdrops in the box. Step 6 (the scissor) needed no more work: the clip player's
+  scissor is in the box since 2026-12-13, and the overhangs the map names (the HUD's slide-ins from -600 / +600, the
+  portrait past 640) are placed off the picture by the edge anchors. Left, optional (step 8): the gallery and Level
+  Select walls, artwork fit, a cinematic bars option.
