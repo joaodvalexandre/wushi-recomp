@@ -3490,3 +3490,29 @@ Research only, no build or run. `docs/research/2026-12-14-install-time-recompile
 functions, 425 batches, 15 to 20 minutes on the owner's PC), the licence picture (the VS 2022 redistribution list read; the
 SDK libs are not on it; LLVM and zig candidates), what can be precompiled, and a progress/resume/failure design for the
 launcher. Inferred claims (sizes of a trimmed toolchain, ABI boundary, 4-core timings) are marked; a Windows spike is the next step.
+
+## 2026-12-14 (evening, Windows): the cloud branches merged; a start-up crash; the letterbox flicker (`patches/0119`)
+
+- The five cloud branches of the day merged onto `vu1-native` (conflicts only in the docs, and in `launcher/src/updates.h`:
+  the profile's repository kept with the new wording of the HD pack). Built on Windows: 577 runtime tests, 399 launcher
+  checks, `vu1n_tests` 44 cases, the IOP suites: all pass.
+- The merged game crashed at once (an access violation before any output, Windows' event log: `c0000005` in the
+  executable). `ps2_settings::load` (`patches/0117`) cleared two maps that were globals of the runtime library, called
+  from `z_settings.cpp`'s static initializer, which MSVC ran first (the order between translation units is not set; on
+  Linux the link order hid it). The state is now made on first use (a function-local static). The game starts; the pad
+  script (now in the runtime, `0116`) and the settings file work in every run below.
+- The letterbox flicker. `PS2X_NATIVE_TRACE_DISPLAY=2` (new) logs every present with the displayed-frame number of the
+  shots, the buffer shown and its draw count. The frame without bars showed buffer 70 with about 175 draws fewer than
+  its finished pictures (the glow and the bars, the frame's last passes). The game flips with `sceGsSwapDBuff` and
+  `sceGsPutDispEnv`, runtime handlers (`applyGsDispEnv`) that wrote DISPFB after draining the VIF1 worker only, while
+  the GS thread (`0114`) still had those passes queued; `0114`'s wait was on privileged register stores, which this game
+  does not flip with. Waiting for the GS thread at the flip fixed the bars but took the cutscene to 52-57 fps.
+  `patches/0119`: a flip is a command of the GS stream (`GSRasterBackend::DisplayChanged`, from `applyGsDispEnv` and from
+  DISPFB stores, queued by the GS thread's wrapper, under the GS state lock like the drawing); the native renderer shows
+  the buffer of the last flip its replay reached and votes its field with the field at the flip; `0114`'s wait on
+  register stores is gone. Measured (prologue cutscene of a new game, shots every 0.1 s from 58 to 74 s, bars checked):
+  before, 1, 2 and 1 frames of 154 without bars (3 of 250 the day before); GS thread off, 0 of 154; with `0119`, 0 of 154
+  in two runs, the last at 60 fps in every 10 s window of the cutscene (the user saw it stable, bars fixed too).
+- The shadow blob: the native renderer and paraLLEl-GS compared at the save pillar of Wu Shi Map 06 (Kung Lao's feet):
+  no difference seen; the user finds both good, the native one better (sharper). The end-of-frame step (1) above is still drawn untextured by the native
+  renderer; no picture shows an effect of it yet.

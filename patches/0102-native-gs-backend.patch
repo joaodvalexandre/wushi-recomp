@@ -529,7 +529,7 @@ diff --git a/ps2xRuntime/src/lib/gs/gs_native_backend.cpp b/ps2xRuntime/src/lib/
 new file mode 100644
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/gs/gs_native_backend.cpp
-@@ -0,0 +1,2210 @@
+@@ -0,0 +1,2217 @@
 +// MKSM: the native GS backend (PS2X_GS_BACKEND=native), see runtime/gs/gs_native_backend.h.
 +
 +#include "runtime/gs/gs_native_backend.h"
@@ -540,6 +540,7 @@ new file mode 100644
 +#include "runtime/gs/gs_texture_overlay.h"
 +#include "runtime/gs/gs_texture_pack_index.h"
 +#include "runtime/gs/gs_texture_replacements.h"
++#include "ps2_frame_counter.h"
 +
 +#include <algorithm>
 +#include <atomic>
@@ -1089,6 +1090,7 @@ new file mode 100644
 +            if (const char *s = std::getenv("PS2X_NATIVE_FIELD_SHIFT"))
 +                m_fieldShift = std::atoi(s);
 +            m_traceDisplay = std::getenv("PS2X_NATIVE_TRACE_DISPLAY") != nullptr;
++            m_traceDisplayEvery = m_traceDisplay && std::atoi(std::getenv("PS2X_NATIVE_TRACE_DISPLAY")) >= 2;
 +            if (const char *s = std::getenv("PS2X_NATIVE_TRACE"))
 +                m_traceAt = std::strtoull(s, nullptr, 10);
 +        }
@@ -1277,6 +1279,7 @@ new file mode 100644
 +        std::unordered_map<uint32_t, TargetInfo> m_depths;
 +        DrawKey m_lastKey{};
 +        bool m_haveLastKey = false;
++        bool m_traceDisplayEvery = false; // =2: every present, with the shown buffer's draws (the shots' frame number)
 +        bool m_loggedFormat[64] = {};
 +        bool m_traceDisplay = false; // PS2X_NATIVE_TRACE_DISPLAY: each change of the shown buffer and display
 +        uint64_t m_lastDispfb = 0, m_lastDisplay = 0, m_lastSmode2 = 0;
@@ -2449,6 +2452,10 @@ new file mode 100644
 +        {
 +            const uint32_t fbw = shown.fbw ? shown.fbw : m_glTargets[shown.fbp].fbw;
 +            GlTarget &t = targetFor(shown.fbp, fbw, shown.psm, shown.y + shown.height);
++            if (m_traceDisplayEvery)
++                std::cerr << "[gs-native] present " << m_presents << " frame " << ps2_frame_counter::displayedFrames()
++                          << " field " << (request.field & 1u) << " fbp " << shown.fbp << " draws " << t.drawGen
++                          << std::endl;
 +            if (!t.drawn)
 +            {
 +                // a buffer only the transfers write (a movie): as memory holds it now
