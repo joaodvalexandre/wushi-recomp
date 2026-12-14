@@ -3516,3 +3516,25 @@ launcher. Inferred claims (sizes of a trimmed toolchain, ABI boundary, 4-core ti
 - The shadow blob: the native renderer and paraLLEl-GS compared at the save pillar of Wu Shi Map 06 (Kung Lao's feet):
   no difference seen; the user finds both good, the native one better (sharper). The end-of-frame step (1) above is still drawn untextured by the native
   renderer; no picture shows an effect of it yet.
+
+## 2026-12-14 (evening, Windows): "PC Settings" in the Select pause menu
+
+QOL section 1, the first item's pause entry. The PC rows left the game's Game Options page (where they followed its six
+rows) for a row of their own, "PC Settings", after Options in the Select pause menu; it opens the same Game Options box
+with the PC rows only.
+
+- The pause list (descriptor `0x4C7368`) is refilled at every opening from a master table (`0x4C72C8`, by `0x1AB340`,
+  also `0x1A9958`) into the buffer `0x4C72E8`, and its rows are counted into `+0x64` (`0x19AAD8`), which sizes the box.
+  Pointing the descriptor at a table of ours lost the row at the second opening and kept a 3-row box that scrolled; the
+  row is now put into the game's buffer after Options (the rows after it moved down) whenever the list is drawn without
+  it, and `+0x64` raised with it. Its handler is the Options row's (`0x1AA900`), hooked: the cursor on our row makes the
+  Options box show the PC row table, otherwise the game's own (`0x4C7EF0`).
+- On the PC page the game's option callbacks (draw `0x1A8D20`, description `0x1A9048`, events `0x1A91F0`) see the cursor
+  moved past their six rows, so that they draw and act on none of theirs; the generic list draw (`0x1981A8`) runs inside
+  the draw callback, so it takes the move off again for the highlight and the scrolling window; Up and Down (events 0
+  and 1, which wrap the cursor over the rows of the table given, `0x19AAD8`) run unmoved.
+- Checked in Wu Shi Map 06 (pad script, shots every second): the box shows Continue, Options, PC Settings, Exit Game;
+  the page shows its first six rows and scrolls to Language; the highlight follows the description; Right on Screen
+  Resolution applied 1280x720 live and Cross saved it to `settings.ini` (restored afterwards); a second opening keeps
+  the row; Options still shows the game's six rows (Music Volume .. Camera Control). The main menu's PC Settings page
+  is separate code, not run again.

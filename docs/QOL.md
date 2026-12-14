@@ -13,7 +13,9 @@ keeps the choices; the environment variables stay as overrides for testing.
 
 - [ ] **Settings menu in the game** (also reachable from the Select pause menu) - part (2026-12-10).
   Decided (the user, 2026-12-10): native, inside the game's own menus, in its font, so that a text pack translates
-  every word. Done: the pause menu's Game Options has eight PC rows after the game's six (scrolling six-row window);
+  every word. Done: the Select pause menu has a row "PC Settings" after Options (2026-12-14), which opens the Game
+  Options box with the PC rows instead of the game's six (seven rows, a scrolling six-row window; Options keeps the
+  game's own page as it was);
   the main menu's Options has a fourth row "PC Settings" opening a page of the same rows in the game's own Gameplay-page layout (its animations, value boxes, side bar
   and selection marks; four rows at a time); both
   apply every row live except the language, which waits for the next start (super-sampling, progressive and skip
@@ -22,7 +24,7 @@ keeps the choices; the environment variables stay as overrides for testing.
   (`src/z_settings.cpp`), Back or Triangle ("Cancel") restores them. The front end's label
   pictures are drawn in the font too (`MKSM_FONT_LABELS`, below). The F2 overlay (`src/z_settings_menu.cpp`,
   `patches/0076`) stays as a fallback with the volume row. A volume row in the native pages is built (2026-12-10, not
-  yet checked on screen). Next: the language live; the Select pause menu entry (OpenShao's root rows design).
+  yet checked on screen). Next: the language live.
 - [x] ~~**Menu labels in the font**~~ (2026-12-10): every label picture of the front end (main menu, Options and its
   pages, Kontent, the select screens' and Load Game's titles) is hidden and its word drawn in the game's font with
   the pictures' glow, at the picture's place and fade; words are the disc's strings where it has them, port strings

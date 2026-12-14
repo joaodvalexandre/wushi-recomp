@@ -2606,16 +2606,22 @@ namespace
         std::fprintf(stderr, "[mksm] display aspect %s\n", setting);
     }
 
-    // PC settings as rows of the pause menu's Game Options (Select in a level, then Options; docs/QOL.md section 1,
-    // docs/research/2026-12-10-options-menu.md section 6). That list is the game's generic text menu: its descriptor
-    // (0x4C7F28) points at a row table of {text id, 0} ended by 0xFFFFFFFF (+0x54), a draw callback (+0x58) and an
-    // event callback (+0x60), and keeps the cursor at +0x6C. The six rows of the game are followed here by the PC rows
-    // (labels are port strings, so a text pack translates them): the row table is rebuilt in guest memory, the event
-    // callback is wrapped to change a PC row's value on Left/Right (events 2 and 3), keep it on Accept (4: written to
-    // settings.ini) and restore it on Back (6), and the draw callback to draw the selected PC row's value as the game
-    // draws the camera row's. The game's callbacks do nothing for rows past the sixth. The description box shows game
-    // text 0x593 + cursor (the row's own label for the first five): while it is drawn for a PC row, that entry of the
-    // text table points at the row's label. The display rows apply at once; the others at the next start.
+    // PC settings in the pause menu (Select in a level): a row "PC Settings" after Options opens the Game Options
+    // container with the PC rows in place of the game's (docs/QOL.md section 1, docs/research/2026-12-10-options-menu.md
+    // section 6). The container's list is the game's generic text menu: its descriptor (0x4C7F28) points at a row table
+    // of {text id, 0} ended by 0xFFFFFFFF (+0x54), a draw callback (+0x58) and an event callback (+0x60), and keeps the
+    // cursor at +0x6C. On the PC page the row table is one of the PC rows (labels are port strings, so a text pack
+    // translates them), the event callback is wrapped to change a PC row's value on Left/Right (events 2 and 3), keep it
+    // on Accept (4: written to settings.ini) and restore it on Back (6), and the draw callback to draw the selected PC
+    // row's value as the game draws the camera row's. While the game's own callbacks run there, the cursor they read is
+    // moved past their six rows, where they do nothing (they would change the music volume or the camera). The
+    // description box shows game text 0x593 + cursor (the row's own label for the first five): while it is drawn for a
+    // PC row, that entry of the text table points at the row's label. The display rows apply at once; the others at the
+    // next start. The game's Options row shows its own six rows.
+    // The pause list (descriptor 0x4C7368, rows at +0x54, cursor at +0x6C: Continue, Options, Exit Game in the table
+    // 0x4C72C8) is pointed at a copy with the PC row after Options each time the game points it at its own. The PC row's
+    // handler is the Options row's (0x1AA900: the saved settings copied to the working copy, the container shown); a
+    // hook on it reads the pause list's cursor to tell which row was taken.
     // The engine's list drawing (0x1981A8: manager, descriptor) measures the rows (0x198EE0) and draws them (0x1988D8)
     // from the descriptor's table, every row from the first: the game's lists never had more than fit. While it draws
     // this list, the descriptor points at a table of the six rows of a window that follows the cursor, and the cursor
@@ -2631,6 +2637,7 @@ namespace
     constexpr uint32_t kTextOff = 1482u;
     enum : uint32_t
     {
+        kOptionEventDown = 1u,
         kOptionEventLeft = 2u,
         kOptionEventRight = 3u,
         kOptionEventAccept = 4u,
@@ -2658,7 +2665,21 @@ namespace
     };
 
     std::vector<PcRow> g_pcRows;
-    uint32_t g_pcRowTable = 0;   // the rebuilt row table in guest memory
+    uint32_t g_pcRowTable = 0;   // the PC page's row table in guest memory
+    constexpr uint32_t kPauseListDescriptor = 0x004C7368u;
+    constexpr uint32_t kPauseListRows = kPauseListDescriptor + 0x54u;
+    constexpr uint32_t kPauseListCursor = kPauseListDescriptor + 0x6Cu;
+    constexpr uint32_t kOptionsRowHandler = 0x001AA900u;
+    constexpr uint32_t kPauseListPlaced = kPauseListDescriptor + 0x64u; // the rows the box holds (0x19AAD8's count)
+    constexpr uint32_t kPauseRowBuffer = 0x004C72E8u; // the list's rows, filled from the master table 0x4C72C8
+    constexpr uint32_t kPauseRowsMax = 15u;           // its room up to the descriptor, end mark included: 16
+    bool g_pauseRows = false;      // the PC Settings row is put in
+    uint32_t g_pausePcRow = ~0u;   // its index there
+    bool g_pcPage = false;         // the Game Options container shows the PC rows
+    int g_cursorShiftDepth = 0;    // inside the game's Game Options callbacks
+    bool g_cursorShifted = false;  // the cursor they read is past their six rows
+    bool g_eventShifted = false;   // the event callback runs shifted (not for Up and Down)
+    GuestHook g_optionsRowHook{kOptionsRowHandler, 0x001AA948u, 0x27BDFFF0u, "the pause menu's Options row", nullptr, 0u};
     uint32_t g_pcValueText = 0;  // a guest buffer for the value drawn
     GuestHook g_optionEventHook{0x001A91F0u, 0x001A9748u, 0x27BDFF60u, "the Game Options events", nullptr, 0u};
     GuestHook g_optionDrawHook{0x001A8D20u, 0x001A9048u, 0x27BDFFA0u, "the Game Options drawing", nullptr, 0u};
@@ -2795,16 +2816,101 @@ namespace
         if (g_pcRowTable == 0u)
             return;
         for (size_t i = 0; i < g_pcRows.size(); ++i)
-            writeU32(rdram, g_pcRowTable + (kOptionGameRows + i) * 8u, g_portTextBase + g_pcRows[i].label);
+            writeU32(rdram, g_pcRowTable + i * 8u, g_portTextBase + g_pcRows[i].label);
     }
 
     PcRow *selectedPcRow(uint8_t *rdram)
     {
-        const uint32_t cursor = readU32(rdram, kOptionListCursor);
-        if (cursor < kOptionGameRows || cursor - kOptionGameRows >= g_pcRows.size())
+        if (!g_pcPage)
             return nullptr;
-        return &g_pcRows[cursor - kOptionGameRows];
+        uint32_t cursor = readU32(rdram, kOptionListCursor);
+        if (g_cursorShifted)
+        {
+            if (cursor < kOptionGameRows)
+                return nullptr;
+            cursor -= kOptionGameRows;
+        }
+        return cursor < g_pcRows.size() ? &g_pcRows[cursor] : nullptr;
     }
+
+    // Around the game's own Game Options callbacks on the PC page: the cursor they read is past their six rows
+    void enterGameOptionCallback(uint8_t *rdram)
+    {
+        if (g_cursorShiftDepth++ == 0 && g_pcPage)
+        {
+            writeU32(rdram, kOptionListCursor, readU32(rdram, kOptionListCursor) + kOptionGameRows);
+            g_cursorShifted = true;
+        }
+    }
+
+    void leaveGameOptionCallback(uint8_t *rdram)
+    {
+        if (g_cursorShiftDepth > 0 && --g_cursorShiftDepth == 0 && g_cursorShifted)
+        {
+            const uint32_t cursor = readU32(rdram, kOptionListCursor);
+            if (cursor >= kOptionGameRows)
+                writeU32(rdram, kOptionListCursor, cursor - kOptionGameRows);
+            g_cursorShifted = false;
+        }
+    }
+
+    // "PC Settings" after Options in the pause list's rows: the game fills its row buffer from the master table at each
+    // opening (0x1AB340, also 0x1A9958) and counts the rows into +0x64 (0x19AAD8), which sizes the box; the row is put
+    // in (and the count raised) whenever the list is drawn without it
+    void addPausePcRow(uint8_t *rdram)
+    {
+        if (!g_pauseRows || g_portTextBase == 0u || (readU32(rdram, kPauseListRows) & 0x1FFFFFFFu) != kPauseRowBuffer)
+            return;
+        const uint32_t label = g_portTextBase + kPortLabelPcSettings;
+        uint32_t rows[kPauseRowsMax + 1u][2];
+        uint32_t count = 0, options = ~0u;
+        for (; count < kPauseRowsMax; ++count)
+        {
+            rows[count][0] = readU32(rdram, kPauseRowBuffer + count * 8u);
+            rows[count][1] = readU32(rdram, kPauseRowBuffer + count * 8u + 4u);
+            if (rows[count][0] == 0xFFFFFFFFu)
+                break;
+            if (rows[count][1] == kOptionsRowHandler)
+            {
+                if (options != ~0u)
+                {
+                    // ours already (a text reload moves the port strings' ids: its label follows)
+                    g_pausePcRow = count;
+                    writeU32(rdram, kPauseRowBuffer + count * 8u, label);
+                    return;
+                }
+                options = count;
+            }
+        }
+        if (count >= kPauseRowsMax - 1u || options == ~0u)
+            return; // no Options row, or no room: as it is
+        for (uint32_t i = count + 1u; i-- > options + 1u;) // the rows after Options and the end mark, one down
+        {
+            writeU32(rdram, kPauseRowBuffer + (i + 1u) * 8u, rows[i][0]);
+            writeU32(rdram, kPauseRowBuffer + (i + 1u) * 8u + 4u, rows[i][1]);
+        }
+        writeU32(rdram, kPauseRowBuffer + (options + 1u) * 8u, label);
+        writeU32(rdram, kPauseRowBuffer + (options + 1u) * 8u + 4u, kOptionsRowHandler);
+        g_pausePcRow = options + 1u;
+        if (readU32(rdram, kPauseListPlaced) == count)
+            writeU32(rdram, kPauseListPlaced, count + 1u);
+    }
+
+    // The Options row's handler, for Options and PC Settings: which page the container shows
+    void optionsRowBefore(uint8_t *rdram, R5900Context *)
+    {
+        g_pcPage = g_pauseRows && (readU32(rdram, kPauseListRows) & 0x1FFFFFFFu) == kPauseRowBuffer &&
+                   readU32(rdram, kPauseListCursor) == g_pausePcRow &&
+                   readU32(rdram, kPauseRowBuffer + g_pausePcRow * 8u) == g_portTextBase + kPortLabelPcSettings;
+        writeU32(rdram, kOptionListRows, g_pcPage ? g_pcRowTable : kOptionGameRowTable);
+        writeU32(rdram, kOptionListCursor, 0u);
+        g_windowStart = 0u;
+        if (g_pcPage)
+            for (PcRow &row : g_pcRows)
+                row.kept = row.current;
+    }
+
+    void optionsRowAfter(uint8_t *, R5900Context *) {}
 
     void stepPcRow(PcRow &row, bool forward)
     {
@@ -2848,9 +2954,18 @@ namespace
             acceptPcRows();
         else if (event == kOptionEventBack)
             revertPcRows();
+        // Up and Down (0, 1) move the cursor over the rows of the table it is given, the PC page's: not shifted
+        g_eventShifted = event > kOptionEventDown;
+        if (g_eventShifted)
+            enterGameOptionCallback(rdram);
     }
 
-    void optionEventAfter(uint8_t *, R5900Context *) {}
+    void optionEventAfter(uint8_t *rdram, R5900Context *)
+    {
+        if (g_eventShifted)
+            leaveGameOptionCallback(rdram);
+        g_eventShifted = false;
+    }
 
     // Calls a game function from host code at a point where the game's state is that of a call (after a wrapped
     // function returned): arguments in a0-a3 and t0, the return address a word no code is at; the registers are restored
@@ -2911,7 +3026,7 @@ namespace
         return result;
     }
 
-    void optionDrawBefore(uint8_t *, R5900Context *) {}
+    void optionDrawBefore(uint8_t *rdram, R5900Context *) { enterGameOptionCallback(rdram); }
 
     void markMenuOpen(const char *by);
 
@@ -2919,11 +3034,19 @@ namespace
     {
         markMenuOpen("list");
         const uint32_t descriptor = getRegU32(ctx, 5) & 0x1FFFFFFFu;
-        if (descriptor != kOptionListDescriptor || g_pcRowTable == 0u || g_windowTable == 0u ||
-            readU32(rdram, kOptionListRows) != g_pcRowTable)
+        if (descriptor == kPauseListDescriptor)
+        {
+            addPausePcRow(rdram);
             return;
-        const uint32_t rows = kOptionGameRows + static_cast<uint32_t>(g_pcRows.size());
-        const uint32_t cursor = std::min(readU32(rdram, kOptionListCursor), rows - 1u);
+        }
+        const uint32_t rows = static_cast<uint32_t>(g_pcRows.size());
+        if (descriptor != kOptionListDescriptor || g_pcRowTable == 0u || g_windowTable == 0u ||
+            readU32(rdram, kOptionListRows) != g_pcRowTable || rows <= kOptionVisibleRows)
+            return;
+        // drawn from inside the game's draw callback, while the cursor it sees is moved past its six rows
+        const uint32_t raw = readU32(rdram, kOptionListCursor);
+        const uint32_t shift = g_cursorShifted ? kOptionGameRows : 0u;
+        const uint32_t cursor = std::min(raw >= shift ? raw - shift : 0u, rows - 1u);
         if (cursor < g_windowStart)
             g_windowStart = cursor;
         else if (cursor >= g_windowStart + kOptionVisibleRows)
@@ -2933,7 +3056,7 @@ namespace
         writeU32(rdram, g_windowTable + kOptionVisibleRows * 8u, 0xFFFFFFFFu);
         writeU32(rdram, g_windowTable + kOptionVisibleRows * 8u + 4u, 0u);
         writeU32(rdram, kOptionListRows, g_windowTable);
-        g_windowSavedCursor = readU32(rdram, kOptionListCursor);
+        g_windowSavedCursor = raw;
         writeU32(rdram, kOptionListCursor, cursor - g_windowStart);
         g_windowSavedVisible = readU32(rdram, kOptionListVisible);
         writeU32(rdram, kOptionListVisible, kOptionVisibleRows); // the window's rows, from its first
@@ -2953,6 +3076,7 @@ namespace
 
     void optionDrawAfter(uint8_t *rdram, R5900Context *ctx)
     {
+        leaveGameOptionCallback(rdram);
         const PcRow *row = selectedPcRow(rdram);
         if (!row || g_pcValueText == 0u)
             return;
@@ -2965,6 +3089,7 @@ namespace
     void optionDescriptionBefore(uint8_t *rdram, R5900Context *)
     {
         const PcRow *row = selectedPcRow(rdram);
+        enterGameOptionCallback(rdram); // the description below is read with the cursor the game sees
         const uint32_t table = readU32(rdram, kTextTablePointer) & 0x1FFFFFFFu;
         if (!row || table == 0u || g_portTextBase == 0u)
             return;
@@ -2984,6 +3109,7 @@ namespace
             writeU32(rdram, g_descriptionSwap, g_descriptionOriginal);
             g_descriptionSwap = 0u;
         }
+        leaveGameOptionCallback(rdram);
     }
 
     void installPcOptionRows(PS2Runtime &runtime)
@@ -2998,17 +3124,16 @@ namespace
             return;
         }
         buildPcRows();
-        const uint32_t rows = kOptionGameRows + static_cast<uint32_t>(g_pcRows.size());
+        const uint32_t rows = static_cast<uint32_t>(g_pcRows.size());
         g_pcRowTable = runtime.guestMalloc(rows * 8u + 8u, 16u);
         g_pcValueText = runtime.guestMalloc(64u, 16u);
         g_windowTable = runtime.guestMalloc(kOptionVisibleRows * 8u + 8u, 16u);
         if (g_pcRowTable == 0u || g_pcValueText == 0u || g_windowTable == 0u)
         {
-            std::fprintf(stderr, "[mksm] no guest memory for the PC rows of the Game Options\n");
+            std::fprintf(stderr, "[mksm] no guest memory for the PC Settings of the pause menu\n");
             return;
         }
-        std::memcpy(rdram + g_pcRowTable, rdram + kOptionGameRowTable, kOptionGameRows * 8u);
-        for (uint32_t i = kOptionGameRows; i < rows; ++i)
+        for (uint32_t i = 0; i < rows; ++i)
         {
             writeU32(rdram, g_pcRowTable + i * 8u, 0x593u); // until the port strings have ids
             writeU32(rdram, g_pcRowTable + i * 8u + 4u, 0u);
@@ -3018,10 +3143,11 @@ namespace
         if (!installGuestHook(runtime, g_optionEventHook, optionEventBefore, optionEventAfter) ||
             !installGuestHook(runtime, g_optionDrawHook, optionDrawBefore, optionDrawAfter) ||
             !installGuestHook(runtime, g_optionDescriptionHook, optionDescriptionBefore, optionDescriptionAfter) ||
-            !installGuestHook(runtime, g_listDrawHook, listDrawBefore, listDrawAfter))
+            !installGuestHook(runtime, g_listDrawHook, listDrawBefore, listDrawAfter) ||
+            !installGuestHook(runtime, g_optionsRowHook, optionsRowBefore, optionsRowAfter))
             return;
-        writeU32(rdram, kOptionListRows, g_pcRowTable);
-        std::fprintf(stderr, "[mksm] Game Options: %zu PC rows after the game's six\n", g_pcRows.size());
+        g_pauseRows = true;
+        std::fprintf(stderr, "[mksm] pause menu: PC Settings after Options, %zu rows\n", g_pcRows.size());
     }
 
     // MKSM_TRACE_LABELS=1: the front end's Flash clips draw every shape through 0x22F510 (one bitmap, n triangles,

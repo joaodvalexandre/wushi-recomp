@@ -99,7 +99,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    `MKSM_TRACE_ROOM=1` logs every room change (`[mksm-room]`: map number, area, name; the room watcher itself always runs, for the HD pictures).
    `MKSM_TRACE_NODE_LOOP=1` guards the two bone-parent walks against a looping list (`[mksm-nodeloop]`, see `docs/MKSM.md`).
    PC settings live in `settings.ini` beside the game folder (`MKSM_SETTINGS=<file>` names another; environment
-   variables still override it): the pause menu's Game Options has PC rows after the game's own, the main menu's
+   variables still override it): the Select pause menu has a "PC Settings" row after Options (the Game Options box with the PC rows), the main menu's
    Options a "PC Settings" row and page (`MKSM_PC_OPTIONS=0` removes both), with `MKSM_SETTINGS_MENU=1`, F2 opens the
    port's overlay menu (`patches/0076`; a developer's tool, players have the launcher and the game's menus). The front end's label pictures are drawn as text in the game's font (`MKSM_FONT_LABELS=0` keeps
    the pictures; `MKSM_TRACE_LABELS=1` logs each clip bitmap drawn, `[mksm-labels]`: clip, bitmap, CRC, box; `=2` dumps every
