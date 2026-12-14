@@ -3639,3 +3639,23 @@ and bottom. Here:
   scissor is in the box since 2026-12-13, and the overhangs the map names (the HUD's slide-ins from -600 / +600, the
   portrait past 640) are placed off the picture by the edge anchors. Left, optional (step 8): the gallery and Level
   Select walls, artwork fit, a cinematic bars option.
+
+### The rows' labels piled during a screen change
+
+A screen change of the front end closes the side bar (its two hooks come together) and gathers the screen's rows into
+it, then opens it on the next screen with the rows spreading from it (the user: "they bunch up, and then expand
+completely to show the full list of options"). The game's label pictures pile up there, translucent, all on one line
+(checked with `MKSM_FONT_LABELS=0`, shots every quarter second); drawn as text (the font labels) the pile was a jumble
+of words ("Kredits" over "Concept Art" over "Arenas"...).
+
+- `drawLabelText` keeps the label texts of each front-end frame (a frame starts with the render `0x1299E0`): text, left
+  edge, the band of its capitals (20 px from 8 px down a 60 px picture), alpha. A label fades as another one at the
+  same left edge comes over it: whole from 1.1 capital heights apart (the rows' own spacing is 1.15), gone at 0.85,
+  unless it is the more opaque of the two (the highlighted row), or of equals the row highlighted more lately (a short
+  list of the labels that stood out, latest first: back on the main menu, its row), else the first drawn. Compared
+  with the last frame's labels (by text: the rows slide sideways as the bar opens, every other frame) and with those
+  already drawn in this frame (a new screen's first frame; Continue and Quit Game, which move two steps a frame).
+- Checked at 4:3 (main menu to Kontent and back, to Options and back), with `MKSM_TRACE_LABELS=3` (each label text
+  drawn: frame count, text, left, centre, height, alpha, fade): of 1990 front-end frames 3 still had two labels over
+  each other, each for one frame (a screen's first frame meeting a row highlighted before). The closed bar shows the
+  chosen row on the way out ("Kontent", "Options") and the screen's first row drawn on the way in.

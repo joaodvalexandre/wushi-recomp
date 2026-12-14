@@ -3173,6 +3173,79 @@ namespace
     // their y is stretched by 1/k about the middle (240): the picture keeps its proportions, cropped top and bottom,
     // drawn under the clip's own (wide) scissor; so are the screen changes' pictures (isTransitionBitmap).
     // MKSM_WIDE_COVER=0 keeps them in the box.
+    // The rows of a front-end screen are gathered into the side bar as it closes and spread from it as it opens (a
+    // screen change): the game's label pictures pile up there, translucent. Drawn as text the pile is a jumble of
+    // words, so a label text fades as another label at the same left edge comes over it, by the distance of their
+    // capitals in the last frame (whole from 1.1 capital heights apart, the rows' own spacing being 1.15, gone at
+    // 0.85), unless it is the more opaque of the two: the highlighted row, or of equals the row highlighted last
+    // (g_labelLeads, the latest first: back on a screen, its row), else the first drawn. One frame is the front end's
+    // render (0x1299E0).
+    struct LabelMark
+    {
+        std::string text;
+        float left, centre, height;
+        unsigned alpha;
+    };
+    std::vector<LabelMark> g_labelMarks, g_labelMarksLast;
+    std::vector<std::string> g_labelLeads; // the texts of the labels more opaque than the others of their frame, latest first
+    std::chrono::steady_clock::time_point g_labelFrameAt{};
+    void labelFrame()
+    {
+        const LabelMark *lead = nullptr;
+        bool unique = false;
+        for (const LabelMark &m : g_labelMarks)
+            if (!lead || m.alpha > lead->alpha)
+                lead = &m, unique = true;
+            else if (m.alpha == lead->alpha)
+                unique = false;
+        if (lead && unique && (g_labelLeads.empty() || g_labelLeads.front() != lead->text))
+        {
+            g_labelLeads.erase(std::remove(g_labelLeads.begin(), g_labelLeads.end(), lead->text), g_labelLeads.end());
+            g_labelLeads.insert(g_labelLeads.begin(), lead->text);
+            if (g_labelLeads.size() > 8u)
+                g_labelLeads.pop_back();
+        }
+        g_labelMarksLast.swap(g_labelMarks);
+        g_labelMarks.clear();
+        g_labelFrameAt = std::chrono::steady_clock::now();
+    }
+    float labelVisibility(const LabelMark &label)
+    {
+        const auto rank = [](const std::string &t) {
+            return static_cast<size_t>(std::find(g_labelLeads.begin(), g_labelLeads.end(), t) - g_labelLeads.begin());
+        };
+        // o over m: more opaque, or of equals the row highlighted more lately, else the first drawn
+        const auto over = [&](const LabelMark &o, const LabelMark &m, bool earlier) {
+            const size_t ro = rank(o.text), rm = rank(m.text);
+            return o.alpha != m.alpha ? o.alpha > m.alpha : ro != rm ? ro < rm : earlier;
+        };
+        const auto fade = [](const LabelMark &o, const LabelMark &m) {
+            if (std::fabs(o.left - m.left) >= 2.0f)
+                return 1.0f;
+            const float h = std::min(o.height, m.height);
+            return std::clamp((std::fabs(o.centre - m.centre) - 0.85f * h) / (0.25f * h), 0.0f, 1.0f);
+        };
+        float visible = 1.0f;
+        // the labels drawn before it in this frame, where they are now (a new screen's first frame, the fast rows)
+        for (const LabelMark &o : g_labelMarks)
+            if (o.text != label.text && over(o, label, true))
+                visible = std::min(visible, fade(o, label));
+        // all the labels of the last frame (the rows the game draws after it)
+        if (std::chrono::steady_clock::now() - g_labelFrameAt > std::chrono::milliseconds(100))
+            return visible;
+        size_t self = g_labelMarksLast.size();
+        for (size_t i = 0; i < g_labelMarksLast.size() && self == g_labelMarksLast.size(); ++i)
+            if (g_labelMarksLast[i].text == label.text) // the rows slide sideways too: by its text (one per screen)
+                self = i;
+        if (self == g_labelMarksLast.size())
+            return visible;
+        const LabelMark &m = g_labelMarksLast[self];
+        for (size_t i = 0; i < g_labelMarksLast.size(); ++i)
+            if (i != self && over(g_labelMarksLast[i], m, i < self))
+                visible = std::min(visible, fade(g_labelMarksLast[i], m));
+        return visible;
+    }
+
     GuestHook g_backdropHook{0x001299E0u, 0x0012A338u, 0x3C020053u, "the front end's backdrop layers", nullptr, 0u};
     bool g_inBackdrop = false;
     const bool g_wideCover = [] { const char *t = std::getenv("MKSM_WIDE_COVER"); return !(t && std::atoi(t) == 0); }();
@@ -3199,7 +3272,11 @@ namespace
                 return true;
         return false;
     }
-    void backdropBefore(uint8_t *, R5900Context *) { g_inBackdrop = true; }
+    void backdropBefore(uint8_t *, R5900Context *)
+    {
+        g_inBackdrop = true;
+        labelFrame();
+    }
     void backdropAfter(uint8_t *, R5900Context *) { g_inBackdrop = false; }
 
     void scissorBefore(uint8_t *rdram, R5900Context *ctx)
@@ -3504,6 +3581,23 @@ namespace
         const float left = boxLeft + (title ? 5.0f : 4.5f) * k;
         const float top = boxTop + (title ? 5.0f + g_labelTitleNudgeY : 8.0f + g_labelNudgeY) * k;
         const float scale = (title ? g_labelTitleScale : g_labelScale) * k;
+        if (!title)
+        {
+            // the capitals: 20 px high from 8 px down a 60 px picture
+            if (g_labelMarks.size() >= 256u) // labels drawn outside the front end's render: no frames to compare
+                g_labelMarks.clear();
+            const LabelMark mark{text, boxLeft, boxTop + 18.0f * k, 20.0f * k, alpha};
+            const float visible = labelVisibility(mark);
+            g_labelMarks.push_back(mark);
+            static const bool traceAll = [] { const char *t = std::getenv("MKSM_TRACE_LABELS"); return t && std::atoi(t) >= 3; }();
+            if (traceAll) // MKSM_TRACE_LABELS=3: every label text drawn, with the frame's count
+                std::fprintf(stderr, "[mksm-labels] text %zu \"%s\" left %.1f centre %.1f height %.1f alpha %u x %.2f%s\n",
+                             g_labelMarks.size(), text.c_str(), boxLeft, boxTop + 18.0f * k, 20.0f * k, alpha, visible,
+                             visible < 1.0f ? " faded" : "");
+            alpha = static_cast<unsigned>(std::lround(static_cast<float>(alpha) * visible));
+            if (alpha == 0u)
+                return;
+        }
         const unsigned a = std::min(alpha, 128u);
         // the pictures' glow: dark red-brown, wide and faint outside, denser near the letters (font colours: 0x80 is
         // full intensity, the glyphs are modulated by them)
@@ -5791,8 +5885,7 @@ namespace
             g_fontLabels = g_fePc = false;
         if (!installGuestHook(runtime, g_shapeDrawHook, shapeDrawBefore, shapeDrawAfter))
             return;
-        if (g_wide2d && g_wideCover)
-            installGuestHook(runtime, g_backdropHook, backdropBefore, backdropAfter);
+        installGuestHook(runtime, g_backdropHook, backdropBefore, backdropAfter); // the cover and the label frames
         if (wantContinue && g_labelText != 0u && g_feStateWord != 0u)
             installContinue(runtime);
         if ((g_fePc || g_mmOn) && !installGuestHook(runtime, g_screenRenderHook, screenRenderBefore, screenRenderAfter))
