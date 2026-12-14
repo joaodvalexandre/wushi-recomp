@@ -3358,3 +3358,22 @@ the environment still wins): besides the menus and text it sets `MKSM_TEXTURES=c
 and changes nothing; the launcher greys out Aspect ratio, Textures, Button prompts, Scorpion Unfiltered and the hook
 menu while Classic is on. Verified: `MKSM_CLASSIC=1 MKSM_ASPECT=16:9` logs "display aspect 4:3" and "textures
 Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
+
+### The prologue cutscene's slowdown with three characters (2026-12-14)
+
+- Reported by the user: the in-game cutscene of the prologue (Goro's Lair, new game, Liu Kang) slows down while
+  Kung Lao, Liu Kang and Raiden are on screen. Measured (spu2 frame rate, 10 s windows, 16:9): 40-54 fps on the native
+  renderer, the same without the HD pack (45, 42, 35) and on paraLLEl-GS (44, 42, 50, 40): not the renderer's GPU
+  side. `MKSM_PROFILE=host` on the game thread: 43 per cent waiting in `syncVif1Worker` for the VIF1 thread; on the
+  VIF1 thread (`MKSM_PROFILE_THREAD=Vif1Thread`): idle 10 per cent, `GSTextureOverlay::decodeBase` 12, the native
+  renderer's `Submit` 7, `resolveTexture` 7, `WriteCT32` 5.
+- The characters' textures go through the same GS memory in turn, every frame: the native renderer's texture entry
+  (keyed by address and format) saw its pages change, decoded the picture again and uploaded it as a new GPU texture.
+  Each entry now keeps up to 8 earlier pictures by their data's hash (`TexEntry::earlier`, `patches/0102`): one that
+  comes back is used again, without a decode or an upload. After: `decodeBase` gone from the profile, the VIF1
+  thread idle 21 per cent, the cutscene at 49-52 fps (from 31-54); the three characters' textures checked on a
+  screenshot.
+- What is left on the VIF1 thread there (inclusive): VU1 programs 17 per cent, the GS work 51 (`vertexKick` 29 with
+  the native renderer's `Submit` 23, uploads 9, CLUT loads 7.5). Patch 0047's GS thread wraps only backends that take
+  raw GIF packets (paraLLEl-GS); the native renderer's calls run on the VIF1 thread after the VU1 programs. Next: the
+  native renderer's calls queued to a thread of their own, so VU1 and the GS work run side by side.

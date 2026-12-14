@@ -197,7 +197,7 @@ namespace
 
     // ---- rows -------------------------------------------------------------------------------------------------------
 
-    constexpr float kLabelWidth = 210.0f;
+    constexpr float kLabelWidth = 230.0f;
     constexpr float kBoxWidth = 250.0f;
 
     // dim text that wraps at the page's right edge, from where the cursor is
@@ -299,7 +299,8 @@ namespace
         choiceRow("Aspect ratio", "display.aspect",
                   {{"4:3", "4:3 (original)"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"window", "Fill the window"}},
                   classicOn() ? "Classic mode is on: the picture is 4:3."
-                              : "Wider shapes widen the 3D view; the menus and the HUD stay a 4:3 picture in the middle for now.",
+                              : "Wider shapes widen the 3D view. The menus stay a 4:3 picture in the middle; in one-player "
+                                "play the HUD and its prompts keep the screen's corners. Movies stay 4:3.",
                   !classicOn());
         onOffRow("Fullscreen", "display.fullscreen", "F11 switches in the game.");
         choiceRow("Fullscreen mode", "display.fullscreen_mode", {{"borderless", "Borderless window"}, {"exclusive", "Exclusive"}},
@@ -324,13 +325,16 @@ namespace
 
         ImGui::Spacing();
         heading("Quality");
-        choiceRow("Super-sampling", "display.supersampling",
-                  {{"1", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}},
-                  "Smoother edges; GPU intensive.");
         choiceRow("Renderer", "display.renderer",
                   {{"parallel", "paraLLEl-GS (PS2 resolution)"}, {"native", "Native (screen resolution, in development)"}},
-                  "Native draws the game with OpenGL at your screen's resolution; some effects are still missing.");
+                  "Native draws the game with OpenGL at your screen's resolution, as a steady progressive picture, with "
+                  "the HD textures; some effects are still missing.");
         const bool native = g_app.settings.get("display.renderer") == "native";
+        choiceRow("Super-sampling", "display.supersampling",
+                  {{"1", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}},
+                  native ? "For paraLLEl-GS only: the native renderer smooths edges with Resolution 2x."
+                         : "Smoother edges; GPU intensive.",
+                  !native);
         choiceRow("Screen resolution", "display.screen_resolution",
                   {{"native", "Native (the monitor's)"}, {"1280x720", "1280 x 720"}, {"1600x900", "1600 x 900"},
                    {"1920x1080", "1920 x 1080"}, {"2560x1440", "2560 x 1440"}, {"3840x2160", "3840 x 2160"}},
@@ -464,7 +468,7 @@ namespace
         ImGui::Spacing();
         heading("Launcher");
         onOffRow("Close when the game starts", "launcher.close_on_play", nullptr);
-        onOffRow("Open again when the game closes", "launcher.reopen_after_game",
+        onOffRow("Reopen when the game closes", "launcher.reopen_after_game",
                  "The launcher comes back when the game closes, also when Steam started the game.");
         if (restoreButton())
             restoreDefaults({"game.language", "game.classic", "launcher.close_on_play", "launcher.reopen_after_game"});
