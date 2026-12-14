@@ -3392,3 +3392,13 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
   and the picture in them is larger (the 3D work buffer, not the finished frame?): the first recording with the GS
   thread had 3 too, so this may not come from the thread. Open, next session: `PS2X_GS_THREAD=0` with the same
   recording, then `PS2X_NATIVE_TRACE_DISPLAY=1` around the bad frames (which buffer was shown).
+
+## 2026-12-14 (cloud): the launcher's game profile, stage 1
+
+`launcher/src/game_profile.h` (`GameProfile`, `kProfile`) holds the launcher's names for the game: the executable, the
+save's names, the slot file's extension and magic, the repositories and package, the issue page, the report's file names,
+the three environment variables, the launcher's own exe and title. The existing constants are aliases of it; the slot
+magic, the "other disc" messages, the environment names, the report's title and the exe name read it. Verified on
+Linux: `launcher_tests` builds with plain `g++ -std=c++17` (command in `docs/research/2026-12-14-launcher-template.md`)
+and passes, 380 checks before and 391 after (`testGameProfile`); `main.cpp` passes `-fsyntax-only` with raylib and imgui
+(one precedence mistake of mine in a `path / string + ".old"` found that way and fixed). Not built on Windows.

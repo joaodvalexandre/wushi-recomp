@@ -14,6 +14,7 @@
 #include "cd_disc_map.h"
 #include "control_actions.h"
 #include "code_entry.h"
+#include "game_profile.h"
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -250,6 +251,33 @@ namespace
               std::string(mksm_settings::findSetting("mods.mksmhook")->defaultValue) == "0");
         code_entry::Matcher empty;
         CHECK(!empty.feed(1, 0.0));
+    }
+
+    // the game's names in one place (src/game_profile.h): the constants the launcher uses come from it, and a profile
+    // for another game must keep the same shape
+    void testGameProfile()
+    {
+        const launcher::GameProfile &p = launcher::kProfile;
+        CHECK(std::string(launcher::kGameElf) == p.gameElf && std::string(saves::kSaveName) == p.saveName &&
+              std::string(saves::kUsSaveName) == p.otherSaveName &&
+              std::string(saves::kSlotFileExtension) == p.slotFileExtension &&
+              std::string(updates::kRepository) == p.repository && std::string(updates::kPackageName) == p.packageName &&
+              std::string(updates::kHdPackRepository) == p.hdPackRepository &&
+              std::string(support::kIssueUrl) == p.issueUrl);
+        // the shapes the code relies on
+        CHECK(std::strlen(p.slotFileMagic) == 8);                 // written and compared as 8 bytes
+        CHECK(p.slotFileExtension[0] == '.' && std::strlen(p.slotFileExtension) > 1);
+        CHECK(std::string(p.repository).find('/') != std::string::npos);
+        CHECK(std::string(p.hdPackRepository).empty() || std::string(p.hdPackRepository).find('/') != std::string::npos);
+        CHECK(std::string(p.launcherExe).size() > 4 && std::string(p.launcherExe).rfind(".exe") == std::string(p.launcherExe).size() - 4);
+        CHECK(std::string(p.gameElf).find(';') == std::string::npos && std::string(p.gameElf).find('\\') == std::string::npos);
+        CHECK(std::string(p.discDescription).size() > 0 && std::string(p.displayName).size() > 0);
+        CHECK(std::string(p.rootEnvironment) != p.settingsEnvironment);
+        // the slot file's magic really is the profile's
+        std::string magic(p.slotFileMagic);
+        CHECK(magic == "MKSMSLOT");
+        // the boot line check uses the profile's executable
+        CHECK(iso9660::bootExecutable(std::string("BOOT2 = cdrom0:\\") + p.gameElf + ";1") == p.gameElf);
     }
 
     void testBootLine()
@@ -871,6 +899,7 @@ int main()
     std::filesystem::create_directories(scratch);
     testBootLine();
     testCodeEntry();
+    testGameProfile();
     testControls();
     testIso(scratch);
     testSettingsText(scratch);

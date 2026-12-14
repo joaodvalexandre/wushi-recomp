@@ -540,13 +540,13 @@ namespace updates
 
     std::string apiBase()
     {
-        const char *server = std::getenv("WUSHI_UPDATE_SERVER");
+        const char *server = std::getenv(launcher::kProfile.updateServerEnvironment);
         return server && *server ? std::string(server) : std::string("https://api.github.com");
     }
 
     std::string downloadBase()
     {
-        const char *server = std::getenv("WUSHI_UPDATE_SERVER");
+        const char *server = std::getenv(launcher::kProfile.updateServerEnvironment);
         return server && *server ? std::string(server) : std::string("https://github.com");
     }
 
@@ -711,7 +711,7 @@ namespace updates
             std::filesystem::rename(staging / std::filesystem::u8path(entry.path), target, code);
             if (code)
                 return fail("cannot replace " + entry.path + " (is the game running?)");
-            if (target.filename() == "WuShiLauncher.exe")
+            if (target.filename() == launcher::kProfile.launcherExe)
                 m_restart = true;
             else
                 std::filesystem::remove(aside, code);

@@ -4,6 +4,7 @@
 #include "cd_disc_map.h"
 
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <cstdlib>
 #include <system_error>
@@ -68,7 +69,7 @@ namespace launcher
     Paths findPaths(const std::filesystem::path &launcherFolder)
     {
         Paths paths;
-        if (const char *named = std::getenv("MKSM_ROOT"); named && *named)
+        if (const char *named = std::getenv(kProfile.rootEnvironment); named && *named)
             paths.root = std::filesystem::path(named);
         else
         {
@@ -88,7 +89,7 @@ namespace launcher
                 paths.root = launcherFolder;
         }
         paths.game = paths.root / "game";
-        if (const char *named = std::getenv("MKSM_SETTINGS"); named && *named)
+        if (const char *named = std::getenv(kProfile.settingsEnvironment); named && *named)
             paths.settings = std::filesystem::path(named);
         else
             paths.settings = paths.root / "settings.ini";
@@ -110,7 +111,7 @@ namespace launcher
         {
             if (why)
                 *why = "The game folder holds another disc (" + (boot.empty() ? std::string("unknown") : boot) +
-                       "); this port runs the PAL disc SLES-53524.";
+                       "); this port runs " + std::string(kProfile.discDescription) + ".";
             return false;
         }
         if (!isFile(game / kGameElf))
@@ -228,7 +229,7 @@ namespace launcher
         if (boot != kGameElf)
         {
             error = "This is another disc (" + (boot.empty() ? std::string("unknown") : boot) +
-                    "). The port needs the PAL disc, SLES-53524.";
+                    "). The port needs " + std::string(kProfile.discDescription) + ".";
             return false;
         }
         {
@@ -335,7 +336,8 @@ namespace launcher
         const std::wstring runner = paths.runner.wstring();
         std::wstring command = L"\"" + runner + L"\" \"" + (paths.game / kGameElf).wstring() + L"\"";
         if (paths.settings != paths.root / "settings.ini")
-            SetEnvironmentVariableW(L"MKSM_SETTINGS", paths.settings.wstring().c_str());
+            SetEnvironmentVariableW(std::wstring(kProfile.settingsEnvironment, kProfile.settingsEnvironment + std::strlen(kProfile.settingsEnvironment)).c_str(),
+                                    paths.settings.wstring().c_str());
         // the game's console output goes to logs\game.log (for bug reports), without a console window
         std::error_code code;
         std::filesystem::create_directories(paths.root / "logs", code);

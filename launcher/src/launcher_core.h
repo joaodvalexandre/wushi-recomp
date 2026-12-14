@@ -1,6 +1,7 @@
 // The launcher's model: where the game is, its settings file, the install from a disc image, starting the game.
 #pragma once
 
+#include "game_profile.h"
 #include "iso9660.h"
 
 #include <atomic>
@@ -12,7 +13,7 @@
 
 namespace launcher
 {
-    constexpr const char *kGameElf = "SLES_535.24"; // the PAL disc's executable (docs/MKSM.md)
+    constexpr const char *kGameElf = kProfile.gameElf; // the PAL disc's executable (docs/MKSM.md)
     constexpr const char *kVersion = "0.1.1";
 
     struct Paths
