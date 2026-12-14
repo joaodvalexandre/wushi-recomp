@@ -163,8 +163,8 @@ the host: `patches/0079`), removed when the section is done. The window title is
   secret found in Story Mode and a save unlock it for every save.
 - [ ] **Difficulties Easy, Normal, Hard and Monk** - part (the game's own levels; Monk is new), always offered
   when starting a campaign or Survival.
-- [ ] **Enhancements menu** (main menu, and in the Select pause menu just below the settings): dialogue restoration,
-  cinematic bars, Enhanced Camera - new.
+- [ ] **Enhancements menu** (main menu, and in the Select pause menu just below the settings): cinematic
+  bars, Enhanced Camera - new.
 - [ ] **Cutscenes without the letterbox** (added 2026-12-14, the user's request) - new. A setting (launcher and PC rows,
   off in Classic mode) that removes the black bars of the in-game cutscenes, so the scene fills the picture (with a
   wide aspect, the whole width). First find how the game draws them (fills over the 3D at the end of the frame, or a
@@ -200,8 +200,6 @@ the host: `patches/0079`), removed when the section is done. The window title is
 - [x] ~~**A shorter screen title over the delete box**~~ (added 2026-12-10, the user's request) - done: while the
   delete box is up, the title at the top of the screen reads "Delete Game" (port string `delete_screen_title`); the
   box keeps "Delete saved game?".
-- [ ] **Restored missing and unused dialogue** (original recordings only, optional) - new, research (sound banks,
-  triggers).
 - [ ] **Photo Mode** in the campaign and Survival, solo and Ko-op (not in Versus or Fatality scenes) - new. From the
   Select pause menu: left stick moves, right stick turns, triggers zoom, two buttons raise and lower; accept takes a
   photo, one button hides the controls, back returns to the pause menu; an options page (filter, intensity,
@@ -236,6 +234,13 @@ the host: `patches/0079`), removed when the section is done. The window title is
 - [x] ~~**Language choice in the settings menu**~~ - done (2026-12-13): the launcher's Language row lists the disc
   languages and the packs found in `Packs/lang`; the language is chosen there only, no in-game row (the user, 2026-12-14).
 - [ ] **Separate text and voice languages** - new; voice language from the disc's sets, independent of the text.
+- [ ] **Subtitles for the game and its cutscenes** (added 2026-12-14, the user's request) - new, research first. The
+  spoken lines shown as text: the in-game cutscenes, the movies (Sofdec, `patches/0072`) and the lines spoken in play
+  (Raiden's hints, the bosses, the characters' combat lines), in the game's font at the bottom of the picture, in the
+  chosen text language (English first; the text packs can carry them). A setting (launcher and PC rows, off in Classic
+  mode). First find whether the disc already has the lines as text (the text tables of each language, the cutscene
+  scripts) and how a line is started (the sound or stream call, its id), so each subtitle shows while its line plays;
+  lines without text need a transcript, kept as a pack of id = text lines.
 
 ## 6. Game versions
 
