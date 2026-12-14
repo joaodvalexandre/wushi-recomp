@@ -3475,3 +3475,11 @@ magic, the "other disc" messages, the environment names, the report's title and 
 Linux: `launcher_tests` builds with plain `g++ -std=c++17` (command in `docs/research/2026-12-14-launcher-template.md`)
 and passes, 380 checks before and 391 after (`testGameProfile`); `main.cpp` passes `-fsyntax-only` with raylib and imgui
 (one precedence mistake of mine in a `path / string + ".old"` found that way and fixed). Not built on Windows.
+
+## 2026-12-14 (cloud): the VU translator on Linux, and its way into PS2Recomp
+
+`docs/research/2026-12-14-vu-translator-upstream.md`: what is generic, the design (a directory of its own in the fork,
+one `ps2x_add_vu_translation` CMake function, one `ps2xInstallVuTranslation` call with `PS2X_VU*` names), and the
+discovery step for a second game. Measured: `tools/vu1gen` built with GCC 13 as a project of its own passes `vu1n_tests`
+(44 cases, 2172 checks) once the targets have `-msse4.1 -frounding-math -ffp-contract=off` (without the rounding flag GCC
+folds a denormal multiply-add with round-to-nearest and one check fails). `scripts/linux-tests.sh` runs it now.

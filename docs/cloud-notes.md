@@ -59,3 +59,9 @@ Stage 1 of the `GameProfile` is done and tested on Linux (391 checks, the comman
 `launcher_tests`), then start the launcher: nothing should look or behave differently (same title, same Steam shortcut, the
 update check and the support report use the same names; the `.mksmslot` export and import still work). Stages 2 to 5 are
 designed in the note, not done.
+
+## Task 40: the VU translator into the fork's tree, design and first step (branch `cloud/2026-12-14-vu-translator`, from `vu1-native`)
+Done on Linux: `cmake -S tools/vu1gen -B /tmp/vubuild -G Ninja && cmake --build /tmp/vubuild && /tmp/vubuild/vu1gen/vu1n_tests`
+prints `44 cases, 2172 checks, 0 failed checks`. Windows check: `scripts\build.cmd` still builds (only a GCC/Clang branch
+of `tools/vu1gen/cmake/targets.cmake` changed) and `scripts\build.cmd -Tests` still runs `vu1n_tests`. The move into the
+fork is designed, not done (see the note's order of work).
