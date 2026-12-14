@@ -38,3 +38,10 @@ include directory added to `launcher/CMakeLists.txt`). Windows check: `scripts\b
 and runs `launcher_tests`: the settings checks must pass), then run the game: `logs\run_err.log` shows the
 `[mksm] settings: <path> (N changed from their defaults)` line as before; change a setting in the F2 menu or the
 launcher, restart: it is kept, and `settings.ini` keeps its text and its order.
+
+## Task 38: review of the native renderer (branch `cloud/2026-12-14-native-review`, on task 37's branch, `patches/0118`)
+Research note `docs/research/2026-12-14-native-renderer-review.md`; code change small (rules moved to
+`gs_native_rules.h`, `m_traceNow` atomic), 579/579 on Linux. Windows check: build, run with `PS2X_GS_BACKEND=native`:
+the picture is as before (the moved rules are the same arithmetic; `glFactor` now goes through `GSNative::blendInput`).
+Open for a Windows measure: finding 1 (GPU memory growth with the HD pack over a long session) and 2 (the frame time
+with DATE draws at 2x).

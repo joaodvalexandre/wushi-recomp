@@ -468,7 +468,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    precedence, `MKSM_SETTINGS`) become a PS2Recomp header and source where the game registers its own table; the
    MKSM table stays in `src/`. Keep `launcher/` and `tools/tests/settings_ini_test.cpp` building (the launcher shares
    the table). A patch with tests; the behaviour byte for byte the same (the file's text as written today).
-38. [ ] **Review of the native renderer (`patches/0102`), no GPU needed.** Read `gs_native_backend.cpp`,
+38. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-native-review`, on task 37's branch, `patches/0118`, `docs/research/2026-12-14-native-renderer-review.md`; needs a Windows build) Review of the native renderer (`patches/0102`), no GPU needed.** Read `gs_native_backend.cpp`,
    `gs_native_rules.h` and the `ps2_runtime.cpp` part of the patch. Look for: thread safety between `Submit` (the
    game's producer thread) and `Present` (the window thread), including the new HD loader thread and the shared
    `HdImage`s; GL state given back to raylib after `Present`; the per-target field parity (`renderParity`, the first

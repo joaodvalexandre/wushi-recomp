@@ -3447,3 +3447,13 @@ named in two comments of `0026` (it is the game module's setting that drives the
   one the old header produced (`cmp` of the output). One test of that file checked for the word "nothing" in the whole
   text, which a comment holds ("none for nothing"): it now checks "nothing.here". NOT compiled or run here: `z_settings.cpp`,
   the launcher (Windows).
+
+## 2026-12-14 (cloud): review of the native renderer (`patches/0118`)
+
+Read `gs_native_backend.cpp` and `gs_native_rules.h` in full on the points of the task: no data race between `Submit` and
+`Present` apart from the diagnostic flag `m_traceNow` (now atomic), the HD loader's hand-over, texture eviction, the
+shared scratch texture, the GL state given back, the field vote, the integer maths: all as they should be. Moved into
+`gs_native_rules.h` with tests (579 of 579 pass on Linux): `blendInput`, `storedAlpha` / `dateBit7` (all 256 alphas: the
+read-back bit 7 equals the GS's), `FieldVote`. Findings not fixed (details and Windows measures in the research
+note): the HD pictures' GL textures are never released (memory grows over a session), a DATE draw copies the whole
+target, alpha above 128 saturates in the blend, 32-bit depth in a float loses 8 bits, target memory at 8x.

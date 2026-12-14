@@ -1,0 +1,217 @@
+diff --git a/ps2xRuntime/include/runtime/gs/gs_native_rules.h b/ps2xRuntime/include/runtime/gs/gs_native_rules.h
+index 1dc76ae..91f3ea5 100644
+--- a/ps2xRuntime/include/runtime/gs/gs_native_rules.h
++++ b/ps2xRuntime/include/runtime/gs/gs_native_rules.h
+@@ -96,6 +96,73 @@ namespace GSNative
+         return out;
+     }
+ 
++    // MKSM: which input the fixed-function blend takes a factor from. The source alpha the blend uses is the second
++    // output of the fragment shader (dual-source blending: the alpha before FBA changes the one written), the
++    // destination alpha is the target's own, and FIX is the blend constant.
++    enum class BlendInput : uint8_t
++    {
++        Zero,
++        One,
++        Src1Alpha,
++        DstAlpha,
++        ConstantAlpha,
++        OneMinusSrc1Alpha,
++        OneMinusDstAlpha,
++        OneMinusConstantAlpha,
++    };
++
++    inline BlendInput blendInput(Factor f, Source c)
++    {
++        switch (f)
++        {
++        case Factor::Zero:
++            return BlendInput::Zero;
++        case Factor::One:
++            return BlendInput::One;
++        case Factor::C:
++            return c == Source::As ? BlendInput::Src1Alpha : c == Source::Ad ? BlendInput::DstAlpha
++                                                                              : BlendInput::ConstantAlpha;
++        case Factor::OneMinusC:
++            return c == Source::As   ? BlendInput::OneMinusSrc1Alpha
++                   : c == Source::Ad ? BlendInput::OneMinusDstAlpha
++                                     : BlendInput::OneMinusConstantAlpha;
++        }
++        return BlendInput::One;
++    }
++
++    // The target keeps the alpha as value / 128 in an 8-bit channel (128 and up, the GS's bit 7, is 255, as the
++    // channel saturates at 1.0). The destination alpha test (DATE) reads bit 7 back from that: a stored value above
++    // 254 (the shader's `a * 255 > 254`).
++    inline uint8_t storedAlpha(uint32_t alpha)
++    {
++        const uint32_t scaled = (std::min<uint32_t>(alpha, 255u) * 255u + 64u) / 128u; // rounded, as the GPU does
++        return static_cast<uint8_t>(std::min<uint32_t>(scaled, 255u));
++    }
++
++    inline bool dateBit7(uint8_t stored)
++    {
++        return stored > 254u;
++    }
++
++    // The field a buffer's pictures are for: each new picture shown votes with the field it was first shown on; the
++    // majority wins (a tie is field 0), and the counts are halved above 4096 so that a change of rhythm is followed.
++    struct FieldVote
++    {
++        uint32_t votes[2] = {0, 0};
++        uint32_t parity = 0;
++
++        uint32_t vote(uint32_t field)
++        {
++            if (++votes[field & 1u] > 4096u)
++            {
++                votes[0] /= 2u;
++                votes[1] /= 2u;
++            }
++            parity = votes[1] > votes[0] ? 1u : 0u;
++            return parity;
++        }
++    };
++
+     // The size of a page (8 KB) of a pixel format, in pixels.
+     inline void pageSize(uint32_t psm, uint32_t &width, uint32_t &height)
+     {
+diff --git a/ps2xRuntime/src/lib/gs/gs_native_backend.cpp b/ps2xRuntime/src/lib/gs/gs_native_backend.cpp
+index 0e67a68..977d3dc 100644
+--- a/ps2xRuntime/src/lib/gs/gs_native_backend.cpp
++++ b/ps2xRuntime/src/lib/gs/gs_native_backend.cpp
+@@ -269,7 +269,7 @@ void main()
+     if (uDate >= 0)
+     {
+         // the alpha is kept as value/128: 128 and up (bit 7 set) is stored as 1.0, 127 as 253/255
+-        bool bit7 = texelFetch(uDst, ivec2(gl_FragCoord.xy), 0).a * 255.0 > 254.0;
++        bool bit7 = texelFetch(uDst, ivec2(gl_FragCoord.xy), 0).a * 255.0 > 254.0; // GSNative::dateBit7
+         if (bit7 != (uDate != 0))
+             discard;
+     }
+@@ -702,8 +702,7 @@ void main()
+             GLuint tex = 0;
+             bool drawn = false; // drawn into or written by a transfer; else read from memory at each picture
+             uint64_t drawGen = 0, shownGen = ~0ull; // draws into it; the draws it had when first shown
+-            uint32_t parity = 0;                    // the field its pictures are for (the vote's majority)
+-            uint32_t fieldVotes[2] = {0, 0};        // the fields its new pictures were first shown on
++            GSNative::FieldVote field;              // the field its pictures are for (the majority of the fields its new pictures were first shown on)
+         };
+         struct GlDepth
+         {
+@@ -748,7 +747,7 @@ void main()
+         bool m_loggedFormat[64] = {};
+         bool m_traceDisplay = false; // PS2X_NATIVE_TRACE_DISPLAY: each change of the shown buffer and display
+         uint64_t m_lastDispfb = 0, m_lastDisplay = 0, m_lastSmode2 = 0;
+-        bool m_traceNow = false;     // PS2X_NATIVE_TRACE=<picture>: the draws of that picture
++        std::atomic<bool> m_traceNow{false}; // PS2X_NATIVE_TRACE=<picture>: the draws of that picture (set by Present, read by Submit)
+         uint64_t m_presents = 0;
+         uint64_t m_traceAt = 0;
+         int m_fieldShift = 1; // PS2X_NATIVE_FIELD_SHIFT: 1 the fields lined up (progressive), 0 not, -1 the other way
+@@ -1560,16 +1559,16 @@ void main()
+ 
+     GLenum glFactor(GSNative::Factor f, GSNative::Source c)
+     {
+-        switch (f)
++        switch (GSNative::blendInput(f, c))
+         {
+-        case GSNative::Factor::Zero: return kZero;
+-        case GSNative::Factor::One: return kOne;
+-        case GSNative::Factor::C:
+-            return c == GSNative::Source::As ? kSrc1Alpha : c == GSNative::Source::Ad ? kDstAlpha : kConstantAlpha;
+-        case GSNative::Factor::OneMinusC:
+-            return c == GSNative::Source::As   ? kOneMinusSrc1Alpha
+-                   : c == GSNative::Source::Ad ? kOneMinusDstAlpha
+-                                               : kOneMinusConstantAlpha;
++        case GSNative::BlendInput::Zero: return kZero;
++        case GSNative::BlendInput::One: return kOne;
++        case GSNative::BlendInput::Src1Alpha: return kSrc1Alpha;
++        case GSNative::BlendInput::DstAlpha: return kDstAlpha;
++        case GSNative::BlendInput::ConstantAlpha: return kConstantAlpha;
++        case GSNative::BlendInput::OneMinusSrc1Alpha: return kOneMinusSrc1Alpha;
++        case GSNative::BlendInput::OneMinusDstAlpha: return kOneMinusDstAlpha;
++        case GSNative::BlendInput::OneMinusConstantAlpha: return kOneMinusConstantAlpha;
+         }
+         return kOne;
+     }
+@@ -1953,14 +1952,9 @@ void main()
+                     if (t.shownGen != t.drawGen)
+                     {
+                         t.shownGen = t.drawGen;
+-                        if (++t.fieldVotes[request.field & 1u] > 4096u)
+-                        {
+-                            t.fieldVotes[0] /= 2u;
+-                            t.fieldVotes[1] /= 2u;
+-                        }
+-                        t.parity = t.fieldVotes[1] > t.fieldVotes[0] ? 1u : 0u;
++                        t.field.vote(request.field);
+                     }
+-                    shift = (t.parity ? -0.25f : 0.25f) * t.sy * float(m_fieldShift);
++                    shift = (t.field.parity ? -0.25f : 0.25f) * t.sy * float(m_fieldShift);
+                 }
+                 m_gl.Disable(kScissorTest);
+                 m_gl.Disable(kBlend);
+diff --git a/ps2xTest/src/ps2_gs_tests.cpp b/ps2xTest/src/ps2_gs_tests.cpp
+index f5534ad..72fa3f2 100644
+--- a/ps2xTest/src/ps2_gs_tests.cpp
++++ b/ps2xTest/src/ps2_gs_tests.cpp
+@@ -6834,6 +6834,59 @@ void register_ps2_gs_tests()
+             t.IsTrue(r.height == 448 && !r.fieldBuffer, "interlaced frame: 448 lines");
+         });
+ 
++        // MKSM: the review of the native backend (docs/research/2026-12-14-native-renderer-review.md)
++        tc.Run("native backend: the blend factor's input", [](TestCase &t)
++        {
++            using namespace GSNative;
++            t.IsTrue(blendInput(Factor::Zero, Source::As) == BlendInput::Zero && blendInput(Factor::One, Source::Fix) == BlendInput::One,
++                     "zero and one do not depend on C");
++            t.IsTrue(blendInput(Factor::C, Source::As) == BlendInput::Src1Alpha, "As: the dual-source alpha, before FBA");
++            t.IsTrue(blendInput(Factor::C, Source::Ad) == BlendInput::DstAlpha, "Ad: the target's alpha");
++            t.IsTrue(blendInput(Factor::C, Source::Fix) == BlendInput::ConstantAlpha, "FIX: the blend constant");
++            t.IsTrue(blendInput(Factor::OneMinusC, Source::As) == BlendInput::OneMinusSrc1Alpha, "1 - As");
++            t.IsTrue(blendInput(Factor::OneMinusC, Source::Ad) == BlendInput::OneMinusDstAlpha, "1 - Ad");
++            t.IsTrue(blendInput(Factor::OneMinusC, Source::Fix) == BlendInput::OneMinusConstantAlpha, "1 - FIX");
++            // (Cs - Cd) * As + Cd is the usual alpha blend: source colour times As, destination times 1 - As
++            const Blend usual = blendOf(0u | (1u << 2) | (0u << 4) | (1u << 6));
++            t.IsTrue(blendInput(usual.src, usual.c) == BlendInput::Src1Alpha &&
++                         blendInput(usual.dst, usual.c) == BlendInput::OneMinusSrc1Alpha,
++                     "the usual blend reads the dual-source alpha on both sides");
++        });
++
++        tc.Run("native backend: the stored alpha and the destination alpha test agree for every alpha", [](TestCase &t)
++        {
++            bool agree = true, monotonic = true;
++            uint8_t previous = 0;
++            for (uint32_t alpha = 0; alpha < 256u; ++alpha)
++            {
++                const uint8_t stored = GSNative::storedAlpha(alpha);
++                agree = agree && GSNative::dateBit7(stored) == (alpha >= 128u);
++                monotonic = monotonic && stored >= previous;
++                previous = stored;
++            }
++            t.IsTrue(agree, "bit 7 read from the stored alpha is the GS's bit 7, for 0 to 255");
++            t.IsTrue(monotonic, "the stored alpha never decreases");
++            t.Equals(static_cast<int>(GSNative::storedAlpha(127)), 253, "127 is stored as 253 (just under the threshold)");
++            t.Equals(static_cast<int>(GSNative::storedAlpha(128)), 255, "128 is stored as 255");
++            t.IsTrue(!GSNative::dateBit7(254) && GSNative::dateBit7(255), "the threshold: above 254");
++        });
++
++        tc.Run("native backend: the field vote", [](TestCase &t)
++        {
++            GSNative::FieldVote v;
++            t.Equals(v.vote(1), 1u, "the first picture decides");
++            t.Equals(v.vote(0), 0u, "a tie is field 0");
++            t.Equals(v.vote(1), 1u, "the majority");
++            t.Equals(v.vote(3), 1u, "the field's low bit counts");
++            for (int i = 0; i < 20; ++i)
++                v.vote(0);
++            t.Equals(v.parity, 0u, "a change of rhythm is followed");
++            GSNative::FieldVote w;
++            for (int i = 0; i < 4097; ++i)
++                w.vote(1);
++            t.IsTrue(w.votes[1] == 2048u && w.votes[0] == 0u && w.parity == 1u, "the counts are halved above 4096");
++        });
++
+         tc.Run("native backend: the texture functions", [](TestCase &t)
+         {
+             const uint32_t f[4] = {0x80, 0x40, 0xFF, 0x40};
