@@ -3377,3 +3377,18 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
   the native renderer's `Submit` 23, uploads 9, CLUT loads 7.5). Patch 0047's GS thread wraps only backends that take
   raw GIF packets (paraLLEl-GS); the native renderer's calls run on the VIF1 thread after the VU1 programs. Next: the
   native renderer's calls queued to a thread of their own, so VU1 and the GS work run side by side.
+- **The native renderer on a thread of its own** (`patches/0114`, `CreateThreadedCookedGSBackend`): its calls (primitives,
+  uploads, CLUT loads, vertical blanks, picture settings, VRAM writes) are queued with copies of their data and run in
+  order on a `GsThread`; the calls that return data (and Initialize, Reset) wait for their turn, so the backend only
+  runs there; Present stays on the window thread. `PS2X_GS_THREAD=0` keeps it on the VIF1 thread. Result in the
+  cutscene: 60, 60, 60, 59 fps (10 s windows), the VIF1 thread idle 40 per cent; Wu Shi Map 06 at 60.
+- **A frame shown before it was drawn.** With the drawing queued, the game could switch DISPFB while the GS thread
+  still drew the frame's last steps (the letterbox bars and the glow): the window showed the unfinished buffer for one
+  frame (the user saw the bars vanish for a split second; caught at 0.1 s screenshots, 3 frames in 270). Taking the
+  display from the vertical blanks in the command stream instead was wrong (they come before the game's flip, so each
+  buffer was paired with the other field: the whole picture flickered, 139 frames in 258; reverted). Now a write to a
+  privileged GS register (not CSR) waits for the GS thread to finish what it was given (`PS2Memory::setGsIdleWait`,
+  `GSRasterBackend::WaitIdle`, free when nothing is queued). Result: 3 frames in 250 still show the 3D without the bars,
+  and the picture in them is larger (the 3D work buffer, not the finished frame?): the first recording with the GS
+  thread had 3 too, so this may not come from the thread. Open, next session: `PS2X_GS_THREAD=0` with the same
+  recording, then `PS2X_NATIVE_TRACE_DISPLAY=1` around the bad frames (which buffer was shown).

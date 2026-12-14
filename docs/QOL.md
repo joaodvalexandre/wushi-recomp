@@ -152,7 +152,10 @@ the host: `patches/0079`), removed when the section is done. The window title is
   when starting a campaign or Survival.
 - [ ] **Enhancements menu** (main menu, and in the Select pause menu just below the settings): dialogue restoration,
   cinematic bars, Enhanced Camera - new.
-- [ ] **Optional cinematic bars** - new.
+- [ ] **Cutscenes without the letterbox** (added 2026-12-14, the user's request) - new. A setting (launcher and PC rows,
+  off in Classic mode) that removes the black bars of the in-game cutscenes, so the scene fills the picture (with a
+  wide aspect, the whole width). First find how the game draws them (fills over the 3D at the end of the frame, or a
+  narrowed 3D view: then the view is widened back too, not only the bars skipped); the movies are not touched.
 - [ ] **Ten pages of save slots** - new; the game shows one page of nine slots in one save directory.
 - [x] ~~**Saved games kept loaded**~~ (added 2026-12-10, the user's request) - done another way: the card answers at once
   here, the time went into the checks' waits for the console's card (10 and 20 vertical blanks before each step, 60
