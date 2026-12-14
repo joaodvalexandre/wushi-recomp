@@ -3392,3 +3392,21 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
   and the picture in them is larger (the 3D work buffer, not the finished frame?): the first recording with the GS
   thread had 3 too, so this may not come from the thread. Open, next session: `PS2X_GS_THREAD=0` with the same
   recording, then `PS2X_NATIVE_TRACE_DISPLAY=1` around the bad frames (which buffer was shown).
+
+## 2026-12-14 (cloud): a function hook API in the runtime (`patches/0115`)
+
+- `PS2Runtime::hookFunction({address, end, firstWord, name, before, after})`: checks the first word (a wrong disc
+  region or release: `[ps2x-hook] <name> not found at 0x..` and false), wraps the function with its resume entries
+  (`replaceFunctionWithResumes`, `patches/0075`), runs `before` once at the entry and `after` once when the call that
+  entered at the start returns; a resume through a resume entry runs neither again. The table holds plain function
+  pointers, so each hook takes one of a pool of 128 trampolines (a template on the slot number). A function hooked
+  again is wrapped again (the later hook outside), as the override module's `glyph` and `text flush` hooks (same
+  address) relied on. Tests in `ps2xTest` (2): once per outer call across a vsync suspend/resume, a wrong first
+  word, no function, an address outside RAM, no callbacks. Verified on Linux: 571 of 571 pass, the three IOP suites pass.
+- `src/mksm_overrides.cpp`: `installGuestHook(runtime, hook, before, after)` calls it; the 47 `hookedCall<B, A, &H>`
+  installs became `installGuestHook(runtime, H, B, A)`, the `hookedCall` template is gone. The hooks with their own
+  wrapper (`dialogFrame`, `optionsOverlayWrapper`, `playerControl`, `cameraUpdate`) stay on the old path.
+  `GuestHook::installed` replaces the `.original` test of `installMenuControls`. NOT compiled or run here.
+- Also found: the Linux test build (CPU backend) failed to compile `ps2_runtime.cpp` since `patches/0102`: `run()`
+  called `NativeGSResolution` / `NativeGSSetPictureSize`, declared only in the GPU build; now under `PS2X_GS_PARALLEL`
+  (in `0115`).

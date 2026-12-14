@@ -262,6 +262,7 @@ namespace
         const char *name;
         PS2Runtime::RecompiledFunction original;
         uint32_t pendingReturn;
+        bool installed = false; // set by either installGuestHook
     };
 
     bool installGuestHook(PS2Runtime &runtime, GuestHook &hook, PS2Runtime::RecompiledFunction wrapper)
@@ -277,6 +278,24 @@ namespace
             std::fprintf(stderr, "[mksm] %s could not be wrapped\n", hook.name);
             return false;
         }
+        hook.installed = true;
+        return true;
+    }
+
+    // A hook of before/after callbacks: the runtime's hookFunction (patches/0115) wraps the function and runs them
+    bool installGuestHook(PS2Runtime &runtime, GuestHook &hook, void (*before)(uint8_t *, R5900Context *),
+                          void (*after)(uint8_t *, R5900Context *))
+    {
+        PS2Runtime::FunctionHook request;
+        request.address = hook.address;
+        request.end = hook.end;
+        request.firstWord = hook.firstWord;
+        request.name = hook.name;
+        request.before = before;
+        request.after = after;
+        if (!runtime.hookFunction(request))
+            return false;
+        hook.installed = true;
         return true;
     }
 
@@ -1018,22 +1037,6 @@ namespace
         return true;
     }
 
-    template <void (*Before)(uint8_t *, R5900Context *), void (*After)(uint8_t *, R5900Context *), GuestHook *Hook>
-    void hookedCall(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
-    {
-        if (ctx->pc == Hook->address)
-        {
-            Hook->pendingReturn = getRegU32(ctx, 31);
-            Before(rdram, ctx);
-        }
-        Hook->original(rdram, ctx, runtime);
-        if (Hook->pendingReturn != 0u && ctx->pc == Hook->pendingReturn)
-        {
-            Hook->pendingReturn = 0u;
-            After(rdram, ctx);
-        }
-    }
-
     // Square deletes the highlighted saved game on the Load Game screen, after the game's own No/Yes dialog. The front
     // end's screens are C++ objects (virtual table at +0x38; +0x14 next screen, +0x18 transition: 0 idle, 1 back,
     // 2 forward; +0x34 selected row; +0x3C entry delay, 0 when the input is live). Load Game is the object at
@@ -1265,12 +1268,9 @@ namespace
     {
         if (const char *classic = std::getenv("MKSM_CLASSIC"); classic && *classic == '1')
             return; // Classic mode: Load Game as the game made it
-        installGuestHook(runtime, g_loadGameInputHook,
-                         hookedCall<beforeLoadGameInput, afterLoadGameInput, &g_loadGameInputHook>);
-        installGuestHook(runtime, g_confirmDialogInputHook,
-                         hookedCall<beforeConfirmDialogInput, afterConfirmDialogInput, &g_confirmDialogInputHook>);
-        installGuestHook(runtime, g_loadGameFooterHook,
-                         hookedCall<beforeLoadGameFooter, afterLoadGameFooter, &g_loadGameFooterHook>);
+        installGuestHook(runtime, g_loadGameInputHook, beforeLoadGameInput, afterLoadGameInput);
+        installGuestHook(runtime, g_confirmDialogInputHook, beforeConfirmDialogInput, afterConfirmDialogInput);
+        installGuestHook(runtime, g_loadGameFooterHook, beforeLoadGameFooter, afterLoadGameFooter);
     }
 
     void replaceSbrk(PS2Runtime &runtime)
@@ -3171,12 +3171,10 @@ namespace
         }
         writeU32(rdram, g_pcRowTable + rows * 8u, 0xFFFFFFFFu);
         writeU32(rdram, g_pcRowTable + rows * 8u + 4u, 0u);
-        if (!installGuestHook(runtime, g_optionEventHook,
-                              hookedCall<optionEventBefore, optionEventAfter, &g_optionEventHook>) ||
-            !installGuestHook(runtime, g_optionDrawHook, hookedCall<optionDrawBefore, optionDrawAfter, &g_optionDrawHook>) ||
-            !installGuestHook(runtime, g_optionDescriptionHook,
-                              hookedCall<optionDescriptionBefore, optionDescriptionAfter, &g_optionDescriptionHook>) ||
-            !installGuestHook(runtime, g_listDrawHook, hookedCall<listDrawBefore, listDrawAfter, &g_listDrawHook>))
+        if (!installGuestHook(runtime, g_optionEventHook, optionEventBefore, optionEventAfter) ||
+            !installGuestHook(runtime, g_optionDrawHook, optionDrawBefore, optionDrawAfter) ||
+            !installGuestHook(runtime, g_optionDescriptionHook, optionDescriptionBefore, optionDescriptionAfter) ||
+            !installGuestHook(runtime, g_listDrawHook, listDrawBefore, listDrawAfter))
             return;
         writeU32(rdram, kOptionListRows, g_pcRowTable);
         std::fprintf(stderr, "[mksm] Game Options: %zu PC rows after the game's six\n", g_pcRows.size());
@@ -4946,10 +4944,9 @@ namespace
         const char *flag = std::getenv("MKSM_CONTINUE");
         if (flag && *flag == '0')
             return;
-        g_mmOn = installGuestHook(runtime, g_mainUpdateHook,
-                                  hookedCall<mainUpdateBefore, mainUpdateAfter, &g_mainUpdateHook>) &&
-                 installGuestHook(runtime, g_slotLoadHook, hookedCall<slotLoadBefore, slotLoadAfter, &g_slotLoadHook>) &&
-                 installGuestHook(runtime, g_slotSaveHook, hookedCall<slotSaveBefore, slotSaveAfter, &g_slotSaveHook>);
+        g_mmOn = installGuestHook(runtime, g_mainUpdateHook, mainUpdateBefore, mainUpdateAfter) &&
+                 installGuestHook(runtime, g_slotLoadHook, slotLoadBefore, slotLoadAfter) &&
+                 installGuestHook(runtime, g_slotSaveHook, slotSaveBefore, slotSaveAfter);
         if (g_mmOn)
             std::fprintf(stderr, "[mksm] main menu: a Continue row\n");
     }
@@ -5633,12 +5630,12 @@ namespace
             return;
         const char *frameMode = std::getenv("MKSM_FRAME_MODE"); // opt-in: the front end's 2D is laid out for fields
         if (frameMode && std::strcmp(frameMode, "1") == 0)
-            installGuestHook(runtime, g_displaySetupHook, hookedCall<displaySetupBefore, noAfter, &g_displaySetupHook>);
+            installGuestHook(runtime, g_displaySetupHook, displaySetupBefore, noAfter);
         const bool ok =
-            installGuestHook(runtime, g_projectionHook, hookedCall<projectionBefore, noAfter, &g_projectionHook>) &&
-            installGuestHook(runtime, g_screenCopyHook, hookedCall<screenCopyBefore, noAfter, &g_screenCopyHook>) &&
-            installGuestHook(runtime, g_rotatedCopyHook, hookedCall<screenCopyBefore, noAfter, &g_rotatedCopyHook>) &&
-            installGuestHook(runtime, g_textFlushHook, hookedCall<textFlushBefore, textFlushAfter, &g_textFlushHook>);
+            installGuestHook(runtime, g_projectionHook, projectionBefore, noAfter) &&
+            installGuestHook(runtime, g_screenCopyHook, screenCopyBefore, noAfter) &&
+            installGuestHook(runtime, g_rotatedCopyHook, screenCopyBefore, noAfter) &&
+            installGuestHook(runtime, g_textFlushHook, textFlushBefore, textFlushAfter);
         std::fprintf(stderr, "[mksm] progressive: %s\n",
                      ok ? "the game draws every field at the same place" : "not installed (a function differs)");
     }
@@ -5648,7 +5645,7 @@ namespace
         const char *unlock = std::getenv("MKSM_UNLOCK_ALL");
         if (!unlock || std::strcmp(unlock, "1") != 0)
             return;
-        installGuestHook(runtime, g_selectSetupHook, hookedCall<selectSetupBefore, rectAfter, &g_selectSetupHook>);
+        installGuestHook(runtime, g_selectSetupHook, selectSetupBefore, rectAfter);
         std::fprintf(stderr, "[mksm] every character of the character select is unlocked (MKSM_UNLOCK_ALL=1)\n");
     }
 
@@ -5656,27 +5653,27 @@ namespace
     {
         if (!g_wide2d)
             return;
-        installGuestHook(runtime, g_glyphHook, hookedCall<glyphBefore, glyphAfter, &g_glyphHook>);
-        installGuestHook(runtime, g_fontQueueHook, hookedCall<fontQueueBefore, fontQueueAfter, &g_fontQueueHook>);
-        installGuestHook(runtime, g_fontFlushHook, hookedCall<fontFlushBefore, fontFlushAfter, &g_fontFlushHook>);
-        installGuestHook(runtime, g_fontEntryHook, hookedCall<fontEntryBefore, fontEntryAfter, &g_fontEntryHook>);
-        installGuestHook(runtime, g_hudText1Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText1Hook>);
-        installGuestHook(runtime, g_hudText2Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText2Hook>);
-        installGuestHook(runtime, g_hudText3Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText3Hook>);
-        installGuestHook(runtime, g_hudText4Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText4Hook>);
-        installGuestHook(runtime, g_hudBarHook, hookedCall<hudBarBefore, hudWidgetAfter, &g_hudBarHook>);
-        installGuestHook(runtime, g_messageTextHook, hookedCall<messageTextBefore, hudWidgetAfter, &g_messageTextHook>);
-        installGuestHook(runtime, g_spriteHook, hookedCall<spriteBefore, spriteAfter, &g_spriteHook>);
-        installGuestHook(runtime, g_panelHook, hookedCall<panelBefore, panelAfter, &g_panelHook>);
-        installGuestHook(runtime, g_spriteAllocHook, hookedCall<spriteAllocBefore, spriteAllocAfter, &g_spriteAllocHook>);
-        installGuestHook(runtime, g_spriteListHook, hookedCall<spriteListBefore, spriteListAfter, &g_spriteListHook>);
-        installGuestHook(runtime, g_spriteLayerHook, hookedCall<spriteListBefore, spriteListAfter, &g_spriteLayerHook>);
-        installGuestHook(runtime, g_rectHook, hookedCall<rectBefore, rectAfter, &g_rectHook>);
-        installGuestHook(runtime, g_scissorHook, hookedCall<scissorBefore, scissorAfter, &g_scissorHook>);
-        installGuestHook(runtime, g_movieFrameHook, hookedCall<movieFrameBefore, movieFrameAfter, &g_movieFrameHook>);
-        installGuestHook(runtime, g_gifAdHook, hookedCall<gifAdBefore, gifAdAfter, &g_gifAdHook>);
-        installGuestHook(runtime, g_boxRectHook, hookedCall<rectBefore, rectAfter, &g_boxRectHook>);
-        installGuestHook(runtime, g_centreSpriteHook, hookedCall<centreSpriteBefore, rectAfter, &g_centreSpriteHook>);
+        installGuestHook(runtime, g_glyphHook, glyphBefore, glyphAfter);
+        installGuestHook(runtime, g_fontQueueHook, fontQueueBefore, fontQueueAfter);
+        installGuestHook(runtime, g_fontFlushHook, fontFlushBefore, fontFlushAfter);
+        installGuestHook(runtime, g_fontEntryHook, fontEntryBefore, fontEntryAfter);
+        installGuestHook(runtime, g_hudText1Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudText2Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudText3Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudText4Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudBarHook, hudBarBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_messageTextHook, messageTextBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_spriteHook, spriteBefore, spriteAfter);
+        installGuestHook(runtime, g_panelHook, panelBefore, panelAfter);
+        installGuestHook(runtime, g_spriteAllocHook, spriteAllocBefore, spriteAllocAfter);
+        installGuestHook(runtime, g_spriteListHook, spriteListBefore, spriteListAfter);
+        installGuestHook(runtime, g_spriteLayerHook, spriteListBefore, spriteListAfter);
+        installGuestHook(runtime, g_rectHook, rectBefore, rectAfter);
+        installGuestHook(runtime, g_scissorHook, scissorBefore, scissorAfter);
+        installGuestHook(runtime, g_movieFrameHook, movieFrameBefore, movieFrameAfter);
+        installGuestHook(runtime, g_gifAdHook, gifAdBefore, gifAdAfter);
+        installGuestHook(runtime, g_boxRectHook, rectBefore, rectAfter);
+        installGuestHook(runtime, g_centreSpriteHook, centreSpriteBefore, rectAfter);
     }
 
     void installFontLabels(PS2Runtime &runtime)
@@ -5697,15 +5694,13 @@ namespace
         g_feStateWord = runtime.guestMalloc(16u, 16u);
         if (g_labelText == 0u || g_feStateWord == 0u)
             g_fontLabels = g_fePc = false;
-        if (!installGuestHook(runtime, g_shapeDrawHook, hookedCall<shapeDrawBefore, shapeDrawAfter, &g_shapeDrawHook>))
+        if (!installGuestHook(runtime, g_shapeDrawHook, shapeDrawBefore, shapeDrawAfter))
             return;
         if (wantContinue && g_labelText != 0u && g_feStateWord != 0u)
             installContinue(runtime);
-        if ((g_fePc || g_mmOn) && !installGuestHook(runtime, g_screenRenderHook,
-                                                    hookedCall<screenRenderBefore, screenRenderAfter, &g_screenRenderHook>))
+        if ((g_fePc || g_mmOn) && !installGuestHook(runtime, g_screenRenderHook, screenRenderBefore, screenRenderAfter))
             g_fePc = g_mmOn = false;
-        if (g_fePc && (!installGuestHook(runtime, g_optionsUpdateHook,
-                                         hookedCall<optionsUpdateBefore, optionsUpdateAfter, &g_optionsUpdateHook>) ||
+        if (g_fePc && (!installGuestHook(runtime, g_optionsUpdateHook, optionsUpdateBefore, optionsUpdateAfter) ||
                        !installGuestHook(runtime, g_optionsOverlayHook, optionsOverlayWrapper)))
             g_fePc = false;
         if (g_traceLabels)
@@ -6525,7 +6520,7 @@ namespace
             return;
         }
         g_promptSlots.assign(kPromptSlots, PromptSlot{});
-        if (installGuestHook(runtime, g_textGetHook, hookedCall<textGetBefore, textGetAfter, &g_textGetHook>))
+        if (installGuestHook(runtime, g_textGetHook, textGetBefore, textGetAfter))
             std::fprintf(stderr, "[mksm] button prompts: %s\n", choice.empty() ? "auto" : choice.c_str());
     }
 
@@ -6533,14 +6528,12 @@ namespace
     {
         const char *trace = std::getenv("MKSM_TRACE_MENU");
         g_traceMenu = trace && std::strcmp(trace, "0") != 0;
-        if (!g_listDrawHook.original)
-            installGuestHook(runtime, g_listDrawHook, hookedCall<listDrawBefore, listDrawAfter, &g_listDrawHook>);
-        if (!g_screenRenderHook.original)
-            installGuestHook(runtime, g_screenRenderHook,
-                             hookedCall<screenRenderBefore, screenRenderAfter, &g_screenRenderHook>);
-        installGuestHook(runtime, g_messageUpdateHook,
-                         hookedCall<messageUpdateBefore, messageUpdateAfter, &g_messageUpdateHook>);
-        installGuestHook(runtime, g_playMenuHook, hookedCall<playMenuBefore, playMenuAfter, &g_playMenuHook>);
+        if (!g_listDrawHook.installed)
+            installGuestHook(runtime, g_listDrawHook, listDrawBefore, listDrawAfter);
+        if (!g_screenRenderHook.installed)
+            installGuestHook(runtime, g_screenRenderHook, screenRenderBefore, screenRenderAfter);
+        installGuestHook(runtime, g_messageUpdateHook, messageUpdateBefore, messageUpdateAfter);
+        installGuestHook(runtime, g_playMenuHook, playMenuBefore, playMenuAfter);
         if (g_traceMenu)
             std::thread(menuTraceLoop).detach();
     }
@@ -7060,7 +7053,7 @@ namespace
                 return;
             }
             if (!wordsMatch(rdram, "the frame update (the menu)", {{g_frameHook.address, g_frameHook.firstWord}}) ||
-                !installGuestHook(runtime, g_frameHook, hookedCall<noBefore, frameAfter, &g_frameHook>))
+                !installGuestHook(runtime, g_frameHook, noBefore, frameAfter))
             {
                 std::fprintf(stderr, "[mksm-hook] the menu could not be installed; hook menu off\n");
                 return;
@@ -7098,7 +7091,7 @@ namespace
             if (!wordsMatch(rdram, "the NPC select", {{g_selectHook.address, g_selectHook.firstWord},
                                                        {0x00573C9Cu, g_selectHook.address},
                                                        {0x004B0C5Cu, g_selectHook.address}}) ||
-                !installGuestHook(runtime, g_selectHook, hookedCall<noBefore, selectAfter, &g_selectHook>))
+                !installGuestHook(runtime, g_selectHook, noBefore, selectAfter))
                 std::fprintf(stderr, "[mksm-hook] no NPC select on the character select\n");
             buildPages();
             std::fprintf(stderr, "[mksm-hook] hook menu (inspired by MKSMHook by ermaccer): L3 opens it; "

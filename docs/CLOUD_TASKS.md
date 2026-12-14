@@ -444,7 +444,7 @@ launcher's row hidden behind a code; his ELF is not used, he is credited as the 
 PS2Recomp, ranked: the owner wants all generic work in PS2Recomp, kept on the fork's `wushi` branch for a future
 recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. Patch numbers: `0113` and up are free.
 
-34. [ ] **A function hook API in PS2Recomp (the audit's item 1).** `src/mksm_overrides.cpp` repeats one idiom about
+34. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-hook-api`, `patches/0115`; the override module moved, needs a Windows build and run) A function hook API in PS2Recomp (the audit's item 1).** `src/mksm_overrides.cpp` repeats one idiom about
    25 times: `GuestHook` + `installGuestHook` (check the first instruction word, then
    `replaceFunctionWithResumes`, `patches/0075`) + `hookedCall<Before, After, &hook>` (a `before` at the entry and an
    `after` when the call that entered at the start returns). Make it a runtime API (e.g. `PS2Runtime::hookFunction(

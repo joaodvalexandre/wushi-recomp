@@ -1,50 +1,17 @@
-# Cloud notes - 2026-12-13, task 33 (`.mksmslot` in save_tool.py)
+# Cloud notes - 2026-12-14 session
 
-Branch `cloud/2026-12-13-mksmslot`, from `origin/vu1-native`.
-
-## Done
-- `tools/save_tool.py`: `export-slot`, `import-slot`; AGENTS.md table updated.
-- Tests in `tools/tests/test_save_tool.py`, including a byte-for-byte comparison with the launcher's `saves.cpp`
-  (compiled with g++ by the test, skipped when there is no compiler).
-
-## Verify on Windows
-`python -I -m unittest discover -s tools/tests` (the C++ comparison is skipped without a compiler on PATH);
-`python tools/save_tool.py export-slot game\mc0\BESLES-53524\BESLES-53524 1 test.mksmslot`, then import it in the
-launcher's Saves page.
-
-# Cloud notes - 2026-12-13, task 32 (pad bindings review)
-
-Branch `cloud/2026-12-13-pad-review`, from `origin/vu1-native`.
-
-## Done
-- `patches/0110-pad-read-review.patch` (compose/deviceAfter split, three fixes) with a test in `pad_input_tests.cpp`;
-  `ps2x_tests` 557/557 on Linux with every patch applied.
-- `docs/research/2026-12-13-pad-bindings-review.md`.
-
-## Left / for the owner
-The held-key-across-a-menu-change behaviour and the wall-clock 250 ms window (see the research note).
-
-## Verify on Windows
-`scripts\build.cmd -Tests`; in Ko-op press buttons on pad 2: player 1's prompts must stay on the keyboard's icons;
-unplug the gamepad: the prompts return to the keyboard.
-
-# Cloud notes - 2026-12-13, task 29 (GS hardware renderer research)
-
-Branch `cloud/2026-12-13-gs-hw-renderer`, from `origin/vu1-native`. Research only, no code.
-
-## Done
-`docs/research/2026-12-13-gs-hardware-renderer.md`. Limit: PCSX2's code could not be fetched from the cloud, so its
-parts are from knowledge (marked M/L in the note).
-
-## Verify on Windows
-Open the PCSX2 files named in the note's feature table and correct any name that moved; run the six cheap checks at
-the end of the note on a `MKSM_GS_DUMP`.
-
-# Cloud notes - 2026-12-13, task 30 (OpenShao ideas): blocked
-
-Branch `cloud/2026-12-13-openshao-ideas`. Fetching github.com/OAleex/OpenShao was refused from the cloud, so nothing
-of theirs was read; task 30 is marked [!]. The note holds our side and a reading checklist. To finish: paste or clone
-OpenShao locally and run the task on Windows, or give the cloud run the files.
+## Task 34: function hook API (branch `cloud/2026-12-14-hook-api`, `patches/0115`)
+Done and tested on Linux (571/571). The override module is moved but could not be compiled or run here.
+Windows check: `scripts\build.cmd -Tests`, then a build and a run to the main menu and a level; the log must show no
+`[ps2x-hook] ... not found` line (the old `[mksm] ... not found` lines no longer exist).
+Hooks moved to `installGuestHook(runtime, hook, before, after)` (address/end/first word unchanged): all 47 former
+`hookedCall` installs: Load Game input/dialog input/footer; Game Options events/drawing/description, menu list drawing;
+clip shape drawing; front-end screen render; main menu update, slot load, slot save; display set-up, projection, screen
+copy, rotated copy, text flush; character select setup; glyph, font queue, font flush, font entry; HUD text 1-4, HUD bar,
+message text; sprite, panel, sprite alloc, sprite list, sprite layer, rect, scissor, movie frame, GIF AD, box rect,
+centre sprite; text get, message update, play menu; hook menu frame and select. Not moved (own wrappers): dialog frame,
+options overlay, hook menu player and camera.
+Also fixed in `0115`: the CPU-backend Linux build broke on `NativeGS*` calls in `run()` (since `0102`).
 
 ## Board
-Nothing changes.
+Nothing changes yet (unverified on Windows).
