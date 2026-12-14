@@ -463,7 +463,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    `PS2X_*` / `[ps2x-...]` in the patches (regenerate each on the tree of the earlier ones), and have
    `src/z_settings.cpp` copy each old `MKSM_*` value to its new name when only the old one is set. Update `AGENTS.md`
    and `docs/MKSM.md` where they name them. Tests must still pass; list the renames in `docs/cloud-notes.md`.
-37. [ ] **The settings system as a runtime piece (audit item 5).** `src/settings_ini.h` (the table and format),
+37. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-settings-runtime`, on task 36's branch, `patches/0117`; needs a Windows build of the game and the launcher) The settings system as a runtime piece (audit item 5).** `src/settings_ini.h` (the table and format),
    `src/settings_file.h` and the generic part of `src/z_settings.cpp` (file next to the game folder, environment
    precedence, `MKSM_SETTINGS`) become a PS2Recomp header and source where the game registers its own table; the
    MKSM table stays in `src/`. Keep `launcher/` and `tools/tests/settings_ini_test.cpp` building (the launcher shares

@@ -30,3 +30,11 @@ same. Tags: `[mksm-hd]`, `[mksm-audio]`, `[mksm-libsd]`, `[mksm-spu2]`, `[mksm-p
 applies in order, Linux tests pass. Windows check: after a build, `set MKSM_TRACE_AUDIO=1` (the old name) and run: the log
 shows `[ps2x-audio]` lines (the alias in `z_settings.cpp` works); `PS2X_HD_TRACE=1` lines are tagged `[ps2x-hd]`.
 `launcher/` and `tools/` do not parse these tags (grepped).
+
+## Task 37: the settings system into the runtime (branch `cloud/2026-12-14-settings-runtime`, on task 36's branch, `patches/0117`)
+Tested on Linux (576/576; `g++ -std=c++17 -I src -I PS2Recomp/ps2xRuntime/include tools/tests/settings_ini_test.cpp`
+passes, and the file's text is byte for byte the old one). Not compiled: `src/z_settings.cpp` and `launcher/` (one
+include directory added to `launcher/CMakeLists.txt`). Windows check: `scripts\build.cmd -Tests` (builds the launcher
+and runs `launcher_tests`: the settings checks must pass), then run the game: `logs\run_err.log` shows the
+`[mksm] settings: <path> (N changed from their defaults)` line as before; change a setting in the F2 menu or the
+launcher, restart: it is kept, and `settings.ini` keeps its text and its order.

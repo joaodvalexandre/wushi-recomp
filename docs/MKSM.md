@@ -3431,3 +3431,19 @@ copies each old variable to the new name when only the old one is set. The overr
 line and its `MKSM_TRACE_AUDIO` read follow (`PS2X_TRACE_AUDIO`, `[ps2x-audio] spu2:`). Entries of this log written
 before today still show the old tags and names: read `[mksm-hd]` as `[ps2x-hd]` and so on. `MKSM_DEINTERLACE` stays
 named in two comments of `0026` (it is the game module's setting that drives the backend). Kept: `// MKSM:` markers.
+
+## 2026-12-14 (cloud): the settings file as a runtime piece (`patches/0117`)
+
+- `runtime/ps2_settings_ini.h` (format: `Table`, `parseText`, `renderText`, `valueOrDefault`, no platform code),
+  `runtime/ps2_settings.h` + `src/lib/ps2_settings.cpp` (`load(table, file)`: reads the file, sets the variables of
+  values that differ from their defaults unless set already, `value`, `setValue`, `save` through a temporary file,
+  `overriddenByEnvironment`, `putEnvironment`). Three tests in `ps2xTest` (`ps2_settings_tests.cpp`).
+- `src/settings_ini.h` keeps the MKSM table and wraps the generic functions under the same names (`mksm_settings::`),
+  so `launcher/` is unchanged but for one include directory (`ps2xRuntime/include`, `launcher/CMakeLists.txt`).
+  `src/z_settings.cpp` keeps `MKSM_SETTINGS`, the path from the runner's first argument, Classic mode, the texture
+  pack, `reserveEscape` and the hook key; `save()` and `load()` are the runtime's.
+- Verified on Linux: 576 of 576 `ps2x_tests`; `tools/tests/settings_ini_test.cpp` (now built with
+  `-I PS2Recomp/ps2xRuntime/include` as well) passes, and the rendered file text for a sample is byte for byte the
+  one the old header produced (`cmp` of the output). One test of that file checked for the word "nothing" in the whole
+  text, which a comment holds ("none for nothing"): it now checks "nothing.here". NOT compiled or run here: `z_settings.cpp`,
+  the launcher (Windows).
