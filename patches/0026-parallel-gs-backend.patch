@@ -570,7 +570,7 @@ index 0000000..5d44b64
 +
 +namespace
 +{
-+    // MKSM: MKSM_CRASH_TRACE=1 prints the faulting thread's stack, with symbols from the runner's PDB, when the process
++    // MKSM: PS2X_CRASH_TRACE=1 prints the faulting thread's stack, with symbols from the runner's PDB, when the process
 +    // crashes ([gs-crash] lines): AMD's Vulkan driver crashed (amdvlk64.dll, 0xC0000005) one to two minutes in.
 +    LONG WINAPI crashTrace(EXCEPTION_POINTERS *info)
 +    {
@@ -619,11 +619,11 @@ index 0000000..5d44b64
 +
 +    void installCrashTrace()
 +    {
-+        const char *setting = std::getenv("MKSM_CRASH_TRACE");
++        const char *setting = std::getenv("PS2X_CRASH_TRACE");
 +        if (setting && std::atoi(setting) != 0)
 +        {
 +            SetUnhandledExceptionFilter(crashTrace);
-+            std::fprintf(stderr, "[gs-crash] crash trace installed (MKSM_CRASH_TRACE)" "\n");
++            std::fprintf(stderr, "[gs-crash] crash trace installed (PS2X_CRASH_TRACE)" "\n");
 +        }
 +    }
 +}
@@ -901,7 +901,7 @@ index 0000000..5d44b64
 +    public:
 +        explicit ParallelBackend(GSRegisters &registers) : priv(registers)
 +        {
-+            installCrashTrace(); // MKSM: diagnostic (MKSM_CRASH_TRACE)
++            installCrashTrace(); // MKSM: diagnostic (PS2X_CRASH_TRACE)
 +            ParallelGS::GSOptions options{}; // MKSM: super-sampling (PictureSettings)
 +            options.super_sampling = settings.samples;
 +            if (!gs.init(&vulkan.device, options))

@@ -444,7 +444,7 @@ launcher's row hidden behind a code; his ELF is not used, he is credited as the 
 PS2Recomp, ranked: the owner wants all generic work in PS2Recomp, kept on the fork's `wushi` branch for a future
 recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. Patch numbers: `0113` and up are free.
 
-34. [ ] **A function hook API in PS2Recomp (the audit's item 1).** `src/mksm_overrides.cpp` repeats one idiom about
+34. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-hook-api`, `patches/0115`; the override module moved, needs a Windows build and run) A function hook API in PS2Recomp (the audit's item 1).** `src/mksm_overrides.cpp` repeats one idiom about
    25 times: `GuestHook` + `installGuestHook` (check the first instruction word, then
    `replaceFunctionWithResumes`, `patches/0075`) + `hookedCall<Before, After, &hook>` (a `before` at the entry and an
    `after` when the call that entered at the start returns). Make it a runtime API (e.g. `PS2Runtime::hookFunction(
@@ -454,21 +454,21 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    Then move the override module onto it without changing behaviour (each hook keeps its address, end and first
    word); it cannot be run in the cloud, so keep the change mechanical and list every hook moved in
    `docs/cloud-notes.md` for the Windows check.
-35. [ ] **The pad script and `MKSM_HOST_PAD` into PS2Recomp (audit item 4).** `MKSM_PAD_SCRIPT` (seconds and button
+35. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-pad-script`, built on task 34's branch, `patches/0116`; needs a Windows build and run) The pad script and `MKSM_HOST_PAD` into PS2Recomp (audit item 4).** `MKSM_PAD_SCRIPT` (seconds and button
    names, `@2` for the second port, `:<hold>`) and `MKSM_HOST_PAD=0` are generic test tools. Move them into the
    runtime as `PS2X_PAD_SCRIPT` / `PS2X_HOST_PAD` (a patch, with the parser split from raylib and tested), keeping
    the `MKSM_*` names as aliases set by `src/z_settings.cpp` so every script in `docs/MKSM.md` still works.
-36. [ ] **`MKSM_*` names inside the patches (audit finding).** Patches `0026`, `0041`, `0044` and `0085` (check all of
+36. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-patch-names`, on task 35's branch; needs a Windows build) `MKSM_*` names inside the patches (audit finding).** Patches `0026`, `0041`, `0044` and `0085` (check all of
    `patches/` with `grep -l MKSM_`) put `MKSM_*` variables and `[mksm-...]` tags into PS2Recomp itself. Rename them
    `PS2X_*` / `[ps2x-...]` in the patches (regenerate each on the tree of the earlier ones), and have
    `src/z_settings.cpp` copy each old `MKSM_*` value to its new name when only the old one is set. Update `AGENTS.md`
    and `docs/MKSM.md` where they name them. Tests must still pass; list the renames in `docs/cloud-notes.md`.
-37. [ ] **The settings system as a runtime piece (audit item 5).** `src/settings_ini.h` (the table and format),
+37. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-settings-runtime`, on task 36's branch, `patches/0117`; needs a Windows build of the game and the launcher) The settings system as a runtime piece (audit item 5).** `src/settings_ini.h` (the table and format),
    `src/settings_file.h` and the generic part of `src/z_settings.cpp` (file next to the game folder, environment
    precedence, `MKSM_SETTINGS`) become a PS2Recomp header and source where the game registers its own table; the
    MKSM table stays in `src/`. Keep `launcher/` and `tools/tests/settings_ini_test.cpp` building (the launcher shares
    the table). A patch with tests; the behaviour byte for byte the same (the file's text as written today).
-38. [ ] **Review of the native renderer (`patches/0102`), no GPU needed.** Read `gs_native_backend.cpp`,
+38. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-native-review`, on task 37's branch, `patches/0118`, `docs/research/2026-12-14-native-renderer-review.md`; needs a Windows build) Review of the native renderer (`patches/0102`), no GPU needed.** Read `gs_native_backend.cpp`,
    `gs_native_rules.h` and the `ps2_runtime.cpp` part of the patch. Look for: thread safety between `Submit` (the
    game's producer thread) and `Present` (the window thread), including the new HD loader thread and the shared
    `HdImage`s; GL state given back to raylib after `Present`; the per-target field parity (`renderParity`, the first

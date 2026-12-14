@@ -600,7 +600,7 @@ index ee0ba39..f4b3b3f 100644
 +                            {
 +                                const uint32_t evp = blockTags.drawnEvent(c), ev = evp & 0x7fffffffu;
 +                                const TargetEvent e = ev && ev <= targetEvents.size() ? targetEvents[ev - 1] : TargetEvent{};
-+                                std::printf("[mksm-hd] drawn but in the pack: tex0 %llx clut-load %llx state %u target %d; "
++                                std::printf("[ps2x-hd] drawn but in the pack: tex0 %llx clut-load %llx state %u target %d; "
 +                                            "marked (%s) by drawing %u (of %zu): ctx %u frame %llx zbuf %llx scissor %llx\n",
 +                                            (unsigned long long)c.regs[0], (unsigned long long)c.regs[6], unsigned(state),
 +                                            int(readsTarget(c)), evp >> 31 ? "palette" : "texture", ev, targetEvents.size(), e.ctx,
@@ -622,7 +622,7 @@ index ee0ba39..f4b3b3f 100644
 +                            if (a != b || (a && (mine.texHash != theirs.texHash || mine.clutHash != theirs.clutHash)))
 +                            {
 +                                if (++shadowMismatches <= 20)
-+                                    std::printf("[mksm-hd] copy differs: tex0 %llx clut-load %llx: copy %llx-%llx, "
++                                    std::printf("[ps2x-hd] copy differs: tex0 %llx clut-load %llx: copy %llx-%llx, "
 +                                                "GPU %llx-%llx\n",
 +                                                (unsigned long long)c.regs[0], (unsigned long long)c.regs[6],
 +                                                (unsigned long long)mine.texHash, (unsigned long long)mine.clutHash,
@@ -651,7 +651,7 @@ index ee0ba39..f4b3b3f 100644
 @@ -865,11 +1056,14 @@ namespace
                  return;
              lastReport = now;
-             std::printf("[mksm-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
+             std::printf("[ps2x-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
 -                        "(%llu MB), failed %llu, bound %llu, GS memory reads %llu, known %llu, new %llu; skipped:",
 +                        "(%llu MB), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
 +                        "%llu, differing %llu), drawn %llu (in the pack %llu), known %llu, new %llu; skipped:",

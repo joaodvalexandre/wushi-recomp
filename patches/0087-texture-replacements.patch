@@ -430,7 +430,7 @@ index 250fd43..ee0ba39 100644
 +    // cached texture image it makes (gs_texture_replacement_hook.h); the replaceable ones are named as PCSX2 names them
 +    // from GS memory, read back before the next upload can change it (ProcessGIF), and a pack picture with that name is
 +    // decoded on a worker thread, made a GPU image on the GS thread, and bound instead of the cached image from then on.
-+    // The original is shown until the picture is ready. Tagged [mksm-hd].
++    // The original is shown until the picture is ready. Tagged [ps2x-hd].
 +    struct TextureReplacer
 +    {
 +        struct Hd
@@ -510,7 +510,7 @@ index 250fd43..ee0ba39 100644
 +            root = std::filesystem::path(folder);
 +            if (!GSTexturePack::scanFolder(root, index) || index.entries.empty())
 +            {
-+                std::printf("[mksm-hd] no replacement pictures in %s\n", folder);
++                std::printf("[ps2x-hd] no replacement pictures in %s\n", folder);
 +                return;
 +            }
 +            enabled = true;
@@ -522,7 +522,7 @@ index 250fd43..ee0ba39 100644
 +            ParallelGS::textureReplacementHook.created = &TextureReplacer::onCreated;
 +            ParallelGS::textureReplacementHook.replacement = &TextureReplacer::onReplacement;
 +            g_textureReplacementsAvailable.store(true, std::memory_order_relaxed);
-+            std::printf("[mksm-hd] replacements: %zu pictures in %s (%zu files, %zu not named as PCSX2 names)\n",
++            std::printf("[ps2x-hd] replacements: %zu pictures in %s (%zu files, %zu not named as PCSX2 names)\n",
 +                        index.entries.size(), folder, index.filesSeen, index.unparsed);
 +        }
 +
@@ -583,7 +583,7 @@ index 250fd43..ee0ba39 100644
 +                {
 +                    const uint64_t what = (uint64_t(skip) << 56) | (c.regs[0] & 0x3fffffffffull);
 +                    if (self.skipSeen.insert(what).second && self.skipSeen.size() <= 60)
-+                        std::printf("[mksm-hd] skip %s: tex0 %llx rect %u,%u %ux%u levels %u clamp %llx\n",
++                        std::printf("[ps2x-hd] skip %s: tex0 %llx rect %u,%u %ux%u levels %u clamp %llx\n",
 +                                    GSTextureReplace::skipName(skip), (unsigned long long)c.regs[0], c.rect[0],
 +                                    c.rect[1], c.rect[2], c.rect[3], c.rect[4], (unsigned long long)c.regs[3]);
 +                }
@@ -728,7 +728,7 @@ index 250fd43..ee0ba39 100644
 +                            ++(texOnly ? textureOnly : neither);
 +                            ++missesBySize[key.bits];
 +                            if (++traced <= 40)
-+                                std::printf("[mksm-hd] miss %s: %llx-%llx-%08x tex0 %llx clut-load %llx rect %u,%u %ux%u "
++                                std::printf("[ps2x-hd] miss %s: %llx-%llx-%08x tex0 %llx clut-load %llx rect %u,%u %ux%u "
 +                                            "levels %u\n", texOnly ? "texture-only" : "neither",
 +                                            (unsigned long long)key.texHash, (unsigned long long)key.clutHash, key.bits,
 +                                            (unsigned long long)c.regs[0], (unsigned long long)c.regs[6], c.rect[0],
@@ -748,7 +748,7 @@ index 250fd43..ee0ba39 100644
 +                            jobs.push_back({hd, (root / entry->path).string()});
 +                            hd->name = entry->path;
 +                            if (trace)
-+                                std::printf("[mksm-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
++                                std::printf("[ps2x-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
 +                                            entry->path.c_str(), (unsigned long long)c.regs[0], c.rect[0], c.rect[1],
 +                                            c.rect[2], c.rect[3], c.rect[4]);
 +                            queueReady.notify_one();
@@ -809,7 +809,7 @@ index 250fd43..ee0ba39 100644
 +                    uint8_t alphaMax = 0;
 +                    for (size_t i = 3; i < d.pixels.size(); i += 4)
 +                        alphaMax = std::max(alphaMax, d.pixels[i]);
-+                    std::printf("[mksm-hd] loaded %ux%u (alpha up to %u)\n", d.width, d.height, unsigned(alphaMax));
++                    std::printf("[ps2x-hd] loaded %ux%u (alpha up to %u)\n", d.width, d.height, unsigned(alphaMax));
 +                }
 +            }
 +            report();
@@ -821,7 +821,7 @@ index 250fd43..ee0ba39 100644
 +            if (now - lastReport < std::chrono::seconds(10))
 +                return;
 +            lastReport = now;
-+            std::printf("[mksm-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
++            std::printf("[ps2x-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
 +                        "(%llu MB), failed %llu, bound %llu, GS memory reads %llu, known %llu, new %llu; skipped:",
 +                        (unsigned long long)skips[0], (unsigned long long)named, (unsigned long long)unnamed,
 +                        (unsigned long long)matched, (unsigned long long)loaded,
@@ -835,13 +835,13 @@ index 250fd43..ee0ba39 100644
 +            std::printf("\n");
 +            if (trace)
 +            {
-+                std::printf("[mksm-hd] misses: texture-only %llu, neither %llu; by bits:", (unsigned long long)textureOnly,
++                std::printf("[ps2x-hd] misses: texture-only %llu, neither %llu; by bits:", (unsigned long long)textureOnly,
 +                            (unsigned long long)neither);
 +                for (const auto &m : missesBySize)
 +                    std::printf(" %x:%llu", m.first, (unsigned long long)m.second);
 +                std::printf("\n");
 +                for (const auto &im : images)
-+                    std::printf("[mksm-hd] picture %s: %ux%u, %llu images named, %llu binds\n", im.second.name.c_str(),
++                    std::printf("[ps2x-hd] picture %s: %ux%u, %llu images named, %llu binds\n", im.second.name.c_str(),
 +                                im.second.width, im.second.height, (unsigned long long)im.second.cookies,
 +                                (unsigned long long)im.second.binds);
 +            }

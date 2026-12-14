@@ -27,6 +27,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
 | `src/text_pack.h` | the text pack parser (decode/encode of a value, `parseTextPack`), no Windows dependencies; included by `mksm_overrides.cpp`; tested on Linux by `tools/tests/text_pack_test.cpp` (`g++ -std=c++17 -I src tools/tests/text_pack_test.cpp`) |
 | `tools/hd_pack.py` | statistics of a texture replacement pack in PCSX2's format (a folder or a `.zip`, names only): `stats <pack>` counts the textures per format, with and without palette, regions, duplicates and the names that do not parse; tests in `tools/tests/`; the C++ side is `gs_texture_pack_index.h` (`patches/0086`) |
 | `tools/menu_labels.py` | builds menu label pictures in the game's lettering for any text (translations, new menu entries): letters cut from an HD pack's labels (`Packs/replacements`), a fallback font for the missing ones (`Packs/fonts/Cinzel.ttf`); `glyphs`, `render`, `compare`, `sheet`; the output is game art, kept in `Packs/` (see `docs/research/2026-12-10-menu-labels-and-font.md`) |
+| `src/settings_ini.h` | the game's table of settings (`kSettings`); the format and the file handling are the runtime's `runtime/ps2_settings_ini.h` and `ps2_settings.h` (`patches/0117`, tested in `ps2xTest`), `src/z_settings.cpp` keeps what is MKSM's |
 | `launcher/` | the launcher (`WuShiLauncher.exe`, C++ with raylib and Dear ImGui): Play, the settings of `settings.ini` (table and format shared with the game: `src/settings_ini.h`), the first-run install from a disc image in its `games` folder (it writes the disc map, then offers to delete the image: "Delete the disc image" on the Game files page too), the game's own sound settings (written into the save), the saves, the mods and the HD pack download (from `joaodvalexandre/mksm-mods`), Add to Steam, the updates (a release is `WuShiLauncher.exe` and the package `WuShiRecomp-files.wspak`, made by `tools/make_release.py`; the game's program and DLLs go in `bin\`; only the changed files' byte ranges are downloaded, the release checksum is kept in `bin\release.txt`; at start the launcher asks when a new release is out: Update, Remind me later, Never remind me, `launcher.update_reminders`); with "Close when the game starts" it hides while the game runs and opens again when it closes (`launcher.reopen_after_game`, a Steam start too); a single exe that makes its folder around it on its first start; `scripts\build.cmd` builds it after the game (`-LauncherOnly` alone) into `PS2Recomp\out\build-launcher`; tests `launcher_tests` (run by `-Tests` and `-LauncherOnly`); game pictures only from `Packs` at run time |
 | `tools/make_icon.py` | writes the game's icon `assets/icon.ico` (16 to 256 px) from the colour logo `assets/logo-1024.png`; the build puts it in the executable as the resource `GLFW_ICON` (`scripts/app-icon.cmake`), which GLFW's window class loads, so the file, the window and the taskbar show it; test in `tools/tests/` |
 | `tools/return_targets.py` | lists the return addresses of calls that fall inside another function without a resume point (run after a build; fix with an entry point in `config/recomp.toml`) |
@@ -103,7 +104,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    port's overlay menu (`patches/0076`; a developer's tool, players have the launcher and the game's menus). The front end's label pictures are drawn as text in the game's font (`MKSM_FONT_LABELS=0` keeps
    the pictures; `MKSM_TRACE_LABELS=1` logs each clip bitmap drawn, `[mksm-labels]`: clip, bitmap, CRC, box; `=2` dumps every
    shape of every Options frame).
-   `MKSM_HOST_PAD=0` makes the game ignore the real controller and keyboard (a pad script still presses), for test runs beside another program.
+   `MKSM_HOST_PAD=0` makes the game ignore the real controller and keyboard (a pad script still presses), for test runs beside another program. Both test tools live in the runtime (`patches/0116`, `runtime/ps2_pad_script.h`) as `PS2X_PAD_SCRIPT` and `PS2X_HOST_PAD`; `src/z_settings.cpp` copies the `MKSM_*` names to them when only the old one is set.
    One game runs at a time per data folder: the first holds `wushi.lock` beside `settings.ini` (no sharing, deleted
    when it closes); a second start brings that game's window to the front and ends (`src/z_single_instance.cpp`;
    `MKSM_SINGLE_INSTANCE=0` lets two run).
@@ -147,11 +148,11 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    `PS2X_AUDIO=0` turns the output off (the sound unit still runs, on the host clock). On a surround device the sound
    stays in the front left and right speakers (`patches/0078`; `PS2X_AUDIO_UPMIX=1` spreads it over all, miniaudio's
    default). The music driver's refill runs under the driver's own lock (the right channel no longer slips a ring lap
-   and crackles; `MKSM_ADX_REFILL_LOCK=0` leaves the driver as it is). `MKSM_TRACE_AUDIO=1` logs the
-   output's state every 5 s (`[mksm-audio]`, with a `spu2:` line of blocks fetched and repeated, holds and the frame
-   rate), `MKSM_AUDIO_WAV=<file>` records what the sound unit mixed,
-   `MKSM_TRACE_LIBSD=1` logs the sound drivers' libsd calls.
-   `MKSM_TRACE_SPU2_VOICES=1` logs each key-on with its registers, each voice that ends unheard and any SPU2 register write made by IOP code (`[mksm-spu2]`, `patches/0085`); `PS2X_SPU2_WET_AS_DRY=1` mixes effect-bus-only voices dry; `PS2X_SPU2_SWEEP=0` applies voice volume sweeps at once.
+   and crackles; `MKSM_ADX_REFILL_LOCK=0` leaves the driver as it is). `PS2X_TRACE_AUDIO=1` logs the
+   output's state every 5 s (`[ps2x-audio]`, with a `spu2:` line of blocks fetched and repeated, holds and the frame
+   rate), `PS2X_AUDIO_WAV=<file>` records what the sound unit mixed,
+   `PS2X_TRACE_LIBSD=1` logs the sound drivers' libsd calls.
+   `PS2X_TRACE_SPU2_VOICES=1` logs each key-on with its registers, each voice that ends unheard and any SPU2 register write made by IOP code (`[ps2x-spu2]`, `patches/0085`); `PS2X_SPU2_WET_AS_DRY=1` mixes effect-bus-only voices dry; `PS2X_SPU2_SWEEP=0` applies voice volume sweeps at once.
    The picture is drawn on the GPU (a Vulkan GPU is needed; `PS2X_GS_BACKEND=cpu` draws it on the CPU, much slower),
    one field per vertical blank, and the fields are woven into full height on the CPU as with the CPU backend.
    The backend runs on its own thread (`patches/0047`, as PCSX2's MTGS; `PS2X_GS_THREAD=0` keeps it on the game

@@ -131,7 +131,7 @@ index 9556433..ec6e2db 100644
 +                if (stop.load(std::memory_order_relaxed))
 +                    return;
 +                const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-+                std::printf("[mksm-hd] cache in memory: %llu MB read ahead in %.1f s (%u)\n",
++                std::printf("[ps2x-hd] cache in memory: %llu MB read ahead in %.1f s (%u)\n",
 +                            (unsigned long long)(size >> 20), seconds, unsigned(sum & 1));
 +                std::fflush(stdout);
 +            }
@@ -168,7 +168,7 @@ index 9556433..ec6e2db 100644
                  cached = cache.open(file, GSTextureCache::fingerprint(index), why);
                  if (cached)
 +                {
-                     std::printf("[mksm-hd] cache: %zu pictures ready (%llu MB) in %s\n", cache.count(),
+                     std::printf("[ps2x-hd] cache: %zu pictures ready (%llu MB) in %s\n", cache.count(),
                                  (unsigned long long)(cache.dataBytes() >> 20), file.string().c_str());
 +                    // MKSM: patch 0095: kept in memory, read ahead
 +                    const char *memory = std::getenv("PS2X_HD_CACHE_MEMORY");
@@ -176,7 +176,7 @@ index 9556433..ec6e2db 100644
 +                        cache.useMemory(cacheMemory.base, cacheMemory.size);
 +                }
                  else
-                     std::printf("[mksm-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
+                     std::printf("[ps2x-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
                                  why.c_str(), file.string().c_str());
 @@ -764,6 +881,8 @@ namespace
              queueReady.notify_all();
@@ -204,7 +204,7 @@ index 9556433..ec6e2db 100644
 @@ -1263,11 +1387,12 @@ namespace
                  return;
              lastReport = now;
-             std::printf("[mksm-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
+             std::printf("[ps2x-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
 -                        "(%llu MB, from the cache %llu, ahead %llu, again %llu), in GPU memory %llu MB (released %llu), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
 +                        "(%llu MB, from the cache %llu in %llu ms, ahead %llu, again %llu), in GPU memory %llu MB (released %llu), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
                          "%llu, differing %llu), drawn %llu (in the pack %llu), known %llu, new %llu; skipped:",

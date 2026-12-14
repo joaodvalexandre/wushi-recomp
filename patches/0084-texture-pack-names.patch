@@ -605,7 +605,7 @@ index 3aeb5f8..250fd43 100644
  
 +    // MKSM: diagnostic (PS2X_HD_PROBE=<folder of a PCSX2 replacement pack>): names every texture the game selects
 +    // (TEX0) as PCSX2 would (gs_texture_hash.h) and counts how many of them the pack has, to prove the hashing before
-+    // any texture is replaced. Reads GS memory back after each upload (slow). Tagged [mksm-hd].
++    // any texture is replaced. Reads GS memory back after each upload (slow). Tagged [ps2x-hd].
 +    struct TextureProbe
 +    {
 +        bool enabled = false;
@@ -652,7 +652,7 @@ index 3aeb5f8..250fd43 100644
 +                textures.insert(stem.substr(0, stem.find('-')));
 +            }
 +            enabled = true;
-+            std::printf("[mksm-hd] probe: %zu names in %s\n", names.size(), folder);
++            std::printf("[ps2x-hd] probe: %zu names in %s\n", names.size(), folder);
 +        }
 +
 +        void tex0(uint64_t value, uint32_t c)
@@ -767,7 +767,7 @@ index 3aeb5f8..250fd43 100644
 +                                mipMatch = true;
 +                                ++mipVariants[{first, last}];
 +                                if (++mipFull <= 20)
-+                                    std::printf("[mksm-hd] mip match %s (levels %u-%u of %u, tbp %u)\n", m.c_str(), first,
++                                    std::printf("[ps2x-hd] mip match %s (levels %u-%u of %u, tbp %u)\n", m.c_str(), first,
 +                                                last, mxl, levels[first].tbp0);
 +                                break;
 +                            }
@@ -778,19 +778,19 @@ index 3aeb5f8..250fd43 100644
 +                if (names.count(n))
 +                {
 +                    if (++full <= 20 || isPalette(t.psm))
-+                        std::printf("[mksm-hd] match %s (tbp %u tbw %u psm %02x)\n", n.c_str(), t.tbp0, t.tbw, t.psm);
++                        std::printf("[ps2x-hd] match %s (tbp %u tbw %u psm %02x)\n", n.c_str(), t.tbp0, t.tbw, t.psm);
 +                }
 +                else if (textures.count(textureField))
 +                {
 +                    if (++textureOnly <= 20)
-+                        std::printf("[mksm-hd] texture only %s (cbp %u cpsm %u csm %u csa %u)\n", n.c_str(), clut.cbp,
++                        std::printf("[ps2x-hd] texture only %s (cbp %u cpsm %u csm %u csa %u)\n", n.c_str(), clut.cbp,
 +                                    clut.cpsm, clut.csm, t.csa);
 +                }
 +                else
 +                {
 +                    ++namesPerTbp[t.tbp0 | (t.psm << 16)];
 +                    if (++none <= 10 || isPalette(t.psm))
-+                        std::printf("[mksm-hd] no match %s (tbp %u tbw %u psm %02x %ux%u, tex1 %llx mip1 %llx)\n", n.c_str(),
++                        std::printf("[ps2x-hd] no match %s (tbp %u tbw %u psm %02x %ux%u, tex1 %llx mip1 %llx)\n", n.c_str(),
 +                                    t.tbp0, t.tbw, t.psm, 1u << t.tw, 1u << t.th, (unsigned long long)tex1,
 +                                    (unsigned long long)selected.state.mip1);
 +                }
@@ -800,19 +800,19 @@ index 3aeb5f8..250fd43 100644
 +            if (now - lastReport >= std::chrono::seconds(10))
 +            {
 +                lastReport = now;
-+                std::printf("[mksm-hd] names %zu: full %llu, texture only %llu, none %llu; not handled %llu textures, "
++                std::printf("[ps2x-hd] names %zu: full %llu, texture only %llu, none %llu; not handled %llu textures, "
 +                            "%llu palettes; mip matches %llu\n", seenNames.size(), (unsigned long long)full,
 +                            (unsigned long long)textureOnly, (unsigned long long)none, (unsigned long long)unhandled,
 +                            (unsigned long long)unhandledPalette, (unsigned long long)mipFull);
 +                for (const auto &f : unhandledFormats)
-+                    std::printf("[mksm-hd]   not handled psm %02x: %llu\n", f.first, (unsigned long long)f.second);
++                    std::printf("[ps2x-hd]   not handled psm %02x: %llu\n", f.first, (unsigned long long)f.second);
 +                for (const auto &v : mipVariants)
-+                    std::printf("[mksm-hd]   mip levels %u-%u: %llu\n", v.first.first, v.first.second,
++                    std::printf("[ps2x-hd]   mip levels %u-%u: %llu\n", v.first.first, v.first.second,
 +                                (unsigned long long)v.second);
 +                std::vector<std::pair<uint32_t, uint32_t>> top(namesPerTbp.begin(), namesPerTbp.end());
 +                std::sort(top.begin(), top.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
 +                for (size_t i = 0; i < top.size() && i < 6; ++i)
-+                    std::printf("[mksm-hd]   missed names at tbp %u psm %02x: %u\n", top[i].first & 0xffff,
++                    std::printf("[ps2x-hd]   missed names at tbp %u psm %02x: %u\n", top[i].first & 0xffff,
 +                                top[i].first >> 16, top[i].second);
 +                std::fflush(stdout);
 +            }

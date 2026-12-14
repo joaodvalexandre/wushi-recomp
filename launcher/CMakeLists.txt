@@ -45,6 +45,7 @@ target_include_directories(launcher_bc7enc PUBLIC third_party/bc7enc)
 add_library(launcher_core STATIC src/iso9660.cpp src/launcher_core.cpp src/saves.cpp src/steam_shortcuts.cpp src/updates.cpp
             src/hd_cache.cpp src/support_report.cpp)
 target_include_directories(launcher_core PUBLIC src "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+                           "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include" # runtime/ps2_settings_ini.h
                            "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include/runtime/gs"
                            "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include/runtime"
                            "${raylib_SOURCE_DIR}/src/external")

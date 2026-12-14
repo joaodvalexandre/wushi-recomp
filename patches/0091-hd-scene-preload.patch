@@ -170,7 +170,7 @@ index 4a69359..f83dd76 100644
          bool enabled = false;
          std::filesystem::path root;
 @@ -598,6 +614,7 @@ namespace
-                     std::printf("[mksm-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
+                     std::printf("[ps2x-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
                                  why.c_str(), file.string().c_str());
              }
 +            openScenes();
@@ -190,7 +190,7 @@ index 4a69359..f83dd76 100644
 +                lines = scenes.read(in, index);
 +            }
 +            scenesOut.open(file, std::ios::app);
-+            std::printf("[mksm-hd] scenes: %zu learned (%zu pictures) in %s\n", scenes.keys.size(), lines, file.string().c_str());
++            std::printf("[ps2x-hd] scenes: %zu learned (%zu pictures) in %s\n", scenes.keys.size(), lines, file.string().c_str());
 +        }
 +
 +        // A picture of the pack as an image to load (queued once).
@@ -228,7 +228,7 @@ index 4a69359..f83dd76 100644
 +                        ++queued;
 +                    }
 +            preloaded += queued;
-+            std::printf("[mksm-hd] scene %u: %zu pictures used there before, %zu queued\n", scene, keys->size(), queued);
++            std::printf("[ps2x-hd] scene %u: %zu pictures used there before, %zu queued\n", scene, keys->size(), queued);
 +        }
 +
 +        // A picture used in the scene it is in: learned for that scene.
@@ -255,7 +255,7 @@ index 4a69359..f83dd76 100644
 -                            jobs.push_back({hd, (root / entry->path).string(), cached ? cache.find(key) : nullptr});
 -                            hd->name = entry->path;
 -                            if (trace)
--                                std::printf("[mksm-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
+-                                std::printf("[ps2x-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
 -                                            entry->path.c_str(), (unsigned long long)c.regs[0], c.rect[0], c.rect[1],
 -                                            c.rect[2], c.rect[3], c.rect[4]);
 -                            queueReady.notify_one();
@@ -263,7 +263,7 @@ index 4a69359..f83dd76 100644
 +                        const bool fresh = !images.count(key);
 +                        hd = request(key, *entry);
 +                        if (fresh && trace)
-+                            std::printf("[mksm-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
++                            std::printf("[ps2x-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
 +                                        entry->path.c_str(), (unsigned long long)c.regs[0], c.rect[0], c.rect[1],
 +                                        c.rect[2], c.rect[3], c.rect[4]);
                      }
@@ -288,7 +288,7 @@ index 4a69359..f83dd76 100644
 @@ -1117,11 +1188,12 @@ namespace
                  return;
              lastReport = now;
-             std::printf("[mksm-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
+             std::printf("[ps2x-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
 -                        "(%llu MB, from the cache %llu), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
 +                        "(%llu MB, from the cache %llu, ahead %llu), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
                          "%llu, differing %llu), drawn %llu (in the pack %llu), known %llu, new %llu; skipped:",
@@ -331,7 +331,7 @@ index 4a69359..f83dd76 100644
 +
          explicit ParallelBackend(GSRegisters &registers) : priv(registers)
          {
-             installCrashTrace(); // MKSM: diagnostic (MKSM_CRASH_TRACE)
+             installCrashTrace(); // MKSM: diagnostic (PS2X_CRASH_TRACE)
              ParallelGS::GSOptions options{}; // MKSM: super-sampling (PictureSettings)
              options.super_sampling = settings.samples;
 -            // MKSM: the rate can change while the game runs (SetPictureSettings); paraLLEl-GS then sizes its sample

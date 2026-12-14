@@ -3392,3 +3392,68 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
   and the picture in them is larger (the 3D work buffer, not the finished frame?): the first recording with the GS
   thread had 3 too, so this may not come from the thread. Open, next session: `PS2X_GS_THREAD=0` with the same
   recording, then `PS2X_NATIVE_TRACE_DISPLAY=1` around the bad frames (which buffer was shown).
+
+## 2026-12-14 (cloud): a function hook API in the runtime (`patches/0115`)
+
+- `PS2Runtime::hookFunction({address, end, firstWord, name, before, after})`: checks the first word (a wrong disc
+  region or release: `[ps2x-hook] <name> not found at 0x..` and false), wraps the function with its resume entries
+  (`replaceFunctionWithResumes`, `patches/0075`), runs `before` once at the entry and `after` once when the call that
+  entered at the start returns; a resume through a resume entry runs neither again. The table holds plain function
+  pointers, so each hook takes one of a pool of 128 trampolines (a template on the slot number). A function hooked
+  again is wrapped again (the later hook outside), as the override module's `glyph` and `text flush` hooks (same
+  address) relied on. Tests in `ps2xTest` (2): once per outer call across a vsync suspend/resume, a wrong first
+  word, no function, an address outside RAM, no callbacks. Verified on Linux: 571 of 571 pass, the three IOP suites pass.
+- `src/mksm_overrides.cpp`: `installGuestHook(runtime, hook, before, after)` calls it; the 47 `hookedCall<B, A, &H>`
+  installs became `installGuestHook(runtime, H, B, A)`, the `hookedCall` template is gone. The hooks with their own
+  wrapper (`dialogFrame`, `optionsOverlayWrapper`, `playerControl`, `cameraUpdate`) stay on the old path.
+  `GuestHook::installed` replaces the `.original` test of `installMenuControls`. NOT compiled or run here.
+- Also found: the Linux test build (CPU backend) failed to compile `ps2_runtime.cpp` since `patches/0102`: `run()`
+  called `NativeGSResolution` / `NativeGSSetPictureSize`, declared only in the GPU build; now under `PS2X_GS_PARALLEL`
+  (in `0115`).
+
+## 2026-12-14 (cloud): the pad script and the host pad switch into the runtime (`patches/0116`)
+
+- `runtime/ps2_pad_script.h` (parser without dependencies: times, `+` joined buttons, `:<hold>`, `@2`, stick
+  directions, problems reported) and `src/lib/ps2_pad_script.cpp` (the host thread, `PS2X_PAD_SCRIPT`,
+  `PS2X_HOST_PAD=0`), started by `PS2Runtime::run()`. Two tests in `pad_input_tests.cpp`. Verified on Linux: 573 of 573.
+- `src/mksm_overrides.cpp` lost its copy (`startPadScript`); `src/z_settings.cpp` copies `MKSM_PAD_SCRIPT` and
+  `MKSM_HOST_PAD` to the new names when only the old one is set, so the scripts in this log still work. The script's
+  clock now starts when `run()` begins, not when the overrides are applied (a few tenths of a second earlier in the
+  boot, if at all). NOT compiled or run here (Windows).
+
+## 2026-12-14 (cloud): `MKSM_*` names out of the patches
+
+Renamed inside `patches/` (every hunk, context lines too, so the chain still applies): `MKSM_CRASH_TRACE` (0026),
+`MKSM_TRACE_LIBSD` (0041, 0085), `MKSM_TRACE_AUDIO` and `MKSM_AUDIO_WAV` (0044), `MKSM_TRACE_SPU2_VOICES` (0085) to
+`PS2X_*`; the log tags `[mksm-audio]`, `[mksm-libsd]`, `[mksm-spu2]`, `[mksm-hd]` (0084 to 0095, 0101) and
+`[mksm-pad]` (0116) to `[ps2x-audio]`, `[ps2x-libsd]`, `[ps2x-spu2]`, `[ps2x-hd]`, `[ps2x-pad]`. `src/z_settings.cpp`
+copies each old variable to the new name when only the old one is set. The override module's own `[mksm-audio] spu2:`
+line and its `MKSM_TRACE_AUDIO` read follow (`PS2X_TRACE_AUDIO`, `[ps2x-audio] spu2:`). Entries of this log written
+before today still show the old tags and names: read `[mksm-hd]` as `[ps2x-hd]` and so on. `MKSM_DEINTERLACE` stays
+named in two comments of `0026` (it is the game module's setting that drives the backend). Kept: `// MKSM:` markers.
+
+## 2026-12-14 (cloud): the settings file as a runtime piece (`patches/0117`)
+
+- `runtime/ps2_settings_ini.h` (format: `Table`, `parseText`, `renderText`, `valueOrDefault`, no platform code),
+  `runtime/ps2_settings.h` + `src/lib/ps2_settings.cpp` (`load(table, file)`: reads the file, sets the variables of
+  values that differ from their defaults unless set already, `value`, `setValue`, `save` through a temporary file,
+  `overriddenByEnvironment`, `putEnvironment`). Three tests in `ps2xTest` (`ps2_settings_tests.cpp`).
+- `src/settings_ini.h` keeps the MKSM table and wraps the generic functions under the same names (`mksm_settings::`),
+  so `launcher/` is unchanged but for one include directory (`ps2xRuntime/include`, `launcher/CMakeLists.txt`).
+  `src/z_settings.cpp` keeps `MKSM_SETTINGS`, the path from the runner's first argument, Classic mode, the texture
+  pack, `reserveEscape` and the hook key; `save()` and `load()` are the runtime's.
+- Verified on Linux: 576 of 576 `ps2x_tests`; `tools/tests/settings_ini_test.cpp` (now built with
+  `-I PS2Recomp/ps2xRuntime/include` as well) passes, and the rendered file text for a sample is byte for byte the
+  one the old header produced (`cmp` of the output). One test of that file checked for the word "nothing" in the whole
+  text, which a comment holds ("none for nothing"): it now checks "nothing.here". NOT compiled or run here: `z_settings.cpp`,
+  the launcher (Windows).
+
+## 2026-12-14 (cloud): review of the native renderer (`patches/0118`)
+
+Read `gs_native_backend.cpp` and `gs_native_rules.h` in full on the points of the task: no data race between `Submit` and
+`Present` apart from the diagnostic flag `m_traceNow` (now atomic), the HD loader's hand-over, texture eviction, the
+shared scratch texture, the GL state given back, the field vote, the integer maths: all as they should be. Moved into
+`gs_native_rules.h` with tests (579 of 579 pass on Linux): `blendInput`, `storedAlpha` / `dateBit7` (all 256 alphas: the
+read-back bit 7 equals the GS's), `FieldVote`. Findings not fixed (details and Windows measures in the research
+note): the HD pictures' GL textures are never released (memory grows over a session), a DATE draw copies the whole
+target, alpha above 128 saturates in the blend, 32-bit depth in a float loses 8 bits, target memory at 8x.

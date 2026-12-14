@@ -115,7 +115,7 @@ int main()
         std::map<std::string, std::string> values{{"display.aspect", "21:9"}, {"game.language", "pt"},
                                                   {"game.iso", "D:\\a b\\c.iso"}, {"nothing.here", "x"}};
         const std::string text = renderText(values);
-        CHECK(text.find("nothing") == std::string::npos);
+        CHECK(text.find("nothing.here") == std::string::npos);
         Parsed again = parseText(text);
         CHECK(again.unknown.empty());
         CHECK(again.values["display.aspect"] == "21:9");

@@ -33,6 +33,7 @@
 #include "runtime/gs/gs_native_backend.h"
 #include "runtime/ps2_pad.h"
 #include "runtime/ps2_pad_bindings.h"
+#include "runtime/ps2_pad_script.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -56,7 +57,7 @@ bool ps2xDecodePngRgba8(const std::string &path, std::vector<uint8_t> &pixels, u
 
 namespace ps2_stubs
 {
-    // The runtime's pad override (Kernel/Stubs/Pad.cpp), used by MKSM_PAD_SCRIPT.
+    // The runtime's pad override (Kernel/Stubs/Pad.cpp), used by holdGamePad.
     void setPadOverrideState(uint16_t buttons, uint8_t lx, uint8_t ly, uint8_t rx, uint8_t ry);
     void clearPadOverrideState();
     // patches/0081: an override of one port only
@@ -262,6 +263,7 @@ namespace
         const char *name;
         PS2Runtime::RecompiledFunction original;
         uint32_t pendingReturn;
+        bool installed = false; // set by either installGuestHook
     };
 
     bool installGuestHook(PS2Runtime &runtime, GuestHook &hook, PS2Runtime::RecompiledFunction wrapper)
@@ -277,6 +279,24 @@ namespace
             std::fprintf(stderr, "[mksm] %s could not be wrapped\n", hook.name);
             return false;
         }
+        hook.installed = true;
+        return true;
+    }
+
+    // A hook of before/after callbacks: the runtime's hookFunction (patches/0115) wraps the function and runs them
+    bool installGuestHook(PS2Runtime &runtime, GuestHook &hook, void (*before)(uint8_t *, R5900Context *),
+                          void (*after)(uint8_t *, R5900Context *))
+    {
+        PS2Runtime::FunctionHook request;
+        request.address = hook.address;
+        request.end = hook.end;
+        request.firstWord = hook.firstWord;
+        request.name = hook.name;
+        request.before = before;
+        request.after = after;
+        if (!runtime.hookFunction(request))
+            return false;
+        hook.installed = true;
         return true;
     }
 
@@ -1018,22 +1038,6 @@ namespace
         return true;
     }
 
-    template <void (*Before)(uint8_t *, R5900Context *), void (*After)(uint8_t *, R5900Context *), GuestHook *Hook>
-    void hookedCall(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
-    {
-        if (ctx->pc == Hook->address)
-        {
-            Hook->pendingReturn = getRegU32(ctx, 31);
-            Before(rdram, ctx);
-        }
-        Hook->original(rdram, ctx, runtime);
-        if (Hook->pendingReturn != 0u && ctx->pc == Hook->pendingReturn)
-        {
-            Hook->pendingReturn = 0u;
-            After(rdram, ctx);
-        }
-    }
-
     // Square deletes the highlighted saved game on the Load Game screen, after the game's own No/Yes dialog. The front
     // end's screens are C++ objects (virtual table at +0x38; +0x14 next screen, +0x18 transition: 0 idle, 1 back,
     // 2 forward; +0x34 selected row; +0x3C entry delay, 0 when the input is live). Load Game is the object at
@@ -1265,12 +1269,9 @@ namespace
     {
         if (const char *classic = std::getenv("MKSM_CLASSIC"); classic && *classic == '1')
             return; // Classic mode: Load Game as the game made it
-        installGuestHook(runtime, g_loadGameInputHook,
-                         hookedCall<beforeLoadGameInput, afterLoadGameInput, &g_loadGameInputHook>);
-        installGuestHook(runtime, g_confirmDialogInputHook,
-                         hookedCall<beforeConfirmDialogInput, afterConfirmDialogInput, &g_confirmDialogInputHook>);
-        installGuestHook(runtime, g_loadGameFooterHook,
-                         hookedCall<beforeLoadGameFooter, afterLoadGameFooter, &g_loadGameFooterHook>);
+        installGuestHook(runtime, g_loadGameInputHook, beforeLoadGameInput, afterLoadGameInput);
+        installGuestHook(runtime, g_confirmDialogInputHook, beforeConfirmDialogInput, afterConfirmDialogInput);
+        installGuestHook(runtime, g_loadGameFooterHook, beforeLoadGameFooter, afterLoadGameFooter);
     }
 
     void replaceSbrk(PS2Runtime &runtime)
@@ -2134,172 +2135,15 @@ namespace
         std::fprintf(stderr, "[mksm-prof] sampling the running guest thread every millisecond\n");
     }
 
-    // MKSM_PAD_SCRIPT=<seconds>:<buttons>[:<hold>],... presses pad buttons at the given times after start: a host
-    // thread sets the runtime's pad override for the hold time (0.08 s by default: a longer hold repeats in the menus), and the keyboard and gamepad work
-    // as usual in between. Buttons are joined with '+': cross, circle, square, triangle, start, select, up, down, left,
-    // right, l1, l2, r1, r2, l3, r3, and the left stick pushed all the way: lup, ldown, lleft, lright (some dialogs,
-    // such as the memory card ones, move their cursor with the stick only). Example: MKSM_PAD_SCRIPT=40:cross,50:start:0.5
-    // A press ending in @2 is made on the second pad port only (the second player of Ko-op, patches/0081); the others
-    // reach both ports, as the keyboard does.
-    struct PadPress
-    {
-        double at = 0.0;
-        int port = -1; // -1: every port
-        double hold = 0.08;
-        uint16_t mask = 0u;
-        uint8_t lx = 0x80;
-        uint8_t ly = 0x80;
-    };
-
-    bool padStickDirection(const std::string &name, PadPress &press)
-    {
-        if (name == "lup")
-            press.ly = 0x00;
-        else if (name == "ldown")
-            press.ly = 0xFF;
-        else if (name == "lleft")
-            press.lx = 0x00;
-        else if (name == "lright")
-            press.lx = 0xFF;
-        else
-            return false;
-        return true;
-    }
-
-    uint16_t padButtonMask(const std::string &name)
-    {
-        static const std::pair<const char *, uint16_t> kButtons[] = {
-            {"select", 1u << 0},  {"l3", 1u << 1},        {"r3", 1u << 2},      {"start", 1u << 3},
-            {"up", 1u << 4},      {"right", 1u << 5},     {"down", 1u << 6},    {"left", 1u << 7},
-            {"l2", 1u << 8},      {"r2", 1u << 9},        {"l1", 1u << 10},     {"r1", 1u << 11},
-            {"triangle", 1u << 12}, {"circle", 1u << 13}, {"cross", 1u << 14}, {"square", 1u << 15},
-        };
-        for (const auto &button : kButtons)
-        {
-            if (name == button.first)
-                return button.second;
-        }
-        return 0u;
-    }
-
-    std::vector<std::string> splitList(const std::string &text, char separator)
-    {
-        std::vector<std::string> parts;
-        size_t start = 0;
-        while (start <= text.size())
-        {
-            const size_t end = text.find(separator, start);
-            parts.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
-            if (end == std::string::npos)
-                break;
-            start = end + 1;
-        }
-        return parts;
-    }
-
-    // MKSM_HOST_PAD=0: the game ignores the real controller and keyboard (a pad script still presses), so that a test
-    // run in the background is not driven by a controller used in another program (raylib reads the gamepad even
-    // when the window is not focused)
-    bool hostPadDisabled()
-    {
-        static const bool disabled = []
-        {
-            const char *setting = std::getenv("MKSM_HOST_PAD");
-            return setting && std::strcmp(setting, "0") == 0;
-        }();
-        return disabled;
-    }
-
+    // The scripted pad (MKSM_PAD_SCRIPT) and the switch that ignores the real controller and keyboard
+    // (MKSM_HOST_PAD=0) are the runtime's PS2X_PAD_SCRIPT and PS2X_HOST_PAD (patches/0116, runtime/ps2_pad_script.h);
+    // z_settings.cpp copies the old names. Giving the pad back to the player respects the switch.
     void releasePad()
     {
-        if (hostPadDisabled())
+        if (ps2PadHostDisabled(std::getenv("PS2X_HOST_PAD")))
             ps2_stubs::setPadOverrideState(0xFFFFu, 0x80, 0x80, 0x80, 0x80);
         else
             ps2_stubs::clearPadOverrideState();
-    }
-
-    void padScriptLoop(std::vector<PadPress> script)
-    {
-        const auto start = std::chrono::steady_clock::now();
-        const auto elapsed = [&start]
-        { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
-        double releasedAt = -1.0;
-        for (const PadPress &press : script)
-        {
-            // a tenth of a second released between presses at least, so that each one is a new press
-            const double start = std::max(press.at, releasedAt + 0.1);
-            while (elapsed() < start)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            const double pressedAt = elapsed();
-            if (press.port >= 0)
-                ps2_stubs::setPadPortOverrideState(press.port, static_cast<uint16_t>(0xFFFFu & ~press.mask), press.lx,
-                                                   press.ly, 0x80, 0x80);
-            else
-                ps2_stubs::setPadOverrideState(static_cast<uint16_t>(0xFFFFu & ~press.mask), press.lx, press.ly, 0x80, 0x80);
-            std::fprintf(stderr, "[mksm-pad] t=%.1f s: buttons 0x%04X stick %02X,%02X held for %.2f s%s%s\n", pressedAt,
-                         press.mask, press.lx, press.ly, press.hold, press.port >= 0 ? " on port 2" : "",
-                         start > press.at + 0.05 ? " (late: the press before was still held)" : "");
-            while (elapsed() < pressedAt + press.hold)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            if (press.port >= 0)
-                ps2_stubs::clearPadPortOverrideState(press.port);
-            else
-                releasePad();
-            releasedAt = elapsed();
-        }
-    }
-
-    void startPadScript()
-    {
-        if (hostPadDisabled())
-        {
-            releasePad();
-            std::fprintf(stderr, "[mksm-pad] the real controller and keyboard are ignored (MKSM_HOST_PAD=0)\n");
-        }
-        const char *list = std::getenv("MKSM_PAD_SCRIPT");
-        if (!list || !*list)
-            return;
-        std::vector<PadPress> script;
-        for (const std::string &item : splitList(list, ','))
-        {
-            const std::vector<std::string> fields = splitList(item, ':');
-            if (fields.size() < 2 || fields.size() > 3)
-            {
-                if (!item.empty())
-                    std::fprintf(stderr, "[mksm-pad] ignored '%s'\n", item.c_str());
-                continue;
-            }
-            PadPress press;
-            press.at = std::atof(fields[0].c_str());
-            std::string buttons = fields[1];
-            if (const size_t at = buttons.find("@2"); at != std::string::npos)
-            {
-                press.port = 1;
-                buttons.erase(at);
-            }
-            if (fields.size() == 3)
-                press.hold = std::atof(fields[2].c_str());
-            bool stick = false;
-            for (const std::string &name : splitList(buttons, '+'))
-            {
-                if (padStickDirection(name, press))
-                {
-                    stick = true;
-                    continue;
-                }
-                const uint16_t mask = padButtonMask(name);
-                if (mask == 0u)
-                    std::fprintf(stderr, "[mksm-pad] unknown button '%s'\n", name.c_str());
-                press.mask = static_cast<uint16_t>(press.mask | mask);
-            }
-            if (press.mask != 0u || stick)
-                script.push_back(press);
-        }
-        std::sort(script.begin(), script.end(), [](const PadPress &a, const PadPress &b) { return a.at < b.at; });
-        if (script.empty())
-            return;
-        std::thread(padScriptLoop, script).detach();
-        std::fprintf(stderr, "[mksm-pad] %u scripted press(es)\n", static_cast<unsigned>(script.size()));
     }
 
     // MKSM_DEINTERLACE=0 shows the fields of the game's field rendering one by one instead of weaving them into the
@@ -3171,12 +3015,10 @@ namespace
         }
         writeU32(rdram, g_pcRowTable + rows * 8u, 0xFFFFFFFFu);
         writeU32(rdram, g_pcRowTable + rows * 8u + 4u, 0u);
-        if (!installGuestHook(runtime, g_optionEventHook,
-                              hookedCall<optionEventBefore, optionEventAfter, &g_optionEventHook>) ||
-            !installGuestHook(runtime, g_optionDrawHook, hookedCall<optionDrawBefore, optionDrawAfter, &g_optionDrawHook>) ||
-            !installGuestHook(runtime, g_optionDescriptionHook,
-                              hookedCall<optionDescriptionBefore, optionDescriptionAfter, &g_optionDescriptionHook>) ||
-            !installGuestHook(runtime, g_listDrawHook, hookedCall<listDrawBefore, listDrawAfter, &g_listDrawHook>))
+        if (!installGuestHook(runtime, g_optionEventHook, optionEventBefore, optionEventAfter) ||
+            !installGuestHook(runtime, g_optionDrawHook, optionDrawBefore, optionDrawAfter) ||
+            !installGuestHook(runtime, g_optionDescriptionHook, optionDescriptionBefore, optionDescriptionAfter) ||
+            !installGuestHook(runtime, g_listDrawHook, listDrawBefore, listDrawAfter))
             return;
         writeU32(rdram, kOptionListRows, g_pcRowTable);
         std::fprintf(stderr, "[mksm] Game Options: %zu PC rows after the game's six\n", g_pcRows.size());
@@ -4946,10 +4788,9 @@ namespace
         const char *flag = std::getenv("MKSM_CONTINUE");
         if (flag && *flag == '0')
             return;
-        g_mmOn = installGuestHook(runtime, g_mainUpdateHook,
-                                  hookedCall<mainUpdateBefore, mainUpdateAfter, &g_mainUpdateHook>) &&
-                 installGuestHook(runtime, g_slotLoadHook, hookedCall<slotLoadBefore, slotLoadAfter, &g_slotLoadHook>) &&
-                 installGuestHook(runtime, g_slotSaveHook, hookedCall<slotSaveBefore, slotSaveAfter, &g_slotSaveHook>);
+        g_mmOn = installGuestHook(runtime, g_mainUpdateHook, mainUpdateBefore, mainUpdateAfter) &&
+                 installGuestHook(runtime, g_slotLoadHook, slotLoadBefore, slotLoadAfter) &&
+                 installGuestHook(runtime, g_slotSaveHook, slotSaveBefore, slotSaveAfter);
         if (g_mmOn)
             std::fprintf(stderr, "[mksm] main menu: a Continue row\n");
     }
@@ -5633,12 +5474,12 @@ namespace
             return;
         const char *frameMode = std::getenv("MKSM_FRAME_MODE"); // opt-in: the front end's 2D is laid out for fields
         if (frameMode && std::strcmp(frameMode, "1") == 0)
-            installGuestHook(runtime, g_displaySetupHook, hookedCall<displaySetupBefore, noAfter, &g_displaySetupHook>);
+            installGuestHook(runtime, g_displaySetupHook, displaySetupBefore, noAfter);
         const bool ok =
-            installGuestHook(runtime, g_projectionHook, hookedCall<projectionBefore, noAfter, &g_projectionHook>) &&
-            installGuestHook(runtime, g_screenCopyHook, hookedCall<screenCopyBefore, noAfter, &g_screenCopyHook>) &&
-            installGuestHook(runtime, g_rotatedCopyHook, hookedCall<screenCopyBefore, noAfter, &g_rotatedCopyHook>) &&
-            installGuestHook(runtime, g_textFlushHook, hookedCall<textFlushBefore, textFlushAfter, &g_textFlushHook>);
+            installGuestHook(runtime, g_projectionHook, projectionBefore, noAfter) &&
+            installGuestHook(runtime, g_screenCopyHook, screenCopyBefore, noAfter) &&
+            installGuestHook(runtime, g_rotatedCopyHook, screenCopyBefore, noAfter) &&
+            installGuestHook(runtime, g_textFlushHook, textFlushBefore, textFlushAfter);
         std::fprintf(stderr, "[mksm] progressive: %s\n",
                      ok ? "the game draws every field at the same place" : "not installed (a function differs)");
     }
@@ -5648,7 +5489,7 @@ namespace
         const char *unlock = std::getenv("MKSM_UNLOCK_ALL");
         if (!unlock || std::strcmp(unlock, "1") != 0)
             return;
-        installGuestHook(runtime, g_selectSetupHook, hookedCall<selectSetupBefore, rectAfter, &g_selectSetupHook>);
+        installGuestHook(runtime, g_selectSetupHook, selectSetupBefore, rectAfter);
         std::fprintf(stderr, "[mksm] every character of the character select is unlocked (MKSM_UNLOCK_ALL=1)\n");
     }
 
@@ -5656,27 +5497,27 @@ namespace
     {
         if (!g_wide2d)
             return;
-        installGuestHook(runtime, g_glyphHook, hookedCall<glyphBefore, glyphAfter, &g_glyphHook>);
-        installGuestHook(runtime, g_fontQueueHook, hookedCall<fontQueueBefore, fontQueueAfter, &g_fontQueueHook>);
-        installGuestHook(runtime, g_fontFlushHook, hookedCall<fontFlushBefore, fontFlushAfter, &g_fontFlushHook>);
-        installGuestHook(runtime, g_fontEntryHook, hookedCall<fontEntryBefore, fontEntryAfter, &g_fontEntryHook>);
-        installGuestHook(runtime, g_hudText1Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText1Hook>);
-        installGuestHook(runtime, g_hudText2Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText2Hook>);
-        installGuestHook(runtime, g_hudText3Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText3Hook>);
-        installGuestHook(runtime, g_hudText4Hook, hookedCall<hudWidgetBefore, hudWidgetAfter, &g_hudText4Hook>);
-        installGuestHook(runtime, g_hudBarHook, hookedCall<hudBarBefore, hudWidgetAfter, &g_hudBarHook>);
-        installGuestHook(runtime, g_messageTextHook, hookedCall<messageTextBefore, hudWidgetAfter, &g_messageTextHook>);
-        installGuestHook(runtime, g_spriteHook, hookedCall<spriteBefore, spriteAfter, &g_spriteHook>);
-        installGuestHook(runtime, g_panelHook, hookedCall<panelBefore, panelAfter, &g_panelHook>);
-        installGuestHook(runtime, g_spriteAllocHook, hookedCall<spriteAllocBefore, spriteAllocAfter, &g_spriteAllocHook>);
-        installGuestHook(runtime, g_spriteListHook, hookedCall<spriteListBefore, spriteListAfter, &g_spriteListHook>);
-        installGuestHook(runtime, g_spriteLayerHook, hookedCall<spriteListBefore, spriteListAfter, &g_spriteLayerHook>);
-        installGuestHook(runtime, g_rectHook, hookedCall<rectBefore, rectAfter, &g_rectHook>);
-        installGuestHook(runtime, g_scissorHook, hookedCall<scissorBefore, scissorAfter, &g_scissorHook>);
-        installGuestHook(runtime, g_movieFrameHook, hookedCall<movieFrameBefore, movieFrameAfter, &g_movieFrameHook>);
-        installGuestHook(runtime, g_gifAdHook, hookedCall<gifAdBefore, gifAdAfter, &g_gifAdHook>);
-        installGuestHook(runtime, g_boxRectHook, hookedCall<rectBefore, rectAfter, &g_boxRectHook>);
-        installGuestHook(runtime, g_centreSpriteHook, hookedCall<centreSpriteBefore, rectAfter, &g_centreSpriteHook>);
+        installGuestHook(runtime, g_glyphHook, glyphBefore, glyphAfter);
+        installGuestHook(runtime, g_fontQueueHook, fontQueueBefore, fontQueueAfter);
+        installGuestHook(runtime, g_fontFlushHook, fontFlushBefore, fontFlushAfter);
+        installGuestHook(runtime, g_fontEntryHook, fontEntryBefore, fontEntryAfter);
+        installGuestHook(runtime, g_hudText1Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudText2Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudText3Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudText4Hook, hudWidgetBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_hudBarHook, hudBarBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_messageTextHook, messageTextBefore, hudWidgetAfter);
+        installGuestHook(runtime, g_spriteHook, spriteBefore, spriteAfter);
+        installGuestHook(runtime, g_panelHook, panelBefore, panelAfter);
+        installGuestHook(runtime, g_spriteAllocHook, spriteAllocBefore, spriteAllocAfter);
+        installGuestHook(runtime, g_spriteListHook, spriteListBefore, spriteListAfter);
+        installGuestHook(runtime, g_spriteLayerHook, spriteListBefore, spriteListAfter);
+        installGuestHook(runtime, g_rectHook, rectBefore, rectAfter);
+        installGuestHook(runtime, g_scissorHook, scissorBefore, scissorAfter);
+        installGuestHook(runtime, g_movieFrameHook, movieFrameBefore, movieFrameAfter);
+        installGuestHook(runtime, g_gifAdHook, gifAdBefore, gifAdAfter);
+        installGuestHook(runtime, g_boxRectHook, rectBefore, rectAfter);
+        installGuestHook(runtime, g_centreSpriteHook, centreSpriteBefore, rectAfter);
     }
 
     void installFontLabels(PS2Runtime &runtime)
@@ -5697,15 +5538,13 @@ namespace
         g_feStateWord = runtime.guestMalloc(16u, 16u);
         if (g_labelText == 0u || g_feStateWord == 0u)
             g_fontLabels = g_fePc = false;
-        if (!installGuestHook(runtime, g_shapeDrawHook, hookedCall<shapeDrawBefore, shapeDrawAfter, &g_shapeDrawHook>))
+        if (!installGuestHook(runtime, g_shapeDrawHook, shapeDrawBefore, shapeDrawAfter))
             return;
         if (wantContinue && g_labelText != 0u && g_feStateWord != 0u)
             installContinue(runtime);
-        if ((g_fePc || g_mmOn) && !installGuestHook(runtime, g_screenRenderHook,
-                                                    hookedCall<screenRenderBefore, screenRenderAfter, &g_screenRenderHook>))
+        if ((g_fePc || g_mmOn) && !installGuestHook(runtime, g_screenRenderHook, screenRenderBefore, screenRenderAfter))
             g_fePc = g_mmOn = false;
-        if (g_fePc && (!installGuestHook(runtime, g_optionsUpdateHook,
-                                         hookedCall<optionsUpdateBefore, optionsUpdateAfter, &g_optionsUpdateHook>) ||
+        if (g_fePc && (!installGuestHook(runtime, g_optionsUpdateHook, optionsUpdateBefore, optionsUpdateAfter) ||
                        !installGuestHook(runtime, g_optionsOverlayHook, optionsOverlayWrapper)))
             g_fePc = false;
         if (g_traceLabels)
@@ -5716,8 +5555,8 @@ namespace
             std::fprintf(stderr, "[mksm] Options: a PC Settings row and page\n");
     }
 
-    // MKSM_TRACE_AUDIO=1 (with the runtime's own [mksm-audio] line about the output ring): every five seconds, how the
-    // sound unit's data side fared ([mksm-audio] spu2): blocks fetched from the drivers' ADMA rings, the blocks that
+    // PS2X_TRACE_AUDIO=1 (with the runtime's own [ps2x-audio] line about the output ring): every five seconds, how the
+    // sound unit's data side fared ([ps2x-audio] spu2): blocks fetched from the drivers' ADMA rings, the blocks that
     // repeated a non-silent block of the same slot (the driver had not refilled it), the holds of the paced IOP and
     // the holds given up, with the frames displayed in those seconds. Repeated blocks with the crackle point at a late
     // feed (docs/research/2026-12-08-sound-crackle.md).
@@ -5746,7 +5585,7 @@ namespace
             const uint64_t frames = ps2_frame_counter::displayedFrames();
             if (primed)
                 std::fprintf(stderr,
-                             "[mksm-audio] spu2: fetched=%llu repeated=%llu holds=%llu hold_timeouts=%llu "
+                             "[ps2x-audio] spu2: fetched=%llu repeated=%llu holds=%llu hold_timeouts=%llu "
                              "interrupts=%llu, %.1f frames a second\n",
                              static_cast<unsigned long long>(now[0] - last[0]),
                              static_cast<unsigned long long>(now[1] - last[1]),
@@ -5762,7 +5601,7 @@ namespace
 
     void installSpu2Trace(PS2Runtime &runtime)
     {
-        const char *flag = std::getenv("MKSM_TRACE_AUDIO");
+        const char *flag = std::getenv("PS2X_TRACE_AUDIO");
         if (flag && *flag == '1')
             std::thread(spu2TraceLoop, &runtime).detach();
     }
@@ -6525,7 +6364,7 @@ namespace
             return;
         }
         g_promptSlots.assign(kPromptSlots, PromptSlot{});
-        if (installGuestHook(runtime, g_textGetHook, hookedCall<textGetBefore, textGetAfter, &g_textGetHook>))
+        if (installGuestHook(runtime, g_textGetHook, textGetBefore, textGetAfter))
             std::fprintf(stderr, "[mksm] button prompts: %s\n", choice.empty() ? "auto" : choice.c_str());
     }
 
@@ -6533,14 +6372,12 @@ namespace
     {
         const char *trace = std::getenv("MKSM_TRACE_MENU");
         g_traceMenu = trace && std::strcmp(trace, "0") != 0;
-        if (!g_listDrawHook.original)
-            installGuestHook(runtime, g_listDrawHook, hookedCall<listDrawBefore, listDrawAfter, &g_listDrawHook>);
-        if (!g_screenRenderHook.original)
-            installGuestHook(runtime, g_screenRenderHook,
-                             hookedCall<screenRenderBefore, screenRenderAfter, &g_screenRenderHook>);
-        installGuestHook(runtime, g_messageUpdateHook,
-                         hookedCall<messageUpdateBefore, messageUpdateAfter, &g_messageUpdateHook>);
-        installGuestHook(runtime, g_playMenuHook, hookedCall<playMenuBefore, playMenuAfter, &g_playMenuHook>);
+        if (!g_listDrawHook.installed)
+            installGuestHook(runtime, g_listDrawHook, listDrawBefore, listDrawAfter);
+        if (!g_screenRenderHook.installed)
+            installGuestHook(runtime, g_screenRenderHook, screenRenderBefore, screenRenderAfter);
+        installGuestHook(runtime, g_messageUpdateHook, messageUpdateBefore, messageUpdateAfter);
+        installGuestHook(runtime, g_playMenuHook, playMenuBefore, playMenuAfter);
         if (g_traceMenu)
             std::thread(menuTraceLoop).detach();
     }
@@ -7060,7 +6897,7 @@ namespace
                 return;
             }
             if (!wordsMatch(rdram, "the frame update (the menu)", {{g_frameHook.address, g_frameHook.firstWord}}) ||
-                !installGuestHook(runtime, g_frameHook, hookedCall<noBefore, frameAfter, &g_frameHook>))
+                !installGuestHook(runtime, g_frameHook, noBefore, frameAfter))
             {
                 std::fprintf(stderr, "[mksm-hook] the menu could not be installed; hook menu off\n");
                 return;
@@ -7098,7 +6935,7 @@ namespace
             if (!wordsMatch(rdram, "the NPC select", {{g_selectHook.address, g_selectHook.firstWord},
                                                        {0x00573C9Cu, g_selectHook.address},
                                                        {0x004B0C5Cu, g_selectHook.address}}) ||
-                !installGuestHook(runtime, g_selectHook, hookedCall<noBefore, selectAfter, &g_selectHook>))
+                !installGuestHook(runtime, g_selectHook, noBefore, selectAfter))
                 std::fprintf(stderr, "[mksm-hook] no NPC select on the character select\n");
             buildPages();
             std::fprintf(stderr, "[mksm-hook] hook menu (inspired by MKSMHook by ermaccer): L3 opens it; "
@@ -7166,7 +7003,6 @@ namespace
         parseWatches();
         installCallTrace(runtime);
         startProfiler(runtime);
-        startPadScript();
         startDisplayTrace(runtime);
         startRoomTrace(runtime);
         startThreadWatch(runtime);

@@ -2,9 +2,12 @@
 // Packs/; MKSM_SETTINGS=<file> names another). It is read when the program starts, before main(): each setting whose
 // value differs from its default sets the environment variable the port already reads (MKSM_ASPECT, PS2X_GS_SSAA...),
 // unless that variable is set already, so the environment still wins for tests and the code that reads the options
-// is unchanged. The settings menu changes values and writes the file again (save()).
+// is unchanged. The settings menu changes values and writes the file again (save()). The generic part (the file's
+// format, reading, the environment's precedence, save) is PS2Recomp's runtime/ps2_settings.h (patches/0117); what is
+// left here is MKSM's: where the file is, Classic mode, the texture pack, the keys.
 #include "settings_file.h"
 #include "settings_ini.h"
+#include "runtime/ps2_settings.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -30,9 +33,7 @@ namespace mksm_settings
 {
     namespace
     {
-        std::filesystem::path g_path;
-        std::map<std::string, std::string> g_values;   // from the file or changed since
-        std::map<std::string, bool> g_fromEnvironment; // the variable was set before start
+        std::filesystem::path g_path; // the file's folder is the data folder (the runtime's ps2_settings has the rest)
 
         std::filesystem::path findPath()
         {
@@ -56,7 +57,7 @@ namespace mksm_settings
         {
             for (const Setting &setting : kSettings)
                 if (std::strcmp(setting.environment, variable) == 0)
-                    return g_fromEnvironment[setting.key];
+                    return ps2_settings::overriddenByEnvironment(setting.key);
             return std::getenv(variable) != nullptr;
         }
 
@@ -141,12 +142,10 @@ namespace mksm_settings
         void load()
         {
             g_path = findPath();
-            for (const Setting &setting : kSettings)
-                g_fromEnvironment[setting.key] = *setting.environment && std::getenv(setting.environment) != nullptr;
-
-            FILE *file = _wfopen(g_path.wstring().c_str(), L"rb");
             reserveEscape();
-            if (!file)
+            // the file, the environment's precedence and the variables set from it: the runtime's (patches/0117)
+            const ps2_settings::LoadResult result = ps2_settings::load(kTable, g_path);
+            if (!result.fileFound)
             {
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)
                 findTexturePack();
@@ -154,31 +153,33 @@ namespace mksm_settings
                 hookMenuKey();
                 return;
             }
-            std::string content;
-            char buffer[4096];
-            for (size_t n; (n = std::fread(buffer, 1, sizeof(buffer), file)) > 0;)
-                content.append(buffer, n);
-            std::fclose(file);
-
-            const Parsed parsed = parseText(content);
-            for (const std::string &key : parsed.unknown)
+            for (const std::string &key : result.unknown)
                 std::fprintf(stderr, "[mksm] settings: unknown setting %s, skipped\n", key.c_str());
-            unsigned applied = 0;
-            for (const auto &[key, value] : parsed.values)
-            {
-                g_values[key] = value;
-                const Setting *setting = findSetting(key);
-                if (*setting->environment && value != setting->defaultValue && !value.empty() && !g_fromEnvironment[key])
-                {
-                    _putenv_s(setting->environment, value.c_str());
-                    ++applied;
-                }
-            }
-            std::fprintf(stderr, "[mksm] settings: %s (%u changed from their defaults)\n", g_path.string().c_str(), applied);
+            std::fprintf(stderr, "[mksm] settings: %s (%u changed from their defaults)\n", g_path.string().c_str(),
+                         result.applied);
             applyClassicMode();
             findTexturePack(); // after the file and Classic mode: display.textures decides
             wantPromptIcons();
             hookMenuKey();
+        }
+
+        // The test tools that moved into the runtime keep their old names: an old value is copied to the new name
+        // when only the old one is set (PS2X_PAD_SCRIPT and PS2X_HOST_PAD, patches/0116; the diagnostics of patches/0026, 0041, 0044, 0085)
+        void aliasEnvironment()
+        {
+            static const char *const kAliases[][2] = {{"MKSM_PAD_SCRIPT", "PS2X_PAD_SCRIPT"},
+                                                      {"MKSM_HOST_PAD", "PS2X_HOST_PAD"},
+                                                      {"MKSM_CRASH_TRACE", "PS2X_CRASH_TRACE"},
+                                                      {"MKSM_TRACE_LIBSD", "PS2X_TRACE_LIBSD"},
+                                                      {"MKSM_TRACE_AUDIO", "PS2X_TRACE_AUDIO"},
+                                                      {"MKSM_AUDIO_WAV", "PS2X_AUDIO_WAV"},
+                                                      {"MKSM_TRACE_SPU2_VOICES", "PS2X_TRACE_SPU2_VOICES"}};
+            for (const auto &alias : kAliases)
+            {
+                const char *old = std::getenv(alias[0]);
+                if (old && !std::getenv(alias[1]))
+                    _putenv_s(alias[1], old);
+            }
         }
 
         struct Loader
@@ -186,6 +187,7 @@ namespace mksm_settings
             Loader()
             {
                 load();
+                aliasEnvironment();
                 mksm_instance::hold(g_path.parent_path()); // one game at a time per data folder
                 mksm_crash::install(g_path.parent_path());  // logs\crash.txt when it crashes
             }
@@ -194,51 +196,11 @@ namespace mksm_settings
 
     const std::filesystem::path &path() { return g_path; }
 
-    std::string value(const std::string &key)
-    {
-        const Setting *setting = findSetting(key);
-        if (!setting)
-            return {};
-        if (g_fromEnvironment[key])
-            if (const char *environment = std::getenv(setting->environment))
-                return environment;
-        auto it = g_values.find(key);
-        return it != g_values.end() && !it->second.empty() ? it->second : setting->defaultValue;
-    }
+    std::string value(const std::string &key) { return ps2_settings::value(key); }
 
-    bool setValue(const std::string &key, const std::string &value)
-    {
-        if (!findSetting(key))
-            return false;
-        g_values[key] = value;
-        return true;
-    }
+    bool setValue(const std::string &key, const std::string &value) { return ps2_settings::setValue(key, value); }
 
-    bool overriddenByEnvironment(const std::string &key) { return g_fromEnvironment[key]; }
+    bool overriddenByEnvironment(const std::string &key) { return ps2_settings::overriddenByEnvironment(key); }
 
-    bool save()
-    {
-        const std::string text = renderText(g_values);
-
-        std::filesystem::path temporary = g_path;
-        temporary += L".tmp";
-        FILE *file = _wfopen(temporary.wstring().c_str(), L"wb");
-        if (!file)
-            return false;
-        const bool written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
-        const bool closed = std::fclose(file) == 0;
-        std::error_code error;
-        if (!written || !closed)
-        {
-            std::filesystem::remove(temporary, error);
-            return false;
-        }
-        std::filesystem::rename(temporary, g_path, error); // replaces the old file
-        if (error)
-        {
-            std::filesystem::remove(temporary, error);
-            return false;
-        }
-        return true;
-    }
+    bool save() { return ps2_settings::save(); }
 }

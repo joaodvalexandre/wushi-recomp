@@ -1,50 +1,47 @@
-# Cloud notes - 2026-12-13, task 33 (`.mksmslot` in save_tool.py)
+# Cloud notes - 2026-12-14 session
 
-Branch `cloud/2026-12-13-mksmslot`, from `origin/vu1-native`.
-
-## Done
-- `tools/save_tool.py`: `export-slot`, `import-slot`; AGENTS.md table updated.
-- Tests in `tools/tests/test_save_tool.py`, including a byte-for-byte comparison with the launcher's `saves.cpp`
-  (compiled with g++ by the test, skipped when there is no compiler).
-
-## Verify on Windows
-`python -I -m unittest discover -s tools/tests` (the C++ comparison is skipped without a compiler on PATH);
-`python tools/save_tool.py export-slot game\mc0\BESLES-53524\BESLES-53524 1 test.mksmslot`, then import it in the
-launcher's Saves page.
-
-# Cloud notes - 2026-12-13, task 32 (pad bindings review)
-
-Branch `cloud/2026-12-13-pad-review`, from `origin/vu1-native`.
-
-## Done
-- `patches/0110-pad-read-review.patch` (compose/deviceAfter split, three fixes) with a test in `pad_input_tests.cpp`;
-  `ps2x_tests` 557/557 on Linux with every patch applied.
-- `docs/research/2026-12-13-pad-bindings-review.md`.
-
-## Left / for the owner
-The held-key-across-a-menu-change behaviour and the wall-clock 250 ms window (see the research note).
-
-## Verify on Windows
-`scripts\build.cmd -Tests`; in Ko-op press buttons on pad 2: player 1's prompts must stay on the keyboard's icons;
-unplug the gamepad: the prompts return to the keyboard.
-
-# Cloud notes - 2026-12-13, task 29 (GS hardware renderer research)
-
-Branch `cloud/2026-12-13-gs-hw-renderer`, from `origin/vu1-native`. Research only, no code.
-
-## Done
-`docs/research/2026-12-13-gs-hardware-renderer.md`. Limit: PCSX2's code could not be fetched from the cloud, so its
-parts are from knowledge (marked M/L in the note).
-
-## Verify on Windows
-Open the PCSX2 files named in the note's feature table and correct any name that moved; run the six cheap checks at
-the end of the note on a `MKSM_GS_DUMP`.
-
-# Cloud notes - 2026-12-13, task 30 (OpenShao ideas): blocked
-
-Branch `cloud/2026-12-13-openshao-ideas`. Fetching github.com/OAleex/OpenShao was refused from the cloud, so nothing
-of theirs was read; task 30 is marked [!]. The note holds our side and a reading checklist. To finish: paste or clone
-OpenShao locally and run the task on Windows, or give the cloud run the files.
+## Task 34: function hook API (branch `cloud/2026-12-14-hook-api`, `patches/0115`)
+Done and tested on Linux (571/571). The override module is moved but could not be compiled or run here.
+Windows check: `scripts\build.cmd -Tests`, then a build and a run to the main menu and a level; the log must show no
+`[ps2x-hook] ... not found` line (the old `[mksm] ... not found` lines no longer exist).
+Hooks moved to `installGuestHook(runtime, hook, before, after)` (address/end/first word unchanged): all 47 former
+`hookedCall` installs: Load Game input/dialog input/footer; Game Options events/drawing/description, menu list drawing;
+clip shape drawing; front-end screen render; main menu update, slot load, slot save; display set-up, projection, screen
+copy, rotated copy, text flush; character select setup; glyph, font queue, font flush, font entry; HUD text 1-4, HUD bar,
+message text; sprite, panel, sprite alloc, sprite list, sprite layer, rect, scissor, movie frame, GIF AD, box rect,
+centre sprite; text get, message update, play menu; hook menu frame and select. Not moved (own wrappers): dialog frame,
+options overlay, hook menu player and camera.
+Also fixed in `0115`: the CPU-backend Linux build broke on `NativeGS*` calls in `run()` (since `0102`).
 
 ## Board
-Nothing changes.
+Nothing changes yet (unverified on Windows).
+
+## Task 35: pad script and host pad into the runtime (branch `cloud/2026-12-14-pad-script`, on task 34's branch, `patches/0116`)
+Tested on Linux (573/573, two parser tests). Windows check: `set MKSM_SKIP_MOVIES=1` and the script of `AGENTS.md`
+(`MKSM_PAD_SCRIPT=6:cross,9:cross,16.5:start,...`), run `scripts\run.cmd 50`: `logs\run_err.log` must show
+`[mksm-pad] N scripted press(es)` and one `[mksm-pad] t=... buttons` line per press, and the game must reach the level as
+before; with `MKSM_HOST_PAD=0` the line `[mksm-pad] the real controller and keyboard are ignored (PS2X_HOST_PAD=0)`.
+Moved: `startPadScript`, `hostPadDisabled`, the parser helpers out of `mksm_overrides.cpp`; `releasePad` stays there
+(used by `holdGamePad`). The script clock starts a little earlier in the boot than before.
+
+## Task 36: `MKSM_*` names out of the patches (branch `cloud/2026-12-14-patch-names`, on task 35's branch)
+Renames (env): MKSM_CRASH_TRACE, MKSM_TRACE_LIBSD, MKSM_TRACE_AUDIO, MKSM_AUDIO_WAV, MKSM_TRACE_SPU2_VOICES -> `PS2X_` the
+same. Tags: `[mksm-hd]`, `[mksm-audio]`, `[mksm-libsd]`, `[mksm-spu2]`, `[mksm-pad]` -> `[ps2x-...]`. Verified: every patch
+applies in order, Linux tests pass. Windows check: after a build, `set MKSM_TRACE_AUDIO=1` (the old name) and run: the log
+shows `[ps2x-audio]` lines (the alias in `z_settings.cpp` works); `PS2X_HD_TRACE=1` lines are tagged `[ps2x-hd]`.
+`launcher/` and `tools/` do not parse these tags (grepped).
+
+## Task 37: the settings system into the runtime (branch `cloud/2026-12-14-settings-runtime`, on task 36's branch, `patches/0117`)
+Tested on Linux (576/576; `g++ -std=c++17 -I src -I PS2Recomp/ps2xRuntime/include tools/tests/settings_ini_test.cpp`
+passes, and the file's text is byte for byte the old one). Not compiled: `src/z_settings.cpp` and `launcher/` (one
+include directory added to `launcher/CMakeLists.txt`). Windows check: `scripts\build.cmd -Tests` (builds the launcher
+and runs `launcher_tests`: the settings checks must pass), then run the game: `logs\run_err.log` shows the
+`[mksm] settings: <path> (N changed from their defaults)` line as before; change a setting in the F2 menu or the
+launcher, restart: it is kept, and `settings.ini` keeps its text and its order.
+
+## Task 38: review of the native renderer (branch `cloud/2026-12-14-native-review`, on task 37's branch, `patches/0118`)
+Research note `docs/research/2026-12-14-native-renderer-review.md`; code change small (rules moved to
+`gs_native_rules.h`, `m_traceNow` atomic), 579/579 on Linux. Windows check: build, run with `PS2X_GS_BACKEND=native`:
+the picture is as before (the moved rules are the same arithmetic; `glFactor` now goes through `GSNative::blendInput`).
+Open for a Windows measure: finding 1 (GPU memory growth with the HD pack over a long session) and 2 (the frame time
+with DATE draws at 2x).

@@ -1,21 +1,21 @@
-// The settings file's table and text format (docs/QOL.md, section 1), shared by the game (z_settings.cpp) and the
-// launcher (launcher/). No Windows dependencies: tested by launcher/tests.
+// The game's table of settings (docs/QOL.md, section 1), shared by the game (z_settings.cpp) and the launcher
+// (launcher/). The format (parse, render) and the file handling are PS2Recomp's runtime/ps2_settings_ini.h and
+// ps2_settings.h (patches/0117); this holds only what is MKSM's. No Windows dependencies: tested by launcher/tests.
 #pragma once
+
+#include "runtime/ps2_settings_ini.h"
 
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mksm_settings
 {
-    struct Setting
-    {
-        const char *key;          // section.name
-        const char *environment;  // the variable it stands for; empty for a setting only the launcher reads
-        const char *defaultValue; // the behavior with the variable unset
-        const char *comment;
-    };
+    using ps2_settings::Parsed;
+    using ps2_settings::Setting;
+    using ps2_settings::trimmed;
 
     // The defaults are what the port does with the variable unset; a value equal to its default sets nothing.
     inline constexpr Setting kSettings[] = {
@@ -76,90 +76,32 @@ namespace mksm_settings
         {"launcher.hook_unlocked", "", "0", "1: the Mods page shows the hook menu's switch"},
     };
 
+    // The table for the runtime's generic settings code (runtime/ps2_settings.h)
+    inline constexpr const char kHeader[] =
+        "# Wu Shi Recomp settings. The settings menu and the launcher write this file; it can be edited by hand too.\n"
+        "# An environment variable of the same meaning (named beside each setting) wins over it.\n";
+    inline constexpr ps2_settings::Table kTable = {kSettings, sizeof(kSettings) / sizeof(kSettings[0]), kHeader};
+
     inline const Setting *findSetting(const std::string &key)
     {
-        for (const Setting &setting : kSettings)
-            if (key == setting.key)
-                return &setting;
-        return nullptr;
-    }
-
-    inline std::string trimmed(const std::string &text)
-    {
-        const size_t first = text.find_first_not_of(" \t\r");
-        if (first == std::string::npos)
-            return {};
-        return text.substr(first, text.find_last_not_of(" \t\r") - first + 1u);
+        return ps2_settings::findSetting(kTable, key);
     }
 
     // The values a file's text holds, by key ("display.aspect"); unknown keys are listed apart.
-    struct Parsed
-    {
-        std::map<std::string, std::string> values;
-        std::vector<std::string> unknown;
-    };
-
     inline Parsed parseText(std::string content)
     {
-        Parsed parsed;
-        if (content.compare(0, 3, "\xEF\xBB\xBF") == 0)
-            content.erase(0, 3);
-        std::string section;
-        for (size_t start = 0; start < content.size();)
-        {
-            size_t end = content.find('\n', start);
-            if (end == std::string::npos)
-                end = content.size();
-            const std::string line = trimmed(content.substr(start, end - start));
-            start = end + 1u;
-            if (line.empty() || line[0] == '#' || line[0] == ';')
-                continue;
-            if (line.front() == '[' && line.back() == ']')
-            {
-                section = trimmed(line.substr(1, line.size() - 2u));
-                continue;
-            }
-            const size_t equals = line.find('=');
-            if (equals == std::string::npos)
-                continue;
-            const std::string key = section + "." + trimmed(line.substr(0, equals));
-            if (!findSetting(key))
-            {
-                parsed.unknown.push_back(key);
-                continue;
-            }
-            parsed.values[key] = trimmed(line.substr(equals + 1u));
-        }
-        return parsed;
+        return ps2_settings::parseText(kTable, std::move(content));
     }
 
     // A value from the map, or the setting's default when it is missing or empty.
     inline std::string valueOr(const std::map<std::string, std::string> &values, const Setting &setting)
     {
-        auto it = values.find(setting.key);
-        return it != values.end() && !it->second.empty() ? it->second : setting.defaultValue;
+        return ps2_settings::valueOrDefault(values, setting);
     }
 
     // The whole file's text, every setting with its comment, in the table's order.
     inline std::string renderText(const std::map<std::string, std::string> &values)
     {
-        std::string text = "# Wu Shi Recomp settings. The settings menu and the launcher write this file; it can be edited by hand too.\n"
-                           "# An environment variable of the same meaning (named beside each setting) wins over it.\n";
-        std::string section;
-        for (const Setting &setting : kSettings)
-        {
-            const std::string key = setting.key;
-            const std::string thisSection = key.substr(0, key.find('.'));
-            if (thisSection != section)
-            {
-                text += "\n[" + thisSection + "]\n";
-                section = thisSection;
-            }
-            text += std::string("# ") + setting.comment;
-            if (*setting.environment)
-                text += std::string(" (") + setting.environment + ")";
-            text += "\n" + key.substr(key.find('.') + 1u) + " = " + valueOr(values, setting) + "\n";
-        }
-        return text;
+        return ps2_settings::renderText(kTable, values);
     }
 }
