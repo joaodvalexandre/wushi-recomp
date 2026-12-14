@@ -27,10 +27,6 @@
     {
       "label": "Research log",
       "url": "https://github.com/joaodvalexandre/wushi-recomp/blob/vu1-native/docs/MKSM.md"
-    },
-    {
-      "label": "HD texture pack mirror (by TheSampaio)",
-      "url": "https://github.com/joaodvalexandre/mksm-mods"
     }
   ],
   "tags": ["PAL", "PS2", "MKSM", "Vulkan", "Launcher", "Widescreen", "HD textures"],

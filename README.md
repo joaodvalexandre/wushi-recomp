@@ -71,8 +71,7 @@ See [AGENTS.md](AGENTS.md): extract the disc into `game\`, run `scripts\build.cm
   menu (free camera, game modes, enemy spawner, freeze, any character on the character select) is our own code for
   the PAL release, written from MKSMHook's behaviour; MKSMHook itself (its source or its ELF) is not used or
   distributed.
-- [TheSampaio](https://gbatemp.net/members/thesampaio.671890/), for the HD texture pack (2886 textures at 4x), used
-  for testing. The pack is their work and is not part of this repository.
+- An HD texture pack (2886 textures at 4x), used for testing purposes only; it is not part of this repository.
 - [OAleex](https://github.com/OAleex), for [OpenShao](https://github.com/OAleex/OpenShao): an inspiration and a big
   help with some edge cases.
 - [Julio Cacko](https://juliocacko.itch.io/free-input-prompts), for the Input Prompts icons (CC0 1.0): the button
