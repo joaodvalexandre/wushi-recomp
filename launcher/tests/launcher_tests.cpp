@@ -250,6 +250,22 @@ namespace
               std::string(mksm_settings::findSetting("mods.mksmhook")->defaultValue) == "0");
         code_entry::Matcher empty;
         CHECK(!empty.feed(1, 0.0));
+        // exactly the window is in time, a hair over is not; the window runs from the last input, a wrong one too
+        code_entry::Matcher edge{{1, 2}, 2.0};
+        CHECK(!edge.feed(1, 0.0) && edge.feed(2, 2.0));
+        CHECK(!edge.feed(1, 10.0) && !edge.feed(2, 12.001));
+        // a code that begins with a copy of its own end keeps what still counts after a wrong input
+        code_entry::Matcher overlap{{1, 2, 1, 3}, 2.0};
+        bool found = false;
+        double at = 30.0;
+        for (int token : {1, 2, 1, 2, 1, 3})
+            found = overlap.feed(token, at += 0.1) || found;
+        CHECK(found);
+        code_entry::Matcher twice{{1, 1, 2}, 2.0};
+        found = false;
+        for (int token : {1, 1, 1, 2})
+            found = twice.feed(token, at += 0.1) || found;
+        CHECK(found);
     }
 
     void testBootLine()
