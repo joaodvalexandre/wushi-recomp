@@ -126,7 +126,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0`, `MKSM_BOOT_MESSAGES=1`,
    `MKSM_PROMPTS=playstation`, `MKSM_PROMPT_ICONS=0`, `MKSM_SCORPION_UNFILTERED=0`, `MKSM_TEXTURES=classic` and
    `MKSM_HOOK=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
-   games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing, the launcher greys out the rows), the
+   games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence (`patches/0067`). Diagnostics from the cloud
    runs: `PS2X_TRACE_GUEST_WRITES=1` (what wrote near a bad branch target, `patches/0064`), `PS2X_TRACE_EE_TRANSFERS=1`
@@ -139,7 +139,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    "Player 2 press START"). `MKSM_UNLOCK_ALL=1` unlocks every character of the character select, in memory only (for
    tests of the Versus screen). `MKSM_DEBUG_MENU=1` makes the first entry of the
    pause menu (Select in a level) open the game's own debug menu: Map Select loads any room, plus god mode, warp and
-   reload. `MKSM_HOOK=1` (`mods.mksmhook`; the launcher's Mods page shows its row once a code is entered there) is the hook menu, our own, inspired by ermaccer's MKSMHook (`hookmod` in `src/mksm_overrides.cpp`, `[mksm-hook]` lines; the hook's ELF is not used): L3 (F7) opens its menu (free camera, FOV, game mode, enemy spawner, freeze, debug menu), Up/Down on the character select change the box's character. Run one instance of the game at a time and
+   reload. `MKSM_HOOK=1` (`mods.mksmhook`; the launcher's Mods page shows its row once a code is entered there) is the hook menu, our own, inspired by ermaccer's MKSMHook (`hookmod` in `src/mksm_overrides.cpp`, `[mksm-hook]` lines; the hook's ELF is not used): L3 (H on the keyboard) opens its menu (free camera, FOV, game mode, enemy spawner, freeze, debug menu), Up/Down on the character select change the box's character. Run one instance of the game at a time and
    no build beside it when the frame rate is being read. `MKSM_GS_DUMP=<file>` with `MKSM_GS_DUMP_TICKS=<a>:<b>`
    records the GIF packets of a range of vertical blanks for `tools/gs_dump.py` (`MKSM_GS_DUMP_VRAM=<n>` adds the GS
    memory every n packets, which shows every buffer as it is drawn; the file grows by 4 MB a record).
@@ -168,8 +168,11 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    magenta. The picture is 4:3 in a resizable window, scaled with
    bilinear filtering; `MKSM_ASPECT=16:9` (any `<w>:<h>`) or `MKSM_ASPECT=window` widens it and the game's 3D view
    while the 2D screens (menus, HUD, their backgrounds) are drawn in a 4:3 box in the middle (`MKSM_WIDE_2D=anchor`
-   keeps them at their anchors, the layout still in work; `MKSM_WIDE_2D=stretch` stretches them; fades and untextured fills cover the side bars, pieces outside the 4:3 frame are cut at the box, the movies stay 4:3; `MKSM_TRACE_WIDE=1` logs the 2D pieces, `[mksm-wide]`); F4 steps
-   through the aspect ratios and F11 switches fullscreen (`display.fullscreen`, `MKSM_FULLSCREEN=1`; `display.fullscreen_mode`, `MKSM_FULLSCREEN_MODE=borderless|exclusive`, neither kept on top of other windows), both saved,
+   keeps them at their anchors, the layout still in work; `MKSM_WIDE_2D=stretch` stretches them; fades and untextured fills cover the side bars, pieces outside the 4:3 frame are cut at the box, the movies stay 4:3; `MKSM_TRACE_WIDE=1` logs the 2D pieces, `[mksm-wide]`); fullscreen
+   (`display.fullscreen`, `MKSM_FULLSCREEN=1`; `display.fullscreen_mode`, `MKSM_FULLSCREEN_MODE=borderless|exclusive`, neither kept on top of other windows).
+   Function keys do nothing in a player's game (the user, 2026-12-14): only with `MKSM_DEBUG_KEYS=1` (`PS2X_DEBUG_KEYS`,
+   `patches/0120`) F4 steps through the aspect ratios, F11 switches fullscreen (both saved) and F10 takes or gives back the
+   mouse; F1, F2 and F3 need their own diagnostics (`PS2X_DEBUG_PANEL`, `MKSM_SETTINGS_MENU`, `MKSM_FRAME_INFO`).
    `MKSM_FILTER=nearest` scales with nearest sampling, `MKSM_DEINTERLACE=0` shows the fields one by one.
    `MKSM_MONITOR=<n>` opens the window on monitor n (1 the primary, 2 and up the others from left to right) with its
    console window beside it; `MKSM_VOLUME=<percent>` sets the sound volume (raylib's master volume).
@@ -186,8 +189,8 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    read while a menu was drawn in the last 250 ms (`MKSM_TRACE_MENU=1` logs the switches, `[mksm-menu]`); player 2 (Ko-op, Versus) plays on the second gamepad,
    or on the first when it is the only one, player 1 on the keyboard (`controls.player2 = auto`, `patches/0112`: from the
    game's mode word, decided on entering the mode; `pad2` always the second, `pad1` always the first).
-   The mouse turns the camera (`patches/0111`): a click in play or F10 lets the window take the mouse (hidden, its
-   speed pushes the right stick), F10 gives it back, a menu gives it back until it closes, losing the focus for good;
+   The mouse turns the camera (`patches/0111`): a click in play lets the window take the mouse (hidden, its
+   speed pushes the right stick), a menu gives it back until it closes, losing the focus for good;
    its buttons and wheel bind like keys (`MOUSE_LEFT`, `MOUSE_RIGHT`, `MOUSE_MIDDLE`, `MOUSE_BACK`, `MOUSE_FORWARD`,
    `WHEEL_UP`, `WHEEL_DOWN`); `controls.mouse_camera` (`PS2X_MOUSE_CAMERA=0` off), `controls.mouse_sensitivity`
    (`PS2X_MOUSE_SENSITIVITY`, 0.1 to 10), `controls.mouse_invert_y` (`PS2X_MOUSE_INVERT_Y=1`).

@@ -219,34 +219,6 @@ namespace mksm_settings_menu
             return instance;
         }
 
-        std::vector<Choice> languageChoices()
-        {
-            std::vector<Choice> choices = {{"en", "English"},
-                                           {"fr", "Fran\xC3\xA7" "ais"},
-                                           {"it", "Italiano"},
-                                           {"de", "Deutsch"},
-                                           {"es", "Espa\xC3\xB1ol"}};
-            // the text packs beside the game (docs/TRANSLATING.md)
-            std::filesystem::path folder = mksm_settings::path().parent_path() / "Packs" / "lang";
-            if (const char *moved = std::getenv("MKSM_LANG_DIR"); moved && *moved)
-                folder = moved;
-            std::error_code error;
-            for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
-            {
-                if (it->path().extension() != ".txt")
-                    continue;
-                const std::string code = it->path().stem().string();
-                if (code.size() < 2u || code.find("template") != std::string::npos)
-                    continue;
-                bool known = false;
-                for (const Choice &choice : choices)
-                    known = known || choice.value == code;
-                if (!known)
-                    choices.push_back({code, code + " (text pack)"});
-            }
-            return choices;
-        }
-
         void buildRows()
         {
             std::vector<Row> &rows = menu().rows;
@@ -273,8 +245,6 @@ namespace mksm_settings_menu
                             Apply::Live, {{"1", "1x"}, {"2", "2x"}}});
             rows.push_back({"display.monitor", "Monitor", "The monitor the window opens on.", Apply::NextStart,
                             {{"0", "Automatic"}, {"1", "1 (primary)"}, {"2", "2"}, {"3", "3"}, {"4", "4"}}});
-            rows.push_back({"game.language", "Language", "The language of the game's text.", Apply::NextStart,
-                            languageChoices()});
 
             for (Row &row : rows)
             {
@@ -1054,8 +1024,9 @@ namespace mksm_settings_menu
             return classic && *classic == '1';
         }
 
-        // Keys outside the menu: F4 steps through the aspect ratios (as the menu's Aspect ratio row; not in Classic
-        // mode), F11 switches fullscreen. Both are saved to settings.ini at once.
+        // Keys outside the menu, for debugging only (MKSM_DEBUG_KEYS=1; a player's game has no function keys, the user,
+        // 2026-12-14): F4 steps through the aspect ratios (as the menu's Aspect ratio row; not in Classic mode), F11
+        // switches fullscreen. Both are saved to settings.ini at once.
         void pictureKeys()
         {
             static bool started = false;
@@ -1065,6 +1036,12 @@ namespace mksm_settings_menu
                 if (mksm_settings::value("display.fullscreen") == "1")
                     setFullscreen(true);
             }
+            static const bool debugKeys = [] {
+                const char *setting = std::getenv("MKSM_DEBUG_KEYS");
+                return setting && std::strcmp(setting, "1") == 0;
+            }();
+            if (!debugKeys)
+                return;
             if (rl::IsKeyPressed(rl::KEY_F11))
             {
                 const bool on = !isFullscreen();

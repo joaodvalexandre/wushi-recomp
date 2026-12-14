@@ -11,20 +11,19 @@ A finished item is ticked and its title crossed out (the user, 2026-12-10).
 Inside the game's own Options menu: resolution, quality, HD textures on or off. One settings file next to the game
 keeps the choices; the environment variables stay as overrides for testing.
 
-- [ ] **Settings menu in the game** (also reachable from the Select pause menu) - part (2026-12-10).
+- [x] ~~**Settings menu in the game**~~ (also reachable from the Select pause menu) - done (2026-12-14).
   Decided (the user, 2026-12-10): native, inside the game's own menus, in its font, so that a text pack translates
   every word. Done: the Select pause menu has a row "PC Settings" after Options (2026-12-14), which opens the Game
-  Options box with the PC rows instead of the game's six (seven rows, a scrolling six-row window; Options keeps the
-  game's own page as it was);
+  Options box with the PC rows instead of the game's six (Options keeps the game's own page as it was);
   the main menu's Options has a fourth row "PC Settings" opening a page of the same rows in the game's own Gameplay-page layout (its animations, value boxes, side bar
   and selection marks; four rows at a time); both
-  apply every row live except the language, which waits for the next start (super-sampling, progressive and skip
-  movies live since 2026-12-11, `patches/0077`); Accept (pause list) or Square ("Save", the
+  apply every row live (super-sampling, progressive and skip movies live since 2026-12-11, `patches/0077`); the
+  language is the launcher's only, with no in-game row (the user, 2026-12-14); Accept (pause list) or Square ("Save", the
   page; Cross steps a value forward there) keeps the values in `settings.ini` beside the game folder
   (`src/z_settings.cpp`), Back or Triangle ("Cancel") restores them. The front end's label
   pictures are drawn in the font too (`MKSM_FONT_LABELS`, below). The F2 overlay (`src/z_settings_menu.cpp`,
   `patches/0076`) stays as a fallback with the volume row. A volume row in the native pages is built (2026-12-10, not
-  yet checked on screen). Next: the language live.
+  yet checked on screen).
 - [x] ~~**Menu labels in the font**~~ (2026-12-10): every label picture of the front end (main menu, Options and its
   pages, Kontent, the select screens' and Load Game's titles) is hidden and its word drawn in the game's font with
   the pictures' glow, at the picture's place and fade; words are the disc's strings where it has them, port strings
@@ -62,8 +61,8 @@ keeps the choices; the environment variables stay as overrides for testing.
   Map 06 at 16:9; one-player play only, like the sprites); next the tutorial band (the message manager's band and
   portrait, `0x196AA0`), then the Ko-op and Versus HUD.
 - [x] ~~**Widescreen and ultrawide, 4:3 default**~~ (2026-12-10) - done: the Aspect ratio row (4:3, 16:10, 16:9, 21:9,
-  Fill window; `display.aspect`, `MKSM_ASPECT`), F4 steps through them, F11 or the Fullscreen row
-  (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor. The 3D view widens; every 2D screen keeps its 4:3
+  Fill window; `display.aspect`, `MKSM_ASPECT`), the Fullscreen row
+  (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor (F4 and F11 for debugging only since 2026-12-14). The 3D view widens; every 2D screen keeps its 4:3
   shape (`MKSM_WIDE_2D=stretch` stretches it instead): pictures such as the boot's legal text and the loading screen
   in the middle, the menus' rows and logo at their 4:3 distance from the left edge, details on the right, dialogs
   whole in the middle, backgrounds stretched whole, the brightness frame joined, the Options value boxes in place,
@@ -222,8 +221,8 @@ the host: `patches/0079`), removed when the section is done. The window title is
     "Suffering Z Demo" are in neither text table nor the ELF): translating them needs texture replacement (section 1).
 - [ ] **Text packs for the other disc languages** - the PC wording (no memory card or PS2 text) in French, Italian,
   German and Spanish, as packs over their own base.
-- [x] ~~**Language choice in the settings menu**~~ - done (2026-12-13): the launcher's Language row and the game's PC
-  rows list the disc languages and the packs found in `Packs/lang`.
+- [x] ~~**Language choice in the settings menu**~~ - done (2026-12-13): the launcher's Language row lists the disc
+  languages and the packs found in `Packs/lang`; the language is chosen there only, no in-game row (the user, 2026-12-14).
 - [ ] **Separate text and voice languages** - new; voice language from the disc's sets, independent of the text.
 
 ## 6. Game versions

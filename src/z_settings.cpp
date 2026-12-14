@@ -102,13 +102,13 @@ namespace mksm_settings
                 _putenv_s("PS2X_PAD_MENU_ESCAPE", "triangle");
         }
 
-        // The hook menu (mods.mksmhook, MKSM_HOOK=1): L3 opens it; F7 presses L3 too, for the keyboard
-        // (the left stick's button has no row on the Controls page: the game does not use it)
+        // The hook menu (mods.mksmhook, MKSM_HOOK=1): L3 opens it; H presses L3 too, for the keyboard (the left stick's
+        // button has no row on the Controls page: the game does not use it; no function key: those are for debugging)
         void hookMenuKey()
         {
             const char *hook = std::getenv("MKSM_HOOK");
             if (hook && std::strcmp(hook, "1") == 0 && !std::getenv("PS2X_PAD_L3"))
-                _putenv_s("PS2X_PAD_L3", "F7 PAD_L3");
+                _putenv_s("PS2X_PAD_L3", "H PAD_L3");
         }
 
         // An HD texture pack (PCSX2's format) in Packs/replacements beside the settings file (the launcher unpacks the
@@ -169,6 +169,7 @@ namespace mksm_settings
         {
             static const char *const kAliases[][2] = {{"MKSM_PAD_SCRIPT", "PS2X_PAD_SCRIPT"},
                                                       {"MKSM_HOST_PAD", "PS2X_HOST_PAD"},
+                                                      {"MKSM_DEBUG_KEYS", "PS2X_DEBUG_KEYS"},
                                                       {"MKSM_CRASH_TRACE", "PS2X_CRASH_TRACE"},
                                                       {"MKSM_TRACE_LIBSD", "PS2X_TRACE_LIBSD"},
                                                       {"MKSM_TRACE_AUDIO", "PS2X_TRACE_AUDIO"},

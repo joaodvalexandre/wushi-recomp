@@ -2614,12 +2614,14 @@ namespace
     // translates them), the event callback is wrapped to change a PC row's value on Left/Right (events 2 and 3), keep it
     // on Accept (4: written to settings.ini) and restore it on Back (6), and the draw callback to draw the selected PC
     // row's value as the game draws the camera row's. While the game's own callbacks run there, the cursor they read is
-    // moved past their six rows, where they do nothing (they would change the music volume or the camera). The
-    // description box shows game text 0x593 + cursor (the row's own label for the first five): while it is drawn for a
-    // PC row, that entry of the text table points at the row's label. The display rows apply at once; the others at the
-    // next start. The game's Options row shows its own six rows.
+    // moved past their six rows, where they do nothing (they would change the music volume or the camera), except for
+    // Up and Down (events 0 and 1), which move the cursor over the rows of the table given, and for the list drawing
+    // nested in the draw callback, which takes the move off again. The description box shows game text 0x593 + cursor (the row's own label for the first five): while it is drawn for a
+    // PC row, that entry of the text table points at the row's label. Every row applies at once (the language is the
+    // launcher's only). The game's Options row shows its own six rows.
     // The pause list (descriptor 0x4C7368, rows at +0x54, cursor at +0x6C: Continue, Options, Exit Game in the table
-    // 0x4C72C8) is pointed at a copy with the PC row after Options each time the game points it at its own. The PC row's
+    // 0x4C72C8) is refilled at each opening into the buffer 0x4C72E8 and its rows counted into +0x64 (the box's size);
+    // the PC row is put in after Options, and the count raised, whenever the list is drawn without it. The PC row's
     // handler is the Options row's (0x1AA900: the saved settings copied to the working copy, the container shown); a
     // hook on it reads the pause list's cursor to tell which row was taken.
     // The engine's list drawing (0x1981A8: manager, descriptor) measures the rows (0x198EE0) and draws them (0x1988D8)
@@ -2692,6 +2694,7 @@ namespace
     bool g_windowDrawn = false;   // the descriptor points at the window
     uint32_t g_windowSavedCursor = 0;
     uint32_t g_windowSavedVisible = 0;
+    bool g_cursorUnshifted = false; // the list drawing sees the cursor without the move (all the rows fit)
     constexpr uint32_t kOptionListVisible = kOptionListDescriptor + 0x64u; // the rows the drawing places
     uint32_t g_descriptionSwap = 0;     // the text table entry pointed at a PC row's label, 0 when none
     uint32_t g_descriptionOriginal = 0; // its value before
@@ -2714,34 +2717,8 @@ namespace
              {{"native", "Native", kNoText}, {"1280x720", "1280x720", kNoText}, {"1600x900", "1600x900", kNoText},
               {"1920x1080", "1920x1080", kNoText}, {"2560x1440", "2560x1440", kNoText},
               {"3840x2160", "3840x2160", kNoText}}},
-            // display.textures (HD or Classic) is the launcher's only: Classic leaves the pack unopened
-            {"game.language", kPortPcLanguage, false,
-             {{"en", "English", kNoText}, {"fr", "Fran\xE7" "ais", kNoText}, {"it", "Italiano", kNoText},
-              {"de", "Deutsch", kNoText}, {"es", "Espa\xF1ol", kNoText}}},
+            // display.textures (HD or Classic) and game.language are the launcher's only (the user, 2026-12-14)
         };
-        // the translations in Packs/lang (a text pack's name is its code), after the disc's five, as the launcher lists
-        // them; their names must outlive the rows
-        {
-            static std::vector<std::unique_ptr<std::string>> packs;
-            std::vector<std::string> found;
-            std::error_code error;
-            const std::filesystem::path folder = textPackDirectory();
-            if (std::filesystem::is_directory(folder, error))
-                for (const auto &entry : std::filesystem::directory_iterator(folder, error))
-                    if (entry.path().extension() == ".txt")
-                        found.push_back(entry.path().stem().string());
-            std::sort(found.begin(), found.end());
-            for (PcRow &row : g_pcRows)
-                if (std::strcmp(row.key, "game.language") == 0)
-                    for (const std::string &code : found)
-                    {
-                        if (code == "en" || code == "fr" || code == "it" || code == "de" || code == "es")
-                            continue;
-                        packs.push_back(std::make_unique<std::string>(code));
-                        row.choices.push_back({packs.back()->c_str(), packs.back()->c_str(), kNoText});
-                        std::fprintf(stderr, "[mksm] Game Options: the language %s (Packs/lang)\n", code.c_str());
-                    }
-        }
         for (PcRow &row : g_pcRows)
         {
             const std::string value = mksm_settings::value(row.key);
@@ -3041,12 +3018,19 @@ namespace
         }
         const uint32_t rows = static_cast<uint32_t>(g_pcRows.size());
         if (descriptor != kOptionListDescriptor || g_pcRowTable == 0u || g_windowTable == 0u ||
-            readU32(rdram, kOptionListRows) != g_pcRowTable || rows <= kOptionVisibleRows)
+            readU32(rdram, kOptionListRows) != g_pcRowTable || rows == 0u)
             return;
         // drawn from inside the game's draw callback, while the cursor it sees is moved past its six rows
         const uint32_t raw = readU32(rdram, kOptionListCursor);
         const uint32_t shift = g_cursorShifted ? kOptionGameRows : 0u;
         const uint32_t cursor = std::min(raw >= shift ? raw - shift : 0u, rows - 1u);
+        g_windowSavedCursor = raw;
+        if (rows <= kOptionVisibleRows)
+        {
+            writeU32(rdram, kOptionListCursor, cursor); // all the rows fit: only the cursor taken back
+            g_cursorUnshifted = true;
+            return;
+        }
         if (cursor < g_windowStart)
             g_windowStart = cursor;
         else if (cursor >= g_windowStart + kOptionVisibleRows)
@@ -3056,7 +3040,6 @@ namespace
         writeU32(rdram, g_windowTable + kOptionVisibleRows * 8u, 0xFFFFFFFFu);
         writeU32(rdram, g_windowTable + kOptionVisibleRows * 8u + 4u, 0u);
         writeU32(rdram, kOptionListRows, g_windowTable);
-        g_windowSavedCursor = raw;
         writeU32(rdram, kOptionListCursor, cursor - g_windowStart);
         g_windowSavedVisible = readU32(rdram, kOptionListVisible);
         writeU32(rdram, kOptionListVisible, kOptionVisibleRows); // the window's rows, from its first
@@ -3071,6 +3054,11 @@ namespace
             writeU32(rdram, kOptionListCursor, g_windowSavedCursor);
             writeU32(rdram, kOptionListVisible, g_windowSavedVisible);
             g_windowDrawn = false;
+        }
+        if (g_cursorUnshifted)
+        {
+            writeU32(rdram, kOptionListCursor, g_windowSavedCursor);
+            g_cursorUnshifted = false;
         }
     }
 
@@ -3673,7 +3661,7 @@ namespace
     void setShapeWord(uint8_t *rdram, uint32_t address, float value);
 
     // The side bar (two hooks, a medallion on each and a bar of two segments between them; its pictures by CRC) fits
-    // the game's three rows: it is stretched for the PC Settings row on the top page and for the seven rows of the
+    // the game's three rows: it is stretched for the PC Settings row on the top page and for the six rows of the
     // page. The top part is moved up by `up`, the bottom part down by `down`, the bar segments scaled between.
     constexpr uint32_t kSideHook = 0x4599E8C7u, kSideBar = 0x71960991u, kSideBottomGem = 0x49B7A657u;
     constexpr uint32_t kSideMarker = 0x59FB5186u; // the curl on the bar by the selected row: moves as the star

@@ -3538,3 +3538,20 @@ with the PC rows only.
   Resolution applied 1280x720 live and Cross saved it to `settings.ini` (restored afterwards); a second opening keeps
   the row; Options still shows the game's six rows (Music Volume .. Camera Control). The main menu's PC Settings page
   is separate code, not run again.
+- Later the same evening (the user): the language is chosen in the launcher only, with no in-game row; the Language
+  row left the PC page, the main menu's PC Settings page and the F2 overlay (the live language reload was dropped
+  before any code: the game's text loader allocates new tables from the game heap and never frees the old ones). With
+  six rows the page needs no scrolling window, so the list drawing nested in the draw callback takes the cursor's move
+  off on its own (without it no row was highlighted). Checked: the six rows, the highlight on each, Down wrapping from
+  Screen Resolution to Aspect Ratio.
+
+## 2026-12-14 (evening, Windows): no function keys in a player's game (`patches/0120`)
+
+The user: function keys must do nothing in the release, only for debugging. F1 (`PS2X_DEBUG_PANEL`), F2
+(`MKSM_SETTINGS_MENU`) and F3 (`MKSM_FRAME_INFO`) already needed a diagnostic. F4 (aspect), F11 (fullscreen) and F10
+(the mouse taken or given back, `patches/0111`) now need `MKSM_DEBUG_KEYS=1` (`PS2X_DEBUG_KEYS`; `patches/0120`
+adds `PS2PadBindings::debugKeys`, tested in `ps2xTest`). The hook menu's keyboard key moved from F7 to H (free in the
+default bindings). The launcher no longer warns about binding F keys, and its texts no longer name them. A player
+releases the mouse with a menu (Esc) or by leaving the window; the aspect and fullscreen are rows of the launcher and
+of the PC pages. Built with `-Tests`: 577 passed, vu1n 44 cases, launcher 399 checks, 0 failed. The keys themselves were
+not pressed in a run (the pad script presses pad buttons only); the gating is a check before each `IsKeyPressed`.

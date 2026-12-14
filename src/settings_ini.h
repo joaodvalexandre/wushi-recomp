@@ -19,7 +19,7 @@ namespace mksm_settings
 
     // The defaults are what the port does with the variable unset; a value equal to its default sets nothing.
     inline constexpr Setting kSettings[] = {
-        {"display.fullscreen", "MKSM_FULLSCREEN", "0", "1: the window fills the monitor (F11 switches)"},
+        {"display.fullscreen", "MKSM_FULLSCREEN", "0", "1: the window fills the monitor"},
         {"display.fullscreen_mode", "MKSM_FULLSCREEN_MODE", "borderless", "borderless (a window without borders over the monitor) or exclusive (the game takes the monitor); other windows can come in front in both"},
         {"display.aspect", "MKSM_ASPECT", "4:3", "4:3, 16:9 or any w:h (widens the 3D view too), or window (fills the window)"},
         {"display.filter", "MKSM_FILTER", "bilinear", "bilinear or nearest: how the picture is scaled to the window"},
@@ -65,11 +65,11 @@ namespace mksm_settings
         {"controls.menu_back", "PS2X_PAD_MENU_TRIANGLE", "V KP_1 PAD_NORTH", "the keys and gamepad buttons that go back in the menus"},
         {"controls.menu_delete", "PS2X_PAD_MENU_SQUARE", "Z KP_0 PAD_WEST", "the keys and gamepad buttons that delete the highlighted saved game (Load Game)"},
         {"controls.prompts", "MKSM_PROMPTS", "auto", "the button prompts in the game's text: auto (the device used last: the keys' names on the keyboard, Xbox names on a gamepad, the game's icons on a PlayStation pad), playstation, xbox or keyboard"},
-        {"controls.mouse_camera", "PS2X_MOUSE_CAMERA", "1", "1: the mouse turns the camera (a click in play or F10 lets the game take the mouse, F10 gives it back; menus give it back too); 0: never (the mouse's buttons bound to actions still press)"},
+        {"controls.mouse_camera", "PS2X_MOUSE_CAMERA", "1", "1: the mouse turns the camera (a click in play lets the game take the mouse; menus give it back); 0: never (the mouse's buttons bound to actions still press)"},
         {"controls.mouse_sensitivity", "PS2X_MOUSE_SENSITIVITY", "1", "how fast the mouse turns the camera, 0.1 to 10"},
         {"controls.mouse_invert_y", "PS2X_MOUSE_INVERT_Y", "0", "1: the mouse going up turns the camera down"},
         {"controls.player2", "PS2X_PAD_PLAYER2", "auto", "auto: player 2 (Ko-op, Versus) plays on the second gamepad, or on the first when it is the only one (player 1 on the keyboard); pad2: always on the second gamepad; pad1: always on the first gamepad, player 1 on the keyboard"},
-        {"mods.mksmhook", "MKSM_HOOK", "0", "1: the hook menu, inspired by ermaccer's MKSMHook (L3, F7 on the keyboard, opens it in the game: free camera, game mode, enemy spawner, freeze, debug menu; any character on the character select)"},
+        {"mods.mksmhook", "MKSM_HOOK", "0", "1: the hook menu, inspired by ermaccer's MKSMHook (L3, H on the keyboard, opens it in the game: free camera, game mode, enemy spawner, freeze, debug menu; any character on the character select)"},
         {"launcher.close_on_play", "", "1", "1 closes the launcher when the game starts"},
         {"launcher.reopen_after_game", "", "1", "1: a launcher closed for the game (or the game started by Steam) opens again when the game closes"},
         {"launcher.update_reminders", "", "1", "1: when the launcher starts and a new release is out, it asks to update (0 after Never remind me)"},

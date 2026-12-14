@@ -302,7 +302,7 @@ namespace
                               : "Wider shapes widen the 3D view. The menus stay a 4:3 picture in the middle; in one-player "
                                 "play the HUD and its prompts keep the screen's corners. Movies stay 4:3.",
                   !classicOn());
-        onOffRow("Fullscreen", "display.fullscreen", "F11 switches in the game.");
+        onOffRow("Fullscreen", "display.fullscreen", "The game window fills the monitor.");
         choiceRow("Fullscreen mode", "display.fullscreen_mode", {{"borderless", "Borderless window"}, {"exclusive", "Exclusive"}},
                   "Borderless switches away quickly; exclusive takes the monitor. Other windows can come in front in both.");
         std::vector<Choice> monitors{{"0", "Let Windows choose"}};
@@ -730,12 +730,6 @@ namespace
         note("Used while a menu or a message is on screen.");
         controlRows(true, uses);
         ImGui::Spacing();
-        for (const PS2PadBindings::Name &key : PS2PadBindings::kKeys)
-            if (PS2PadBindings::reservedKey(key.code) && (uses.keys[0].count(key.code) || uses.keys[1].count(key.code)))
-            {
-                ImGui::TextColored(kGold, "%s is also a key of the game window (F1-F4, F10, F11).", key.name);
-                break;
-            }
         choiceRow("Button prompts", "controls.prompts",
                   {{"auto", "Follow the device in use"}, {"playstation", "PlayStation icons"}, {"xbox", "Xbox buttons"},
                    {"keyboard", "Keyboard keys"}},
@@ -747,8 +741,8 @@ namespace
                   "For Ko-op and Versus. Automatic: the second gamepad, or the only one when one is connected "
                   "(player 1 on the keyboard).");
         choiceRow("Mouse camera", "controls.mouse_camera", {{"1", "On"}, {"0", "Off"}},
-                  "The mouse turns the camera: click in the game or press F10 to let it take the mouse, F10 gives it "
-                  "back (menus give it back too). The mouse's buttons and wheel can be bound above.");
+                  "The mouse turns the camera: click in the game to let it take the mouse; a menu gives it back. "
+                  "The mouse's buttons and wheel can be bound above.");
         choiceRow("Mouse sensitivity", "controls.mouse_sensitivity",
                   {{"0.5", "0.5"}, {"0.75", "0.75"}, {"1", "1"}, {"1.5", "1.5"}, {"2", "2"}, {"3", "3"}},
                   "How fast the mouse turns the camera.", g_app.settings.get("controls.mouse_camera") != "0");
@@ -1772,7 +1766,7 @@ namespace
             heading("Hook menu");
             onOffRow("Hook menu (L3)", "mods.mksmhook",
                      classicOn() ? kClassicHelp
-                                 : "In the game, L3 (F7 on the keyboard) opens a menu: free camera, game mode, enemy spawner, "
+                                 : "In the game, L3 (H on the keyboard) opens a menu: free camera, game mode, enemy spawner, "
                                    "freeze, debug menu; Up and Down pick any character on the character select. Inspired by "
                                    "MKSMHook by ermaccer.",
                      !classicOn());
