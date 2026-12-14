@@ -46,11 +46,17 @@ cmake -S "$rec" -B "$bld" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPS2X_BUILD_STUDI
   -DCMAKE_EXE_LINKER_FLAGS="-L$work/stub/lib"
 cmake --build "$bld" -j"$jobs" --target ps2x_tests ps2_iop_emulator_tests ps2_iop_import_tests ps2_iop_spu2_tests
 
+# 5b. the VU translator (tools/vu1gen) as a project of its own: the generator and its unit tests need nothing but a C++20
+#     compiler (docs/research/2026-12-14-vu-translator-upstream.md)
+cmake -S "$repo/tools/vu1gen" -B "$work/vu1gen" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$work/vu1gen" -j"$jobs" >/dev/null
+
 # 6. run: ps2x_tests must run from the PS2Recomp directory (one test reads a header by relative path)
 status=0
 for t in ps2xIOP/ps2_iop_emulator_tests ps2xIOP/ps2_iop_import_tests ps2xIOP/ps2_iop_spu2_tests; do
   "$bld/$t" >"$work/$(basename "$t").log" 2>&1 && echo "PASS $t" || { echo "FAIL $t"; status=1; }
 done
+"$work/vu1gen/vu1gen/vu1n_tests" >"$work/vu1n_tests.log" 2>&1 && echo "PASS vu1n_tests" || { echo "FAIL vu1n_tests"; status=1; }
 (cd "$rec" && "$bld/ps2xTest/ps2x_tests" >"$work/ps2x_tests.log" 2>&1) || true
 tail -5 "$work/ps2x_tests.log" | grep -E "Passed|Failed" || true
 grep -a "Failed\]" "$work/ps2x_tests.log" || true

@@ -16,7 +16,8 @@ function(vu1gen_target_defaults target)
         # Standard C file functions without the CRT's deprecation warnings.
         target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else()
-        target_compile_options(${target} PRIVATE -Wall -Wextra)
+        # SSE4.1 for the arithmetic of runtime/vu1n.h (MSVC needs no flag); the runtime of PS2Recomp wants it too
+        target_compile_options(${target} PRIVATE -Wall -Wextra -msse4.1 -frounding-math -ffp-contract=off)
     endif()
 endfunction()
 

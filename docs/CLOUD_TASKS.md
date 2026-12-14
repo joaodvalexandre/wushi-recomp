@@ -484,7 +484,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    guest string slots, and every place an address is trusted without a check. Do not change addresses (they were
    mapped on the PAL ELF, `docs/research/2026-12-13-mksmhook-integration.md`). Extend `launcher/tests` for the code
    entry if a case is missing. Findings in `docs/research/<date>-hookmod-review.md`.
-40. [ ] **The VU1/VU0 translator into the fork's tree (audit item 2), design and first step.** `tools/vu1gen`,
+40. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-vu-translator`, from `vu1-native`: `docs/research/2026-12-14-vu-translator-upstream.md`; first step: the generator and `vu1n_tests` build and pass on Linux, `scripts/linux-tests.sh` runs them) The VU1/VU0 translator into the fork's tree (audit item 2), design and first step.** `tools/vu1gen`,
    `src/vu1_runtime.cpp` and `src/vu0_runtime.cpp` are generic but for the program lists
    (`config/vu1_images.txt`, `config/vu0_images.txt`). Write how they become a PS2Recomp component (where the
    generator runs in the build, how a game names its images, how a second game finds its images: write that

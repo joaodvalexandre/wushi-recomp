@@ -3392,3 +3392,11 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
   and the picture in them is larger (the 3D work buffer, not the finished frame?): the first recording with the GS
   thread had 3 too, so this may not come from the thread. Open, next session: `PS2X_GS_THREAD=0` with the same
   recording, then `PS2X_NATIVE_TRACE_DISPLAY=1` around the bad frames (which buffer was shown).
+
+## 2026-12-14 (cloud): the VU translator on Linux, and its way into PS2Recomp
+
+`docs/research/2026-12-14-vu-translator-upstream.md`: what is generic, the design (a directory of its own in the fork,
+one `ps2x_add_vu_translation` CMake function, one `ps2xInstallVuTranslation` call with `PS2X_VU*` names), and the
+discovery step for a second game. Measured: `tools/vu1gen` built with GCC 13 as a project of its own passes `vu1n_tests`
+(44 cases, 2172 checks) once the targets have `-msse4.1 -frounding-math -ffp-contract=off` (without the rounding flag GCC
+folds a denormal multiply-add with round-to-nearest and one check fails). `scripts/linux-tests.sh` runs it now.
