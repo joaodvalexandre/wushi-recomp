@@ -538,6 +538,12 @@ def describe_key(key):
         parts.append("tex %04X %dx%d %s tcc%d tfx%d cbp %04X  mag%d min%d" % (
             bits(tex0, 0, 14), 1 << bits(tex0, 26, 4), 1 << bits(tex0, 30, 4), PSM_NAMES.get(bits(tex0, 20, 6), "?"),
             bits(tex0, 34, 1), bits(tex0, 35, 2), bits(tex0, 37, 14), bits(tex1, 5, 1), bits(tex1, 6, 3)))
+        wms, wmt = bits(clamp, 0, 2), bits(clamp, 2, 2)
+        if wms or wmt:
+            # CLAMP: repeat, clamp, region clamp (MIN..MAX), region repeat (& MIN | MAX), along u and v
+            mode = ("repeat", "clamp", "rclamp", "rrepeat")
+            parts.append("wrap %s/%s u %d..%d v %d..%d" % (mode[wms], mode[wmt], bits(clamp, 4, 10), bits(clamp, 14, 10),
+                                                         bits(clamp, 24, 10), bits(clamp, 34, 10)))
     else:
         parts.append("untextured")
     if bits(prim, 6, 1):

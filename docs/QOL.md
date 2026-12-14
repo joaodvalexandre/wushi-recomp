@@ -29,15 +29,19 @@ keeps the choices; the environment variables stay as overrides for testing.
   the pictures' glow, at the picture's place and fade; words are the disc's strings where it has them, port strings
   (`label_*`) otherwise. New menu entries need no pictures. Disc languages other than English keep their pictures
   unless a text pack is loaded.
-- [ ] **Resolution / render scale** - part (2026-12-11, v0.1.1): Resolution 1x/2x (`display.resolution`,
+- [x] ~~**Resolution / render scale**~~ - done (2026-12-14; v0.1.1 for paraLLEl-GS): Resolution 1x/2x (`display.resolution`,
   `patches/0083`): 2x is a 1280x448 picture still woven from the two fields, without the old progressive option's
   jumps (docs/research/2026-12-11-resolution.md). More than 2x needs work inside paraLLEl-GS (its scanout doubling
   is fixed). The native renderer (`patches/0102`, in development, the launcher's Renderer row) draws at the screen's
   resolution (`display.screen_resolution`, 1x) or twice it scaled down (2x), progressive (2026-12-13: no shake, each
-  display buffer keeps its field; menu and level checked); left there: depth read as a texture, region clamps.
-- [ ] **Quality** - part. Super-sampling (`PS2X_GS_SSAA` 1/2/4/8/16), the window filter (`MKSM_FILTER`); the weave
+  display buffer keeps its field; menu and level checked). 2026-12-14: CLAMP's region modes (`patches/0121`; none in the
+  recorded scenes); the depth read as a texture left out: in the recorded level it only writes alpha bit 7 of the frame,
+  which nothing reads afterwards (the glow blends by FIX, the orb's DATE writes its own mask), and an exact copy needs
+  the GS memory's layouts (a 320-wide Z24 copy read as a 640-wide depth buffer); the blobs look the same (the user).
+- [x] ~~**Quality**~~ - done (2026-12-14). Super-sampling (`PS2X_GS_SSAA` 1/2/4/8/16), the window filter (`MKSM_FILTER`); the weave
   is always on with paraLLEl-GS (the user, 2026-12-11), the native renderer is progressive. Anisotropic filtering:
-  new (paraLLEl-GS samples like the GS; the native renderer's OpenGL could do it).
+  done for the native renderer (`display.anisotropy` 2/4/8/16, the launcher's row, `patches/0122`; the HD textures,
+  with their mipmaps, gain the most); paraLLEl-GS samples like the GS.
 - [x] ~~**HD textures on/off**~~ (2026-12-13) - done: PCSX2-format packs (`Packs/replacements`, never committed) replace
   the game's textures in both renderers (paraLLEl-GS `patches/0087`, the native renderer `patches/0102`, alpha on the
   PS2's scale as PCSX2 loads it), at 60 fps in a level with the pack on and off. The Classic / HD choice is the
@@ -56,10 +60,14 @@ keeps the choices; the environment variables stay as overrides for testing.
   work: fades and full-width fills, movies at 4:3 (`0x272740`), the HUD by callback (`+0x204`), HUD text by producer,
   the tutorial band, the scissor, the backdrops. In work: fades and fills to the edges, the clip player's scissor in
   the box and the movies at 4:3 are done (`docs/MKSM.md`, 2026-12-13); the HUD corners by callback in one-player play
-  (2026-12-14, Ko-op and Versus not yet); the HUD text by producer (step 4 of the map, 2026-12-14: the name and
-  experience by the bar widget, the OSD widgets, and the "Activate" prompt in the bottom right corner, checked in Wu Shi
-  Map 06 at 16:9; one-player play only, like the sprites); next the tutorial band (the message manager's band and
-  portrait, `0x196AA0`), then the Ko-op and Versus HUD.
+  (2026-12-14); the HUD text by producer (step 4 of the map, 2026-12-14: the name and experience by the bar widget,
+  the OSD widgets, and the "Activate" prompt in the bottom right corner, checked in Wu Shi Map 06 at 16:9). Evening
+  of 2026-12-14: the Ko-op and Versus HUD by callback (Ko-op's shared top bar stretched from both edges, each
+  player's pieces and text at their side; Versus's two bars at their sides, the timer in the middle; checked at 16:9
+  in Wu Shi Map 06 in Ko-op and on the Rooftops in Versus), and the tutorial band (`0x196AA0`: the band across the
+  whole picture, the portrait at the right edge) **written but not yet seen**: a new game's first level showed no
+  tutorial message in the test runs. Left: the band checked on screen, then the scissor and the backdrops (steps 6
+  and 7 of the map).
 - [x] ~~**Widescreen and ultrawide, 4:3 default**~~ (2026-12-10) - done: the Aspect ratio row (4:3, 16:10, 16:9, 21:9,
   Fill window; `display.aspect`, `MKSM_ASPECT`), the Fullscreen row
   (`display.fullscreen`, `MKSM_FULLSCREEN`) fills the monitor (F4 and F11 for debugging only since 2026-12-14). The 3D view widens; every 2D screen keeps its 4:3

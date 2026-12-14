@@ -45,6 +45,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include <filesystem>
@@ -5059,6 +5060,15 @@ namespace
         noteWideRegion(l, r, std::min(y0, y1), std::max(y0, y1), wideAnchor(g_displayRuntime->memory().getRDRAM(), l, r));
     }
     void panelAfter(uint8_t *, R5900Context *) { g_inPanel = false; }
+    // The message manager's band (the tutorial's: 0x196AA0(manager, image, x0 0, x1 640, y0, y1, ...), from its frame
+    // 0x17F5C8 for the kinds 6, 8 and 9; docs/research/2026-12-13-openshao-aspect-map.md S6): the pieces it allocates
+    // are tagged; at a wide aspect the band (a piece half the width or wider) covers the whole picture, as OpenShao's
+    // band, and the portrait (placed past 640 on the right) and the narrower pieces keep the edge of their side
+    GuestHook g_messageBandHook{0x00196AA0u, 0x001973D8u, 0x27BDFF30u, "the message band building", nullptr, 0u};
+    bool g_inMessageBand = false;
+    std::unordered_set<uint32_t> g_bandObjects;
+    void messageBandBefore(uint8_t *, R5900Context *) { g_inMessageBand = true; }
+    void messageBandAfter(uint8_t *, R5900Context *) { g_inMessageBand = false; }
     void spriteAllocBefore(uint8_t *, R5900Context *) {}
     void spriteAllocAfter(uint8_t *, R5900Context *ctx)
     {
@@ -5067,6 +5077,10 @@ namespace
             g_panelObjects[object] = {std::min(g_panelLeft, g_panelRight), std::max(g_panelLeft, g_panelRight)};
         else
             g_panelObjects.erase(object);
+        if (g_inMessageBand)
+            g_bandObjects.insert(object);
+        else
+            g_bandObjects.erase(object);
     }
     void spriteListAfter(uint8_t *, R5900Context *) { g_spriteList = 0u; }
 
@@ -5119,7 +5133,7 @@ namespace
     void hudWidgetBefore(uint8_t *rdram, R5900Context *ctx)
     {
         g_textProducer = ctx->pc;
-        g_textProducerSide = soloPlay(rdram) ? (static_cast<int32_t>(getRegU32(ctx, 6)) < 320 ? -1 : 1) : 0;
+        g_textProducerSide = static_cast<int32_t>(getRegU32(ctx, 6)) < 320 ? -1 : 1; // each player's group, any mode
     }
     void hudBarBefore(uint8_t *rdram, R5900Context *ctx)
     {
@@ -5234,14 +5248,13 @@ namespace
     void glyphAfter(uint8_t *, R5900Context *) {}
 
     // The HUD by identity (OpenShao's rule, our tables: docs/research/2026-12-13-openshao-aspect-map.md 2.2): a HUD
-    // sprite keeps its layout entry's callback at +0x204; in one-player play (the game mode, +0x88 of the preferences
-    // object, is 0) the pieces of the corners keep their edge of the picture instead of the 4:3 box: -1 the left edge,
-    // +1 the right, 0 not a corner piece (the other rules decide). Ko-op and Versus keep the other rules for now.
-    int hudSideOf(const uint8_t *rdram, uint32_t callback, float middle, float width)
+    // sprite keeps its layout entry's callback at +0x204, and the pieces of the corners keep their edge of the picture
+    // instead of the 4:3 box: -1 the left edge, +1 the right, 0 not a corner piece (the other rules decide), and
+    // kHudStretch for Ko-op's shared top bar. The game mode is +0x88 of the preferences object: 0 one player, 1 Ko-op,
+    // 2 Versus. In Ko-op and Versus each player's pieces keep the edge of the side they are on.
+    constexpr int kHudStretch = 2;
+    int soloHudSide(uint32_t callback, float middle, float width)
     {
-        const uint32_t preferences = readU32(rdram, 0x004D8E70u);
-        if (preferences < 0x00100000u || preferences >= 0x02000000u || readU32(rdram, preferences + 0x88u) != 0u)
-            return 0;
         switch (callback)
         {
         case 0x0018E508u: case 0x0018EBE0u: case 0x001882B8u: case 0x0018F3A8u: // the player's orb, frame, bar, name
@@ -5257,6 +5270,30 @@ namespace
         default:
             return 0;
         }
+    }
+
+    int hudSideOf(const uint8_t *rdram, uint32_t callback, float middle, float width)
+    {
+        const uint32_t preferences = readU32(rdram, 0x004D8E70u);
+        if (preferences < 0x00100000u || preferences >= 0x02000000u)
+            return 0;
+        const uint32_t mode = readU32(rdram, preferences + 0x88u);
+        if (mode == 0u)
+            return soloHudSide(callback, middle, width);
+        if (mode != 1u && mode != 2u)
+            return 0;
+        if (mode == 1u && callback >= 0x00186D50u && callback < 0x00186F90u)
+            return kHudStretch; // Ko-op's shared top bar (pieces at 95, 244, 395, 545)
+        if (mode == 2u && callback >= 0x001872D0u && callback < 0x00187860u)
+            return -1; // Versus: player 1's bar
+        if (mode == 2u && callback >= 0x00187860u && callback < 0x00187E80u)
+            return 1; // player 2's
+        // a player's pieces (the corner pieces of one-player play, Ko-op's bar fills and names): by their side
+        const bool corner = soloHudSide(callback, width * 0.5f, width) != 0 || callback == 0x00188830u ||
+                            callback == 0x0018F410u || callback == 0x0018F4D0u;
+        if (!corner)
+            return 0;
+        return middle < width * 0.5f ? -1 : 1;
     }
 
     void spriteBefore(uint8_t *, R5900Context *ctx)
@@ -5301,6 +5338,7 @@ namespace
         }
         std::pair<float, float> anchor = wideAnchor(rdram, left, right);
         bool twoSided = false; // the two players' HUD of Ko-op: stretched to fit, see below
+        bool hudStretch = false; // Ko-op's shared top bar by identity: its ends at the edges, stretched between
         bool startFrame = false; // the Start screen's frame and sections, see startScreenX
         // the Start screen's frame: a piece placed on its box (startFrameBox), the Moves page's other pieces moved
         // onto the map page's (half a field line up)
@@ -5335,6 +5373,15 @@ namespace
         }
         else if (const auto panel = g_panelObjects.find(g_spriteObj); panel != g_panelObjects.end())
             anchor = wideAnchor(rdram, panel->second.first, panel->second.second);
+        else if (g_bandObjects.count(g_spriteObj) != 0u && wideAnchor(rdram, 0.0f, 1.0f).first != 1.0f)
+        {
+            const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
+            anchor = right - left >= width * 0.5f              ? std::pair<float, float>{1.0f, 0.0f}
+                     : (left + right) * 0.5f < width * 0.5f ? std::pair<float, float>{k, 0.0f}
+                                                              : std::pair<float, float>{k, width * (1.0f - k)};
+            if (g_traceWide)
+                traceWide("band", readU32(rdram, g_spriteObj + 0x204u), g_spriteList, 0u, left, right, top, bottom);
+        }
         else if (g_spriteObj != 0u && (g_spriteObj == readU32(rdram, kFadeSpriteAddress) ||
                                        g_spriteObj == readU32(rdram, kFadeSpriteAddress + 4u)))
             anchor = {1.0f, 0.0f}; // the fade and wipe sprites cover the whole picture, side bars too
@@ -5344,7 +5391,10 @@ namespace
                  side != 0 && wideAnchor(rdram, 0.0f, 1.0f).first != 1.0f)
         {
             const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
+            hudStretch = side == kHudStretch;
             anchor = side < 0 ? std::pair<float, float>{k, 0.0f} : std::pair<float, float>{k, width * (1.0f - k)};
+            if (hudStretch)
+                anchor = {k, width * 0.5f * (1.0f - k)}; // the region below; the vertices are placed by place()
             // its text (the name, the experience: queued by the HUD, drawn later by the font) follows it: the font's y is
             // in frame lines about 16 below the sprite's field lines doubled; a margin takes the text just above or below
             const float height = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress + 4u)));
@@ -5410,6 +5460,12 @@ namespace
         {
             if (startFrame)
                 return startScreenX(k, px);
+            if (hudStretch)
+            {
+                // OpenShao's TopStretch: x' = c + k (x - c) + c (1 - k) clamp((x - c) / h), h the bar's half width
+                const float c = width * 0.5f, h = width * (225.0f / 640.0f);
+                return c + k * (px - c) + c * (1.0f - k) * std::clamp((px - c) / h, -1.0f, 1.0f);
+            }
             if (!twoSided)
                 return px * anchor.first + anchor.second;
             const float half = width * 0.5f, outer = width * 0.16f;
@@ -5478,6 +5534,17 @@ namespace
         const float screenWidth = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress)));
         if (g_wideCenter && std::fabs(x1 - x0) >= screenWidth * 0.95f)
             return;
+        if (g_inMessageBand)
+        {
+            // the band's narrower fills keep the edge of their side (see g_messageBandHook)
+            const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
+            if (k == 1.0f)
+                return;
+            const float b = (x0 + x1) * 0.5f < screenWidth * 0.5f ? 0.0f : screenWidth * (1.0f - k);
+            ctx->r[4] = _mm_set_epi64x(0, static_cast<int64_t>(std::lround(x0 * k + b)));
+            ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>(std::lround(x1 * k + b)));
+            return;
+        }
         const WideRegion *region = wideRegionOf(std::min(x0, x1), std::max(x0, x1), std::min(y0, y1), std::max(y0, y1));
         const std::pair<float, float> anchor = region ? region->anchor : wideAnchor(rdram, std::min(x0, x1), std::max(x0, x1));
         if (anchor.first == 1.0f)
@@ -5624,6 +5691,7 @@ namespace
         installGuestHook(runtime, g_spriteHook, spriteBefore, spriteAfter);
         installGuestHook(runtime, g_panelHook, panelBefore, panelAfter);
         installGuestHook(runtime, g_spriteAllocHook, spriteAllocBefore, spriteAllocAfter);
+        installGuestHook(runtime, g_messageBandHook, messageBandBefore, messageBandAfter);
         installGuestHook(runtime, g_spriteListHook, spriteListBefore, spriteListAfter);
         installGuestHook(runtime, g_spriteLayerHook, spriteListBefore, spriteListAfter);
         installGuestHook(runtime, g_rectHook, rectBefore, rectAfter);

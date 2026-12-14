@@ -3555,3 +3555,39 @@ default bindings). The launcher no longer warns about binding F keys, and its te
 releases the mouse with a menu (Esc) or by leaving the window; the aspect and fullscreen are rows of the launcher and
 of the PC pages. Built with `-Tests`: 577 passed, vu1n 44 cases, launcher 399 checks, 0 failed. The keys themselves were
 not pressed in a run (the pad script presses pad buttons only); the gating is a check before each `IsKeyPressed`.
+
+## 2026-12-14 (night, Windows): QOL section 1 items 2-4: native region clamps and anisotropic filtering, the depth chain, the Ko-op / Versus HUD and the tutorial band
+
+- **The depth read as a texture** (the native renderer's open item): the level recording of 2026-12-13
+  (`MKSM_GS_DUMP`, Wu Shi, ticks 2700-2702) shows the chain: batch 640 copies the depth buffer `0x8C` (texture
+  `0x1180`, Z24) as a 320x128 Z24 picture into `0x12C`; 641 reads `0x12C` as CT32 into `0x14C` (640x224); 642
+  inverts `0x14C` (Z24, `(Cs-Cd)*FIX`); 644 (a trifan, x 144..498, y 167..208) tests against `0x12C` as its depth
+  buffer, which the frame's FBW makes a 640-wide Z24 buffer over `0x12C`..`0x172` (the 320-wide copy and `0x14C`'s
+  pages read through another layout), and writes only alpha bit 7 of the frame (FBMSK 7F000000). After it the
+  frame's alpha is read by nothing visible: the glow (651-673) blends with FIX, and the only DATE draws (675, 677)
+  are the HUD orb's own passes, which write their mask first. So the result cannot be seen in this scene, which
+  matches the comparison of 2026-12-14 (the blobs the same; the user finds the native one better). Not implemented:
+  an exact copy needs the GS memory's page and block layouts across formats and widths, which the native renderer
+  does not keep. `tools/gs_dump.py` now prints CLAMP's wrap modes when not repeat.
+- **Region clamps** (`patches/0121`): CLAMP's region clamp (texel MIN..MAX, half a texel inside for bilinear) and
+  region repeat (`(texel & MIN) | MAX`) in the fragment shader, in the game texture's texel units (the HD pictures get
+  them too); `GSNative::regionCoord`, tested. The recordings use none (level: clamp 3275 batches, repeat/clamp 15;
+  menus: repeat): nothing on screen changes in the scenes seen.
+- **Anisotropic filtering** (`patches/0122`): `PS2X_NATIVE_ANISOTROPY=2|4|8|16` (`display.anisotropy`, the launcher's
+  row "Anisotropic filtering", active with the native renderer) on the linear samplers, the game's and the HD pictures'
+  (with mipmaps, where it shows); at most the GPU's maximum; `[gs] native backend: anisotropic filtering 16x` in the
+  log. Checked running at 16x in Wu Shi Map 06 (Ko-op), 60 fps.
+- **Ko-op and Versus HUD** (`hudSideOf`): Ko-op's shared top bar (`0x186D50`..`0x186F90`) is placed per vertex with
+  OpenShao's TopStretch (`x' = c + k (x - c) + c (1 - k) clamp((x - c) / h)`, c the middle, h 225 of 640): its ends at
+  the picture's edges, stretched between; each player's pieces (the one-player corner callbacks and `0x188830`,
+  `0x18F410`, `0x18F4D0`) keep the edge of their side; in Versus `0x1872D0`..`0x187860` (P1) the left edge,
+  `0x187860`..`0x187E80` (P2) the right. The OSD widgets' text takes its side from its group in every mode. Checked at
+  16:9 with the native renderer: Ko-op (slot 3 of the test save, `+0x88` = 1, Load Game, Player 2's Start, Yes; Wu Shi
+  Map 06): the bar from edge to edge without gaps at the joints, the orbs at the edges, the names and experience at
+  their sides; Versus (Versus Mode, Liu Kang against Kung Lao, Rooftops): each fighter's frame and bar at its side,
+  the timer in the middle. One-player play at 16:9 unchanged (HUD, the "Activate" prompt, the pause panel).
+- **The tutorial band** (`g_messageBandHook` on `0x196AA0`): the sprites it allocates (`0x30F948`) are tagged; at a
+  wide aspect a piece half the width or wider covers the whole picture, a narrower one (the portrait, placed past 640)
+  keeps the edge of its side, and so do the narrower fills (`0x24BC60`) made during the call. **Not seen yet**: a new
+  game's first level (Wu Shi Map 01) showed no tutorial message in two runs (standing, then walking, attacking and
+  picking up); `MKSM_TRACE_WIDE=1` logs its pieces as `band`.

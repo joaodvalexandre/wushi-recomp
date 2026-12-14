@@ -344,10 +344,16 @@ namespace
                          : std::vector<Choice>{{"1", "1x (original)"}, {"2", "2x (sharper)"}},
                   native ? "1x draws at the screen resolution above; 2x at twice it, scaled down: smoother edges."
                          : "2x is twice as wide and sharp, still interlaced (uses 4x super-sampling or more).");
+        choiceRow("Anisotropic filtering", "display.anisotropy",
+                  {{"1", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}},
+                  native ? "Textures seen at a slant (floors, walls) stay sharp; the HD textures gain the most."
+                         : "For the native renderer only.",
+                  native);
         choiceRow("Scaling filter", "display.filter", {{"bilinear", "Bilinear (smooth)"}, {"nearest", "Nearest (sharp pixels)"}}, nullptr);
         if (restoreButton())
             restoreDefaults({"display.aspect", "display.fullscreen", "display.fullscreen_mode", "display.monitor", "display.framerate", "display.supersampling",
-                             "display.renderer", "display.screen_resolution", "display.resolution", "display.filter"});
+                             "display.renderer", "display.screen_resolution", "display.resolution", "display.anisotropy",
+                             "display.filter"});
     }
 
     std::filesystem::path backupFolder();
