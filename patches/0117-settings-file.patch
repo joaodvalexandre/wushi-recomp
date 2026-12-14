@@ -182,7 +182,7 @@ new file mode 100644
 index 0000000..6b8b503
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/ps2_settings.cpp
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,135 @@
 +// MKSM: the settings file of a game port, see runtime/ps2_settings.h
 +
 +#include "runtime/ps2_settings.h"
@@ -197,10 +197,21 @@ index 0000000..6b8b503
 +{
 +    namespace
 +    {
-+        const Table *g_table = nullptr;
-+        std::filesystem::path g_path;
-+        std::map<std::string, std::string> g_values;   // from the file or changed since
-+        std::map<std::string, bool> g_fromEnvironment; // the variable was set before load()
++        struct State
++        {
++            const Table *table = nullptr;
++            std::filesystem::path path;
++            std::map<std::string, std::string> values;   // from the file or changed since
++            std::map<std::string, bool> fromEnvironment; // the variable was set before load()
++        };
++
++        // Made on first use: load() runs from a game's static initializer, which may come before this file's own
++        // (the order between translation units is not set; with MSVC the game's ran first and found the maps unmade).
++        State &state()
++        {
++            static State s;
++            return s;
++        }
 +    }
 +
 +    void putEnvironment(const char *name, const char *value)
@@ -215,17 +226,17 @@ index 0000000..6b8b503
 +    LoadResult load(const Table &table, const std::filesystem::path &file)
 +    {
 +        LoadResult result;
-+        g_table = &table;
-+        g_path = file;
-+        g_values.clear();
-+        g_fromEnvironment.clear();
++        state().table = &table;
++        state().path = file;
++        state().values.clear();
++        state().fromEnvironment.clear();
 +        for (size_t i = 0; i < table.count; ++i)
 +        {
 +            const Setting &setting = table.settings[i];
-+            g_fromEnvironment[setting.key] = *setting.environment && std::getenv(setting.environment) != nullptr;
++            state().fromEnvironment[setting.key] = *setting.environment && std::getenv(setting.environment) != nullptr;
 +        }
 +
-+        std::ifstream in(g_path, std::ios::binary);
++        std::ifstream in(state().path, std::ios::binary);
 +        if (!in)
 +            return result;
 +        result.fileFound = true;
@@ -234,9 +245,9 @@ index 0000000..6b8b503
 +        result.unknown = parsed.unknown;
 +        for (const auto &[key, text] : parsed.values)
 +        {
-+            g_values[key] = text;
++            state().values[key] = text;
 +            const Setting *setting = findSetting(table, key);
-+            if (*setting->environment && text != setting->defaultValue && !text.empty() && !g_fromEnvironment[key])
++            if (*setting->environment && text != setting->defaultValue && !text.empty() && !state().fromEnvironment[key])
 +            {
 +                putEnvironment(setting->environment, text.c_str());
 +                ++result.applied;
@@ -247,43 +258,43 @@ index 0000000..6b8b503
 +
 +    const std::filesystem::path &path()
 +    {
-+        return g_path;
++        return state().path;
 +    }
 +
 +    std::string value(const std::string &key)
 +    {
-+        if (!g_table)
++        if (!state().table)
 +            return {};
-+        const Setting *setting = findSetting(*g_table, key);
++        const Setting *setting = findSetting(*state().table, key);
 +        if (!setting)
 +            return {};
-+        if (g_fromEnvironment[key])
++        if (state().fromEnvironment[key])
 +            if (const char *environment = std::getenv(setting->environment))
 +                return environment;
-+        auto it = g_values.find(key);
-+        return it != g_values.end() && !it->second.empty() ? it->second : setting->defaultValue;
++        auto it = state().values.find(key);
++        return it != state().values.end() && !it->second.empty() ? it->second : setting->defaultValue;
 +    }
 +
 +    bool setValue(const std::string &key, const std::string &value)
 +    {
-+        if (!g_table || !findSetting(*g_table, key))
++        if (!state().table || !findSetting(*state().table, key))
 +            return false;
-+        g_values[key] = value;
++        state().values[key] = value;
 +        return true;
 +    }
 +
 +    bool overriddenByEnvironment(const std::string &key)
 +    {
-+        return g_fromEnvironment[key];
++        return state().fromEnvironment[key];
 +    }
 +
 +    bool save()
 +    {
-+        if (!g_table)
++        if (!state().table)
 +            return false;
-+        const std::string text = renderText(*g_table, g_values);
++        const std::string text = renderText(*state().table, state().values);
 +
-+        std::filesystem::path temporary = g_path;
++        std::filesystem::path temporary = state().path;
 +        temporary += ".tmp";
 +        std::error_code error;
 +        {
@@ -298,7 +309,7 @@ index 0000000..6b8b503
 +                return false;
 +            }
 +        }
-+        std::filesystem::rename(temporary, g_path, error); // replaces the old file
++        std::filesystem::rename(temporary, state().path, error); // replaces the old file
 +        if (error)
 +        {
 +            std::filesystem::remove(temporary, error);
