@@ -8,6 +8,8 @@
 // after an update, so the same version tag with other files still shows as a new release.
 #pragma once
 
+#include "game_profile.h"
+
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -19,10 +21,10 @@
 namespace updates
 {
     // Where the releases are (owner/name on GitHub)
-    constexpr const char *kRepository = "joaodvalexandre/wushi-recomp";
+    constexpr const char *kRepository = launcher::kProfile.repository;
     // Where the HD texture pack (for testing purposes) is kept: its newest release holds the pack as
     // HDTextures.p1.zip, HDTextures.p2.zip (the launcher takes only HDTextures*.zip)
-    constexpr const char *kHdPackRepository = "joaodvalexandre/mksm-mods";
+    constexpr const char *kHdPackRepository = launcher::kProfile.hdPackRepository;
 
     struct Release
     {
@@ -52,7 +54,7 @@ namespace updates
     std::string sha256File(const std::filesystem::path &file); // empty when it cannot be read
 
     // The release's package of files
-    constexpr const char *kPackageName = "WuShiRecomp-files.wspak";
+    constexpr const char *kPackageName = launcher::kProfile.packageName;
     constexpr size_t kPackageHeaderSize = 80; // magic (8), index size (4), 0 (4), index SHA-256 in hex (64)
 
     struct FileEntry

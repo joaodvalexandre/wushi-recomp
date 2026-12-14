@@ -117,7 +117,7 @@ namespace support
     std::string reportText(const launcher::Paths &paths, const launcher::Settings &settings, const redact::Rules &rules,
                            const std::string &release, const std::string &system)
     {
-        std::string text = "WuShi Recomp support report\n";
+        std::string text = std::string(launcher::kProfile.displayName) + " support report\n";
         text += "launcher: " + std::string(launcher::kVersion) + "\n";
         text += "release: " + (release.empty() ? std::string("(not from a release)") : release) + "\n";
         text += "system: " + system + "\n";
@@ -176,7 +176,7 @@ namespace support
         const std::filesystem::path folder = paths.root / "reports";
         std::error_code code;
         std::filesystem::create_directories(folder, code);
-        out = folder / (std::string("WuShi-report-") + stamp + ".txt");
+        out = folder / (std::string(launcher::kProfile.reportPrefix) + stamp + ".txt");
         {
             std::ofstream file(out, std::ios::binary);
             file << text;
@@ -188,7 +188,7 @@ namespace support
         }
         const std::filesystem::path dump = paths.root / "logs" / "crash.dmp";
         if (std::filesystem::is_regular_file(dump, code))
-            std::filesystem::copy_file(dump, folder / (std::string("WuShi-report-") + stamp + "-crash.dmp"),
+            std::filesystem::copy_file(dump, folder / (std::string(launcher::kProfile.reportPrefix) + stamp + "-crash.dmp"),
                                        std::filesystem::copy_options::overwrite_existing, code);
         return true;
     }

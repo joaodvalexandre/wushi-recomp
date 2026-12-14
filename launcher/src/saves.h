@@ -3,6 +3,8 @@
 // No Windows dependencies (tested by launcher/tests).
 #pragma once
 
+#include "game_profile.h"
+
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -16,8 +18,8 @@ namespace saves
     constexpr uint32_t kSlotsOffset = 0x1328u;
     constexpr uint32_t kSlotSize = 0x5430u;
     constexpr uint32_t kSlotCount = 9u;
-    constexpr const char *kSaveName = "BESLES-53524"; // the PAL game's save folder and file
-    constexpr const char *kUsSaveName = "BASLUS-21087"; // a US save, which the PAL game reads under its own name
+    constexpr const char *kSaveName = launcher::kProfile.saveName; // the PAL game's save folder and file
+    constexpr const char *kUsSaveName = launcher::kProfile.otherSaveName; // a US save, which the PAL game reads under its own name
 
     // The game's CRC (0x20CC20): reflected CRC-32, initial value 0, no final xor.
     uint32_t crc(const uint8_t *data, size_t size);
@@ -71,7 +73,7 @@ namespace saves
 
     // One saved game in a file of its own (.mksmslot), to keep it apart or give it to someone: "MKSMSLOT", a version
     // (1, little endian), the record's CRC-32 (crc() of the record), then the record (kSlotSize bytes).
-    constexpr const char *kSlotFileExtension = ".mksmslot";
+    constexpr const char *kSlotFileExtension = launcher::kProfile.slotFileExtension;
     constexpr uint32_t kSlotFileHeader = 16u;
     // Writes saved game `slot` (1 to 9) of `file` to `out`; refuses an empty one.
     bool exportSlot(const std::filesystem::path &file, int slot, const std::filesystem::path &out, std::string &error);

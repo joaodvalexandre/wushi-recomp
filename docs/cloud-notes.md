@@ -52,3 +52,10 @@ Nothing changes.
 Verified on Linux: `g++ -std=c++17 -I launcher/src tools/tests/code_entry_test.cpp` (21 checks pass; 3 fail on the old
 header). Windows: `scripts\build.cmd -LauncherOnly` runs `launcher_tests` with the new code entry cases. The hook menu
 itself is unchanged; finding 1 (the double call of the frame function) is for a run with `MKSM_HOOK=1`.
+
+## Task 41: the launcher as a template (branch `cloud/2026-12-14-launcher-template`, from `vu1-native`)
+Stage 1 of the `GameProfile` is done and tested on Linux (391 checks, the command is in the research note);
+`main.cpp` passes `-fsyntax-only` there. Windows check: `scripts\build.cmd -LauncherOnly` (builds the launcher and runs
+`launcher_tests`), then start the launcher: nothing should look or behave differently (same title, same Steam shortcut, the
+update check and the support report use the same names; the `.mksmslot` export and import still work). Stages 2 to 5 are
+designed in the note, not done.

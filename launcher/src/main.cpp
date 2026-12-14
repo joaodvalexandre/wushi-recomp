@@ -1882,7 +1882,7 @@ namespace
             ImGui::TextUnformatted("The update is installed.");
             if (g_updater.restartNeeded() && ImGui::Button("Restart the launcher"))
             {
-                launcher::startProgram(launcher::launcherFolder() / "WuShiLauncher.exe", L"");
+                launcher::startProgram(launcher::launcherFolder() / launcher::kProfile.launcherExe, L"");
                 g_app.quit = true;
             }
             break;
@@ -2218,7 +2218,7 @@ namespace
                                                                                                        : "Not removed: " + error + ".");
                 return true;
             }
-            const std::filesystem::path exe = launcher::launcherFolder() / "WuShiLauncher.exe";
+            const std::filesystem::path exe = launcher::launcherFolder() / launcher::kProfile.launcherExe;
             steam::Shortcut shortcut;
             shortcut.name = kSteamName;
             shortcut.exe = "\"" + exe.u8string() + "\"";
@@ -2346,7 +2346,7 @@ namespace
             setStatus("Closing Steam...");
             return;
         }
-        const std::string exe = "\"" + (launcher::launcherFolder() / "WuShiLauncher.exe").u8string() + "\"";
+        const std::string exe = "\"" + (launcher::launcherFolder() / launcher::kProfile.launcherExe).u8string() + "\"";
         std::string error;
         if (writeSteamArtwork(config / "grid", steam::shortcutId(exe, kSteamName), error))
             setStatus("The HD pack is installed; the game's pictures in Steam now come from it.");
@@ -2667,7 +2667,7 @@ int main(int argc, char **argv)
         std::error_code error;
         for (const char *folder : {"games", "Packs", "saves", "logs"})
             std::filesystem::create_directories(g_app.paths.root / folder, error);
-        std::filesystem::remove(launcher::launcherFolder() / "WuShiLauncher.exe.old", error);
+        std::filesystem::remove(launcher::launcherFolder() / (std::string(launcher::kProfile.launcherExe) + ".old"), error);
         // v0.1.0 put the game's program and DLLs beside the launcher; since v0.1.1 they are in bin\: once bin holds
         // the program, the old copies of the same names go
         const std::filesystem::path bin = launcher::launcherFolder() / "bin";

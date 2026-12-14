@@ -490,7 +490,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    generator runs in the build, how a game names its images, how a second game finds its images: write that
    discovery step down), then do the first step that is testable on Linux (e.g. the generator and `vu1n_tests` built
    from PS2Recomp's CMake behind an option). `docs/research/<date>-vu-translator-upstream.md`.
-41. [ ] **The launcher as a template (audit item 9), design.** List every place the launcher names MKSM (`kGameElf`,
+41. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-launcher-template`, from `vu1-native`: `docs/research/2026-12-14-launcher-template.md`, `launcher/src/game_profile.h`, stage 1 of the profile; launcher_tests run on Linux, 391 checks) The launcher as a template (audit item 9), design.** List every place the launcher names MKSM (`kGameElf`,
    `kSaveName`, `.mksmslot`, the sound page, the update repository and package names, ...) and design a
    `GameProfile` that holds them, so another game's launcher is the same code with its own profile. If the launcher's
    tests build on Linux, make the profile change for the names that need no game (keep every test passing);

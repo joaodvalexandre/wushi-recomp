@@ -3465,3 +3465,13 @@ target, alpha above 128 saturates in the blend, 32-bit depth in a float loses 8 
 21 checks: 3 fail on the old header, none on the new) and the same cases in `launcher/tests`. The hook menu: no crash
 found, every guest pointer read from game memory is checked; one input-handling concern (the frame function run twice in
 a blank would double an edge) left for a Windows measurement, nothing in `hookmod` changed.
+
+## 2026-12-14 (cloud): the launcher's game profile, stage 1
+
+`launcher/src/game_profile.h` (`GameProfile`, `kProfile`) holds the launcher's names for the game: the executable, the
+save's names, the slot file's extension and magic, the repositories and package, the issue page, the report's file names,
+the three environment variables, the launcher's own exe and title. The existing constants are aliases of it; the slot
+magic, the "other disc" messages, the environment names, the report's title and the exe name read it. Verified on
+Linux: `launcher_tests` builds with plain `g++ -std=c++17` (command in `docs/research/2026-12-14-launcher-template.md`)
+and passes, 380 checks before and 391 after (`testGameProfile`); `main.cpp` passes `-fsyntax-only` with raylib and imgui
+(one precedence mistake of mine in a `path / string + ".old"` found that way and fixed). Not built on Windows.

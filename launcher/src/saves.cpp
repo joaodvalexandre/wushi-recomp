@@ -295,7 +295,7 @@ namespace saves
             return false;
         }
         std::vector<uint8_t> bytes(kSlotFileHeader + kSlotSize, 0);
-        std::memcpy(bytes.data(), "MKSMSLOT", 8);
+        std::memcpy(bytes.data(), launcher::kProfile.slotFileMagic, 8);
         put32(bytes.data() + 8, 1u);
         put32(bytes.data() + 12, crc(record, kSlotSize));
         std::memcpy(bytes.data() + kSlotFileHeader, record, kSlotSize);
@@ -312,7 +312,7 @@ namespace saves
         bool slotRecord(const std::filesystem::path &in, std::vector<uint8_t> &bytes, std::string &error)
         {
             if (!readBytes(in, bytes) || bytes.size() != kSlotFileHeader + kSlotSize ||
-                std::memcmp(bytes.data(), "MKSMSLOT", 8) != 0 || le32(bytes.data() + 8) != 1u)
+                std::memcmp(bytes.data(), launcher::kProfile.slotFileMagic, 8) != 0 || le32(bytes.data() + 8) != 1u)
             {
                 error = "not a saved game file of this game";
                 return false;

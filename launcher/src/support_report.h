@@ -35,5 +35,5 @@ namespace support
     void dismissCrash(const launcher::Paths &paths);
 
     // The page where a player opens an issue.
-    inline constexpr const char *kIssueUrl = "https://github.com/joaodvalexandre/wushi-recomp/issues/new";
+    inline constexpr const char *kIssueUrl = launcher::kProfile.issueUrl;
 }
