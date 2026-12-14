@@ -202,7 +202,7 @@ index 0000000..d244c83
 +                                                   press.ly, 0x80, 0x80);
 +            else
 +                ps2_stubs::setPadOverrideState(static_cast<uint16_t>(0xFFFFu & ~press.mask), press.lx, press.ly, 0x80, 0x80);
-+            std::fprintf(stderr, "[mksm-pad] t=%.1f s: buttons 0x%04X stick %02X,%02X held for %.2f s%s%s\n", pressedAt,
++            std::fprintf(stderr, "[ps2x-pad] t=%.1f s: buttons 0x%04X stick %02X,%02X held for %.2f s%s%s\n", pressedAt,
 +                         press.mask, press.lx, press.ly, press.hold, press.port >= 0 ? " on port 2" : "",
 +                         when > press.at + 0.05 ? " (late: the press before was still held)" : "");
 +            while (elapsed() < pressedAt + press.hold)
@@ -221,7 +221,7 @@ index 0000000..d244c83
 +    if (hostPadDisabled())
 +    {
 +        releasePad();
-+        std::fprintf(stderr, "[mksm-pad] the real controller and keyboard are ignored (PS2X_HOST_PAD=0)\n");
++        std::fprintf(stderr, "[ps2x-pad] the real controller and keyboard are ignored (PS2X_HOST_PAD=0)\n");
 +    }
 +    const char *list = std::getenv("PS2X_PAD_SCRIPT");
 +    if (!list || !*list)
@@ -229,11 +229,11 @@ index 0000000..d244c83
 +    std::vector<std::string> problems;
 +    std::vector<Ps2PadPress> script = ps2ParsePadScript(list, &problems);
 +    for (const std::string &problem : problems)
-+        std::fprintf(stderr, "[mksm-pad] %s\n", problem.c_str());
++        std::fprintf(stderr, "[ps2x-pad] %s\n", problem.c_str());
 +    if (script.empty())
 +        return;
 +    std::thread(padScriptLoop, script).detach();
-+    std::fprintf(stderr, "[mksm-pad] %u scripted press(es)\n", static_cast<unsigned>(script.size()));
++    std::fprintf(stderr, "[ps2x-pad] %u scripted press(es)\n", static_cast<unsigned>(script.size()));
 +}
 diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runtime.cpp
 index d3a94e5..d2323a6 100644

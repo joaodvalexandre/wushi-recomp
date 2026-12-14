@@ -351,10 +351,10 @@ index f4b3b3f..4a69359 100644
 +                std::string why;
 +                cached = cache.open(file, GSTextureCache::fingerprint(index), why);
 +                if (cached)
-+                    std::printf("[mksm-hd] cache: %zu pictures ready (%llu MB) in %s\n", cache.count(),
++                    std::printf("[ps2x-hd] cache: %zu pictures ready (%llu MB) in %s\n", cache.count(),
 +                                (unsigned long long)(cache.dataBytes() >> 20), file.string().c_str());
 +                else
-+                    std::printf("[mksm-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
++                    std::printf("[ps2x-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
 +                                why.c_str(), file.string().c_str());
 +            }
              trace = std::getenv("PS2X_HD_TRACE") != nullptr;
@@ -387,7 +387,7 @@ index f4b3b3f..4a69359 100644
 +                            jobs.push_back({hd, (root / entry->path).string(), cached ? cache.find(key) : nullptr});
                              hd->name = entry->path;
                              if (trace)
-                                 std::printf("[mksm-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
+                                 std::printf("[ps2x-hd] match %s tex0 %llx rect %u,%u %ux%u levels %u\n",
 @@ -1025,9 +1058,37 @@ namespace
                          d.pixels[i + 3] = 128;
                      }
@@ -441,7 +441,7 @@ index f4b3b3f..4a69359 100644
 @@ -1056,11 +1117,11 @@ namespace
                  return;
              lastReport = now;
-             std::printf("[mksm-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
+             std::printf("[ps2x-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
 -                        "(%llu MB), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
 +                        "(%llu MB, from the cache %llu), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
                          "%llu, differing %llu), drawn %llu (in the pack %llu), known %llu, new %llu; skipped:",

@@ -3420,3 +3420,14 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
   `MKSM_HOST_PAD` to the new names when only the old one is set, so the scripts in this log still work. The script's
   clock now starts when `run()` begins, not when the overrides are applied (a few tenths of a second earlier in the
   boot, if at all). NOT compiled or run here (Windows).
+
+## 2026-12-14 (cloud): `MKSM_*` names out of the patches
+
+Renamed inside `patches/` (every hunk, context lines too, so the chain still applies): `MKSM_CRASH_TRACE` (0026),
+`MKSM_TRACE_LIBSD` (0041, 0085), `MKSM_TRACE_AUDIO` and `MKSM_AUDIO_WAV` (0044), `MKSM_TRACE_SPU2_VOICES` (0085) to
+`PS2X_*`; the log tags `[mksm-audio]`, `[mksm-libsd]`, `[mksm-spu2]`, `[mksm-hd]` (0084 to 0095, 0101) and
+`[mksm-pad]` (0116) to `[ps2x-audio]`, `[ps2x-libsd]`, `[ps2x-spu2]`, `[ps2x-hd]`, `[ps2x-pad]`. `src/z_settings.cpp`
+copies each old variable to the new name when only the old one is set. The override module's own `[mksm-audio] spu2:`
+line and its `MKSM_TRACE_AUDIO` read follow (`PS2X_TRACE_AUDIO`, `[ps2x-audio] spu2:`). Entries of this log written
+before today still show the old tags and names: read `[mksm-hd]` as `[ps2x-hd]` and so on. `MKSM_DEINTERLACE` stays
+named in two comments of `0026` (it is the game module's setting that drives the backend). Kept: `// MKSM:` markers.

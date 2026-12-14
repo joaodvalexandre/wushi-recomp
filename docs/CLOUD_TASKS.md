@@ -458,7 +458,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    names, `@2` for the second port, `:<hold>`) and `MKSM_HOST_PAD=0` are generic test tools. Move them into the
    runtime as `PS2X_PAD_SCRIPT` / `PS2X_HOST_PAD` (a patch, with the parser split from raylib and tested), keeping
    the `MKSM_*` names as aliases set by `src/z_settings.cpp` so every script in `docs/MKSM.md` still works.
-36. [ ] **`MKSM_*` names inside the patches (audit finding).** Patches `0026`, `0041`, `0044` and `0085` (check all of
+36. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-patch-names`, on task 35's branch; needs a Windows build) `MKSM_*` names inside the patches (audit finding).** Patches `0026`, `0041`, `0044` and `0085` (check all of
    `patches/` with `grep -l MKSM_`) put `MKSM_*` variables and `[mksm-...]` tags into PS2Recomp itself. Rename them
    `PS2X_*` / `[ps2x-...]` in the patches (regenerate each on the tree of the earlier ones), and have
    `src/z_settings.cpp` copy each old `MKSM_*` value to its new name when only the old one is set. Update `AGENTS.md`

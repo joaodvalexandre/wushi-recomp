@@ -82,7 +82,7 @@ index 0000000..50985ef
 +
 +        bool traceEnabled()
 +        {
-+            const char *flag = std::getenv("MKSM_TRACE_LIBSD");
++            const char *flag = std::getenv("PS2X_TRACE_LIBSD");
 +            return flag && *flag && *flag != '0';
 +        }
 +    }
@@ -536,14 +536,14 @@ index 0000000..50985ef
 +            else if (handled)
 +                std::snprintf(result, sizeof(result), "0x%x", cpu.gpr[2]);
 +            char text[256];
-+            std::snprintf(text, sizeof(text), "[mksm-libsd] #%u %s a0=0x%x a1=0x%x a2=0x%x a3=0x%x a4=0x%x -> %s cycle=%llu",
++            std::snprintf(text, sizeof(text), "[ps2x-libsd] #%u %s a0=0x%x a1=0x%x a2=0x%x a3=0x%x a4=0x%x -> %s cycle=%llu",
 +                          ordinal, ordinalName(ordinal), arguments[0], arguments[1], arguments[2], arguments[3],
 +                          arguments[4], result, static_cast<unsigned long long>(cycle));
 +            m_host.log(LogLevel::Info, text);
 +        }
 +        if (cycle < m_traceSummaryCycle)
 +            return;
-+        std::string summary = "[mksm-libsd] calls in the last 5 s of IOP time:";
++        std::string summary = "[ps2x-libsd] calls in the last 5 s of IOP time:";
 +        for (size_t i = 0; i < m_traceCounts.size(); ++i)
 +        {
 +            if (m_traceCounts[i] != 0u)
@@ -566,7 +566,7 @@ index 0000000..50985ef
 +        ++m_traceInterruptLines;
 +        char text[160];
 +        std::snprintf(text, sizeof(text),
-+                      "[mksm-libsd] transfer interrupt channel=%u handler=0x%x arg=0x%x status=0x%x cycle=%llu", channel,
++                      "[ps2x-libsd] transfer interrupt channel=%u handler=0x%x arg=0x%x status=0x%x cycle=%llu", channel,
 +                      function, argument, blockTransStatus(channel), static_cast<unsigned long long>(cycle));
 +        m_host.log(LogLevel::Info, text);
 +    }
@@ -693,7 +693,7 @@ index 0000000..f1bd90f
 +        uint32_t m_fallbackOrdinals = 0u;
 +        bool m_warnedRead = false;
 +
-+        // MKSM_TRACE_LIBSD=1: the first calls and transfer interrupts, then per-ordinal counts every 5 s of IOP time
++        // PS2X_TRACE_LIBSD=1: the first calls and transfer interrupts, then per-ordinal counts every 5 s of IOP time
 +        bool m_trace = false;
 +        uint32_t m_traceLines = 0u;
 +        uint32_t m_traceInterruptLines = 0u;

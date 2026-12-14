@@ -182,11 +182,16 @@ namespace mksm_settings
         }
 
         // The test tools that moved into the runtime keep their old names: an old value is copied to the new name
-        // when only the old one is set (PS2X_PAD_SCRIPT and PS2X_HOST_PAD, patches/0116)
+        // when only the old one is set (PS2X_PAD_SCRIPT and PS2X_HOST_PAD, patches/0116; the diagnostics of patches/0026, 0041, 0044, 0085)
         void aliasEnvironment()
         {
             static const char *const kAliases[][2] = {{"MKSM_PAD_SCRIPT", "PS2X_PAD_SCRIPT"},
-                                                      {"MKSM_HOST_PAD", "PS2X_HOST_PAD"}};
+                                                      {"MKSM_HOST_PAD", "PS2X_HOST_PAD"},
+                                                      {"MKSM_CRASH_TRACE", "PS2X_CRASH_TRACE"},
+                                                      {"MKSM_TRACE_LIBSD", "PS2X_TRACE_LIBSD"},
+                                                      {"MKSM_TRACE_AUDIO", "PS2X_TRACE_AUDIO"},
+                                                      {"MKSM_AUDIO_WAV", "PS2X_AUDIO_WAV"},
+                                                      {"MKSM_TRACE_SPU2_VOICES", "PS2X_TRACE_SPU2_VOICES"}};
             for (const auto &alias : kAliases)
             {
                 const char *old = std::getenv(alias[0]);

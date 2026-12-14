@@ -113,7 +113,7 @@ diff --git a/ps2xRuntime/src/lib/gs/gs_parallel_backend.cpp b/ps2xRuntime/src/li
 +
          explicit ParallelBackend(GSRegisters &registers) : priv(registers)
          {
-             installCrashTrace(); // MKSM: diagnostic (MKSM_CRASH_TRACE)
+             installCrashTrace(); // MKSM: diagnostic (PS2X_CRASH_TRACE)
              ParallelGS::GSOptions options{}; // MKSM: super-sampling (PictureSettings)
              options.super_sampling = settings.samples;
 +            // MKSM: the rate can change while the game runs (SetPictureSettings); paraLLEl-GS then sizes its sample

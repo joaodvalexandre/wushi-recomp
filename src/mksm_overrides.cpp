@@ -5555,8 +5555,8 @@ namespace
             std::fprintf(stderr, "[mksm] Options: a PC Settings row and page\n");
     }
 
-    // MKSM_TRACE_AUDIO=1 (with the runtime's own [mksm-audio] line about the output ring): every five seconds, how the
-    // sound unit's data side fared ([mksm-audio] spu2): blocks fetched from the drivers' ADMA rings, the blocks that
+    // PS2X_TRACE_AUDIO=1 (with the runtime's own [ps2x-audio] line about the output ring): every five seconds, how the
+    // sound unit's data side fared ([ps2x-audio] spu2): blocks fetched from the drivers' ADMA rings, the blocks that
     // repeated a non-silent block of the same slot (the driver had not refilled it), the holds of the paced IOP and
     // the holds given up, with the frames displayed in those seconds. Repeated blocks with the crackle point at a late
     // feed (docs/research/2026-12-08-sound-crackle.md).
@@ -5585,7 +5585,7 @@ namespace
             const uint64_t frames = ps2_frame_counter::displayedFrames();
             if (primed)
                 std::fprintf(stderr,
-                             "[mksm-audio] spu2: fetched=%llu repeated=%llu holds=%llu hold_timeouts=%llu "
+                             "[ps2x-audio] spu2: fetched=%llu repeated=%llu holds=%llu hold_timeouts=%llu "
                              "interrupts=%llu, %.1f frames a second\n",
                              static_cast<unsigned long long>(now[0] - last[0]),
                              static_cast<unsigned long long>(now[1] - last[1]),
@@ -5601,7 +5601,7 @@ namespace
 
     void installSpu2Trace(PS2Runtime &runtime)
     {
-        const char *flag = std::getenv("MKSM_TRACE_AUDIO");
+        const char *flag = std::getenv("PS2X_TRACE_AUDIO");
         if (flag && *flag == '1')
             std::thread(spu2TraceLoop, &runtime).detach();
     }

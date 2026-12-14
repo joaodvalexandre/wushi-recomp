@@ -54,12 +54,12 @@ index ec6e2db..916cafc 100644
 +            bool pack = folder && *folder;
 +            if (pack)
              {
--                std::printf("[mksm-hd] no replacement pictures in %s\n", folder);
+-                std::printf("[ps2x-hd] no replacement pictures in %s\n", folder);
 -                return;
 +                root = std::filesystem::path(folder);
 +                if (!GSTexturePack::scanFolder(root, index) || index.entries.empty())
 +                {
-+                    std::printf("[mksm-hd] no replacement pictures in %s\n", folder);
++                    std::printf("[ps2x-hd] no replacement pictures in %s\n", folder);
 +                    pack = false;
 +                    index = {};
 +                }
@@ -74,7 +74,7 @@ index ec6e2db..916cafc 100644
                  const std::filesystem::path file = cacheFile && *cacheFile ? std::filesystem::path(cacheFile)
                                                                              : GSTextureCache::pathFor(root);
 @@ -738,7 +757,8 @@ namespace
-                     std::printf("[mksm-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
+                     std::printf("[ps2x-hd] cache not used (%s): %s; the pictures are decoded from the pack\n",
                                  why.c_str(), file.string().c_str());
              }
 -            openScenes();
@@ -88,14 +88,14 @@ index ec6e2db..916cafc 100644
              ParallelGS::textureReplacementHook.created = &TextureReplacer::onCreated;
              ParallelGS::textureReplacementHook.replacement = &TextureReplacer::onReplacement;
 -            g_textureReplacementsAvailable.store(true, std::memory_order_relaxed);
--            std::printf("[mksm-hd] replacements: %zu pictures in %s (%zu files, %zu not named as PCSX2 names)\n",
+-            std::printf("[ps2x-hd] replacements: %zu pictures in %s (%zu files, %zu not named as PCSX2 names)\n",
 -                        index.entries.size(), folder, index.filesSeen, index.unparsed);
 +            g_textureReplacementsAvailable.store(pack, std::memory_order_relaxed);
 +            if (pack)
-+                std::printf("[mksm-hd] replacements: %zu pictures in %s (%zu files, %zu not named as PCSX2 names)\n",
++                std::printf("[ps2x-hd] replacements: %zu pictures in %s (%zu files, %zu not named as PCSX2 names)\n",
 +                            index.entries.size(), folder, index.filesSeen, index.unparsed);
 +            if (overlays)
-+                std::printf("[mksm-hd] texture overlays on%s\n", pack ? "" : " (no replacement pack)");
++                std::printf("[ps2x-hd] texture overlays on%s\n", pack ? "" : " (no replacement pack)");
          }
  
          void openScenes()

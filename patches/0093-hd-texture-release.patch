@@ -161,7 +161,7 @@ index 76ff774..9556433 100644
 +                }
 +            }
              preloaded += queued;
-             std::printf("[mksm-hd] scene %u: %zu pictures used there before, %zu queued\n", scene, keys->size(), queued);
+             std::printf("[ps2x-hd] scene %u: %zu pictures used there before, %zu queued\n", scene, keys->size(), queued);
          }
  
 +        // MKSM: a picture released from GPU memory, queued to load again.
@@ -202,7 +202,7 @@ index 76ff774..9556433 100644
 +            }
 +            released += out.size();
 +            if (!out.empty() && trace)
-+                std::printf("[mksm-hd] released %zu pictures (%llu MB), %llu MB in GPU memory\n", out.size(),
++                std::printf("[ps2x-hd] released %zu pictures (%llu MB), %llu MB in GPU memory\n", out.size(),
 +                            (unsigned long long)(freed >> 20), (unsigned long long)(residentBytes >> 20));
 +        }
 +
@@ -242,7 +242,7 @@ index 76ff774..9556433 100644
                  if (++loaded <= 5 && !d.format)
                  {
 @@ -1183,6 +1252,7 @@ namespace
-                     std::printf("[mksm-hd] loaded %ux%u (alpha up to %u)\n", d.width, d.height, unsigned(alphaMax));
+                     std::printf("[ps2x-hd] loaded %ux%u (alpha up to %u)\n", d.width, d.height, unsigned(alphaMax));
                  }
              }
 +            releaseIdle(); // MKSM
@@ -252,7 +252,7 @@ index 76ff774..9556433 100644
 @@ -1193,11 +1263,12 @@ namespace
                  return;
              lastReport = now;
-             std::printf("[mksm-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
+             std::printf("[ps2x-hd] images: replaceable %llu (named %llu, unnamed %llu, in the pack %llu), loaded %llu "
 -                        "(%llu MB, from the cache %llu, ahead %llu), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
 +                        "(%llu MB, from the cache %llu, ahead %llu, again %llu), in GPU memory %llu MB (released %llu), failed %llu, bound %llu, GS memory reads %llu, named from the copy %llu (checked "
                          "%llu, differing %llu), drawn %llu (in the pack %llu), known %llu, new %llu; skipped:",

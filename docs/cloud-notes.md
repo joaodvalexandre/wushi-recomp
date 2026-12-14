@@ -23,3 +23,10 @@ Tested on Linux (573/573, two parser tests). Windows check: `set MKSM_SKIP_MOVIE
 before; with `MKSM_HOST_PAD=0` the line `[mksm-pad] the real controller and keyboard are ignored (PS2X_HOST_PAD=0)`.
 Moved: `startPadScript`, `hostPadDisabled`, the parser helpers out of `mksm_overrides.cpp`; `releasePad` stays there
 (used by `holdGamePad`). The script clock starts a little earlier in the boot than before.
+
+## Task 36: `MKSM_*` names out of the patches (branch `cloud/2026-12-14-patch-names`, on task 35's branch)
+Renames (env): MKSM_CRASH_TRACE, MKSM_TRACE_LIBSD, MKSM_TRACE_AUDIO, MKSM_AUDIO_WAV, MKSM_TRACE_SPU2_VOICES -> `PS2X_` the
+same. Tags: `[mksm-hd]`, `[mksm-audio]`, `[mksm-libsd]`, `[mksm-spu2]`, `[mksm-pad]` -> `[ps2x-...]`. Verified: every patch
+applies in order, Linux tests pass. Windows check: after a build, `set MKSM_TRACE_AUDIO=1` (the old name) and run: the log
+shows `[ps2x-audio]` lines (the alias in `z_settings.cpp` works); `PS2X_HD_TRACE=1` lines are tagged `[ps2x-hd]`.
+`launcher/` and `tools/` do not parse these tags (grepped).
