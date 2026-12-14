@@ -65,3 +65,15 @@ Done on Linux: `cmake -S tools/vu1gen -B /tmp/vubuild -G Ninja && cmake --build 
 prints `44 cases, 2172 checks, 0 failed checks`. Windows check: `scripts\build.cmd` still builds (only a GCC/Clang branch
 of `tools/vu1gen/cmake/targets.cmake` changed) and `scripts\build.cmd -Tests` still runs `vu1n_tests`. The move into the
 fork is designed, not done (see the note's order of work).
+
+# Cloud notes - 2026-12-14, task 42 (install-time recompile): done (research)
+
+Branch `cloud/2026-12-14-install-recompile` (from origin/vu1-native). Only a note: `docs/research/2026-12-14-install-time-recompile.md`.
+Verify on Windows: nothing to run; the open spikes are listed in its section 6 (clang-cl with import libs made from `.def`
+files, zig cc, timing on a 4-core PC). The Build Tools licence post and the LLVM licence text were not read.
+
+## Board
+Nothing changes (research, nothing measured).
+Board (session summary): the artifact tools were not available in this cloud session, so the board was not edited. Lines the
+local session may apply: Linux test count 579/579 (hook-api to native-review chain) and `vu1n_tests` 44 cases / 2172 checks
+passing on Linux; the code-entry matcher bug fixed (task 39). Nothing seen in the game: no percentage changes.

@@ -3483,3 +3483,10 @@ one `ps2x_add_vu_translation` CMake function, one `ps2xInstallVuTranslation` cal
 discovery step for a second game. Measured: `tools/vu1gen` built with GCC 13 as a project of its own passes `vu1n_tests`
 (44 cases, 2172 checks) once the targets have `-msse4.1 -frounding-math -ffp-contract=off` (without the rounding flag GCC
 folds a denormal multiply-add with round-to-nearest and one check fails). `scripts/linux-tests.sh` runs it now.
+
+## 2026-12-14 (cloud): install-time recompile research (task 42)
+
+Research only, no build or run. `docs/research/2026-12-14-install-time-recompile.md` gathers the compile cost (13,588
+functions, 425 batches, 15 to 20 minutes on the owner's PC), the licence picture (the VS 2022 redistribution list read; the
+SDK libs are not on it; LLVM and zig candidates), what can be precompiled, and a progress/resume/failure design for the
+launcher. Inferred claims (sizes of a trimmed toolchain, ABI boundary, 4-core timings) are marked; a Windows spike is the next step.
