@@ -33,7 +33,20 @@ namespace code_entry
                 }
                 return false;
             }
-            matched = token == sequence[0] ? 1u : 0u;
+            // a wrong input: start over, but keep the longest end of what was entered that is also the start of the
+            // sequence (a sequence that begins with a copy of its own end, 1 2 1 3, entered as 1 2 1 2 1 3)
+            size_t keep = 0;
+            for (size_t length = matched; length >= 1u && keep == 0u; --length)
+            {
+                bool same = sequence[length - 1u] == token;
+                for (size_t i = 0; same && i + 1u < length; ++i)
+                    same = sequence[i] == sequence[matched - length + 1u + i];
+                if (same)
+                    keep = length;
+            }
+            matched = keep;
+            if (matched == 0u && token == sequence[0])
+                matched = 1u;
             return false;
         }
     };

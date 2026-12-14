@@ -3457,3 +3457,11 @@ shared scratch texture, the GL state given back, the field vote, the integer mat
 read-back bit 7 equals the GS's), `FieldVote`. Findings not fixed (details and Windows measures in the research
 note): the HD pictures' GL textures are never released (memory grows over a session), a DATE draw copies the whole
 target, alpha above 128 saturates in the blend, 32-bit depth in a float loses 8 bits, target memory at 8x.
+
+## 2026-12-14 (cloud): review of the hook menu and the launcher's code entry
+
+`docs/research/2026-12-14-hookmod-review.md`. Fixed: `code_entry::Matcher` lost a code whose start repeats its own end
+(`1 2 1 3` entered as `1 2 1 2 1 3`); the hook's own code was not affected. `tools/tests/code_entry_test.cpp` (standalone,
+21 checks: 3 fail on the old header, none on the new) and the same cases in `launcher/tests`. The hook menu: no crash
+found, every guest pointer read from game memory is checked; one input-handling concern (the frame function run twice in
+a blank would double an edge) left for a Windows measurement, nothing in `hookmod` changed.

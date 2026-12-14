@@ -45,3 +45,10 @@ Research note `docs/research/2026-12-14-native-renderer-review.md`; code change 
 the picture is as before (the moved rules are the same arithmetic; `glFactor` now goes through `GSNative::blendInput`).
 Open for a Windows measure: finding 1 (GPU memory growth with the HD pack over a long session) and 2 (the frame time
 with DATE draws at 2x).
+
+Nothing changes.
+
+## Task 39: review of the hook menu and the code entry (branch `cloud/2026-12-14-hookmod-review`, from `vu1-native`)
+Verified on Linux: `g++ -std=c++17 -I launcher/src tools/tests/code_entry_test.cpp` (21 checks pass; 3 fail on the old
+header). Windows: `scripts\build.cmd -LauncherOnly` runs `launcher_tests` with the new code entry cases. The hook menu
+itself is unchanged; finding 1 (the double call of the frame function) is for a run with `MKSM_HOOK=1`.

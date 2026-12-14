@@ -477,7 +477,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    what is pure (the parity rule, the DATE threshold, the dual-source factor choice, the HD pack key of a texture)
    into `gs_native_rules.h` with tests in `ps2_gs_tests.cpp`. Fix what is clearly wrong in the patch (regenerate it;
    the Windows side checks the picture); write `docs/research/<date>-native-renderer-review.md`.
-39. [ ] **Review of the rebuilt MKSMHook code (`src/mksm_overrides.cpp`, `namespace hookmod`) and the launcher's code
+39. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-hookmod-review`, from `vu1-native`: `docs/research/2026-12-14-hookmod-review.md`; one fix in `launcher/src/code_entry.h`, tools/tests/code_entry_test.cpp; needs a Windows launcher build) Review of the rebuilt MKSMHook code (`src/mksm_overrides.cpp`, `namespace hookmod`) and the launcher's code
    entry (`launcher/src/code_entry.h`).** No game: review the logic only: the menu's state machine (page, row, back,
    the L3 toggle, what happens when the game's frame function runs twice in a frame or not at all), the pad reads
    from the game's pad object, the free camera's state when it is switched off mid-flight, the spawner's ranges, the
