@@ -33,6 +33,7 @@
 #include "runtime/gs/gs_native_backend.h"
 #include "runtime/ps2_pad.h"
 #include "runtime/ps2_pad_bindings.h"
+#include "runtime/ps2_pad_script.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -56,7 +57,7 @@ bool ps2xDecodePngRgba8(const std::string &path, std::vector<uint8_t> &pixels, u
 
 namespace ps2_stubs
 {
-    // The runtime's pad override (Kernel/Stubs/Pad.cpp), used by MKSM_PAD_SCRIPT.
+    // The runtime's pad override (Kernel/Stubs/Pad.cpp), used by holdGamePad.
     void setPadOverrideState(uint16_t buttons, uint8_t lx, uint8_t ly, uint8_t rx, uint8_t ry);
     void clearPadOverrideState();
     // patches/0081: an override of one port only
@@ -2134,172 +2135,15 @@ namespace
         std::fprintf(stderr, "[mksm-prof] sampling the running guest thread every millisecond\n");
     }
 
-    // MKSM_PAD_SCRIPT=<seconds>:<buttons>[:<hold>],... presses pad buttons at the given times after start: a host
-    // thread sets the runtime's pad override for the hold time (0.08 s by default: a longer hold repeats in the menus), and the keyboard and gamepad work
-    // as usual in between. Buttons are joined with '+': cross, circle, square, triangle, start, select, up, down, left,
-    // right, l1, l2, r1, r2, l3, r3, and the left stick pushed all the way: lup, ldown, lleft, lright (some dialogs,
-    // such as the memory card ones, move their cursor with the stick only). Example: MKSM_PAD_SCRIPT=40:cross,50:start:0.5
-    // A press ending in @2 is made on the second pad port only (the second player of Ko-op, patches/0081); the others
-    // reach both ports, as the keyboard does.
-    struct PadPress
-    {
-        double at = 0.0;
-        int port = -1; // -1: every port
-        double hold = 0.08;
-        uint16_t mask = 0u;
-        uint8_t lx = 0x80;
-        uint8_t ly = 0x80;
-    };
-
-    bool padStickDirection(const std::string &name, PadPress &press)
-    {
-        if (name == "lup")
-            press.ly = 0x00;
-        else if (name == "ldown")
-            press.ly = 0xFF;
-        else if (name == "lleft")
-            press.lx = 0x00;
-        else if (name == "lright")
-            press.lx = 0xFF;
-        else
-            return false;
-        return true;
-    }
-
-    uint16_t padButtonMask(const std::string &name)
-    {
-        static const std::pair<const char *, uint16_t> kButtons[] = {
-            {"select", 1u << 0},  {"l3", 1u << 1},        {"r3", 1u << 2},      {"start", 1u << 3},
-            {"up", 1u << 4},      {"right", 1u << 5},     {"down", 1u << 6},    {"left", 1u << 7},
-            {"l2", 1u << 8},      {"r2", 1u << 9},        {"l1", 1u << 10},     {"r1", 1u << 11},
-            {"triangle", 1u << 12}, {"circle", 1u << 13}, {"cross", 1u << 14}, {"square", 1u << 15},
-        };
-        for (const auto &button : kButtons)
-        {
-            if (name == button.first)
-                return button.second;
-        }
-        return 0u;
-    }
-
-    std::vector<std::string> splitList(const std::string &text, char separator)
-    {
-        std::vector<std::string> parts;
-        size_t start = 0;
-        while (start <= text.size())
-        {
-            const size_t end = text.find(separator, start);
-            parts.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
-            if (end == std::string::npos)
-                break;
-            start = end + 1;
-        }
-        return parts;
-    }
-
-    // MKSM_HOST_PAD=0: the game ignores the real controller and keyboard (a pad script still presses), so that a test
-    // run in the background is not driven by a controller used in another program (raylib reads the gamepad even
-    // when the window is not focused)
-    bool hostPadDisabled()
-    {
-        static const bool disabled = []
-        {
-            const char *setting = std::getenv("MKSM_HOST_PAD");
-            return setting && std::strcmp(setting, "0") == 0;
-        }();
-        return disabled;
-    }
-
+    // The scripted pad (MKSM_PAD_SCRIPT) and the switch that ignores the real controller and keyboard
+    // (MKSM_HOST_PAD=0) are the runtime's PS2X_PAD_SCRIPT and PS2X_HOST_PAD (patches/0116, runtime/ps2_pad_script.h);
+    // z_settings.cpp copies the old names. Giving the pad back to the player respects the switch.
     void releasePad()
     {
-        if (hostPadDisabled())
+        if (ps2PadHostDisabled(std::getenv("PS2X_HOST_PAD")))
             ps2_stubs::setPadOverrideState(0xFFFFu, 0x80, 0x80, 0x80, 0x80);
         else
             ps2_stubs::clearPadOverrideState();
-    }
-
-    void padScriptLoop(std::vector<PadPress> script)
-    {
-        const auto start = std::chrono::steady_clock::now();
-        const auto elapsed = [&start]
-        { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
-        double releasedAt = -1.0;
-        for (const PadPress &press : script)
-        {
-            // a tenth of a second released between presses at least, so that each one is a new press
-            const double start = std::max(press.at, releasedAt + 0.1);
-            while (elapsed() < start)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            const double pressedAt = elapsed();
-            if (press.port >= 0)
-                ps2_stubs::setPadPortOverrideState(press.port, static_cast<uint16_t>(0xFFFFu & ~press.mask), press.lx,
-                                                   press.ly, 0x80, 0x80);
-            else
-                ps2_stubs::setPadOverrideState(static_cast<uint16_t>(0xFFFFu & ~press.mask), press.lx, press.ly, 0x80, 0x80);
-            std::fprintf(stderr, "[mksm-pad] t=%.1f s: buttons 0x%04X stick %02X,%02X held for %.2f s%s%s\n", pressedAt,
-                         press.mask, press.lx, press.ly, press.hold, press.port >= 0 ? " on port 2" : "",
-                         start > press.at + 0.05 ? " (late: the press before was still held)" : "");
-            while (elapsed() < pressedAt + press.hold)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            if (press.port >= 0)
-                ps2_stubs::clearPadPortOverrideState(press.port);
-            else
-                releasePad();
-            releasedAt = elapsed();
-        }
-    }
-
-    void startPadScript()
-    {
-        if (hostPadDisabled())
-        {
-            releasePad();
-            std::fprintf(stderr, "[mksm-pad] the real controller and keyboard are ignored (MKSM_HOST_PAD=0)\n");
-        }
-        const char *list = std::getenv("MKSM_PAD_SCRIPT");
-        if (!list || !*list)
-            return;
-        std::vector<PadPress> script;
-        for (const std::string &item : splitList(list, ','))
-        {
-            const std::vector<std::string> fields = splitList(item, ':');
-            if (fields.size() < 2 || fields.size() > 3)
-            {
-                if (!item.empty())
-                    std::fprintf(stderr, "[mksm-pad] ignored '%s'\n", item.c_str());
-                continue;
-            }
-            PadPress press;
-            press.at = std::atof(fields[0].c_str());
-            std::string buttons = fields[1];
-            if (const size_t at = buttons.find("@2"); at != std::string::npos)
-            {
-                press.port = 1;
-                buttons.erase(at);
-            }
-            if (fields.size() == 3)
-                press.hold = std::atof(fields[2].c_str());
-            bool stick = false;
-            for (const std::string &name : splitList(buttons, '+'))
-            {
-                if (padStickDirection(name, press))
-                {
-                    stick = true;
-                    continue;
-                }
-                const uint16_t mask = padButtonMask(name);
-                if (mask == 0u)
-                    std::fprintf(stderr, "[mksm-pad] unknown button '%s'\n", name.c_str());
-                press.mask = static_cast<uint16_t>(press.mask | mask);
-            }
-            if (press.mask != 0u || stick)
-                script.push_back(press);
-        }
-        std::sort(script.begin(), script.end(), [](const PadPress &a, const PadPress &b) { return a.at < b.at; });
-        if (script.empty())
-            return;
-        std::thread(padScriptLoop, script).detach();
-        std::fprintf(stderr, "[mksm-pad] %u scripted press(es)\n", static_cast<unsigned>(script.size()));
     }
 
     // MKSM_DEINTERLACE=0 shows the fields of the game's field rendering one by one instead of weaving them into the
@@ -7159,7 +7003,6 @@ namespace
         parseWatches();
         installCallTrace(runtime);
         startProfiler(runtime);
-        startPadScript();
         startDisplayTrace(runtime);
         startRoomTrace(runtime);
         startThreadWatch(runtime);

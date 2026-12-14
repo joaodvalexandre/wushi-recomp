@@ -15,3 +15,11 @@ Also fixed in `0115`: the CPU-backend Linux build broke on `NativeGS*` calls in 
 
 ## Board
 Nothing changes yet (unverified on Windows).
+
+## Task 35: pad script and host pad into the runtime (branch `cloud/2026-12-14-pad-script`, on task 34's branch, `patches/0116`)
+Tested on Linux (573/573, two parser tests). Windows check: `set MKSM_SKIP_MOVIES=1` and the script of `AGENTS.md`
+(`MKSM_PAD_SCRIPT=6:cross,9:cross,16.5:start,...`), run `scripts\run.cmd 50`: `logs\run_err.log` must show
+`[mksm-pad] N scripted press(es)` and one `[mksm-pad] t=... buttons` line per press, and the game must reach the level as
+before; with `MKSM_HOST_PAD=0` the line `[mksm-pad] the real controller and keyboard are ignored (PS2X_HOST_PAD=0)`.
+Moved: `startPadScript`, `hostPadDisabled`, the parser helpers out of `mksm_overrides.cpp`; `releasePad` stays there
+(used by `holdGamePad`). The script clock starts a little earlier in the boot than before.

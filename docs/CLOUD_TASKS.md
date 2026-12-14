@@ -454,7 +454,7 @@ recomp of another game) and `docs/research/2026-12-13-mksmhook-integration.md`. 
    Then move the override module onto it without changing behaviour (each hook keeps its address, end and first
    word); it cannot be run in the cloud, so keep the change mechanical and list every hook moved in
    `docs/cloud-notes.md` for the Windows check.
-35. [ ] **The pad script and `MKSM_HOST_PAD` into PS2Recomp (audit item 4).** `MKSM_PAD_SCRIPT` (seconds and button
+35. [x] **(done 2026-12-14, cloud, branch `cloud/2026-12-14-pad-script`, built on task 34's branch, `patches/0116`; needs a Windows build and run) The pad script and `MKSM_HOST_PAD` into PS2Recomp (audit item 4).** `MKSM_PAD_SCRIPT` (seconds and button
    names, `@2` for the second port, `:<hold>`) and `MKSM_HOST_PAD=0` are generic test tools. Move them into the
    runtime as `PS2X_PAD_SCRIPT` / `PS2X_HOST_PAD` (a patch, with the parser split from raylib and tested), keeping
    the `MKSM_*` names as aliases set by `src/z_settings.cpp` so every script in `docs/MKSM.md` still works.

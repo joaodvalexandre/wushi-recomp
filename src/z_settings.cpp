@@ -181,11 +181,26 @@ namespace mksm_settings
             hookMenuKey();
         }
 
+        // The test tools that moved into the runtime keep their old names: an old value is copied to the new name
+        // when only the old one is set (PS2X_PAD_SCRIPT and PS2X_HOST_PAD, patches/0116)
+        void aliasEnvironment()
+        {
+            static const char *const kAliases[][2] = {{"MKSM_PAD_SCRIPT", "PS2X_PAD_SCRIPT"},
+                                                      {"MKSM_HOST_PAD", "PS2X_HOST_PAD"}};
+            for (const auto &alias : kAliases)
+            {
+                const char *old = std::getenv(alias[0]);
+                if (old && !std::getenv(alias[1]))
+                    _putenv_s(alias[1], old);
+            }
+        }
+
         struct Loader
         {
             Loader()
             {
                 load();
+                aliasEnvironment();
                 mksm_instance::hold(g_path.parent_path()); // one game at a time per data folder
                 mksm_crash::install(g_path.parent_path());  // logs\crash.txt when it crashes
             }

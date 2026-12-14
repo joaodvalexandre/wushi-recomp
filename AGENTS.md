@@ -103,7 +103,7 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    port's overlay menu (`patches/0076`; a developer's tool, players have the launcher and the game's menus). The front end's label pictures are drawn as text in the game's font (`MKSM_FONT_LABELS=0` keeps
    the pictures; `MKSM_TRACE_LABELS=1` logs each clip bitmap drawn, `[mksm-labels]`: clip, bitmap, CRC, box; `=2` dumps every
    shape of every Options frame).
-   `MKSM_HOST_PAD=0` makes the game ignore the real controller and keyboard (a pad script still presses), for test runs beside another program.
+   `MKSM_HOST_PAD=0` makes the game ignore the real controller and keyboard (a pad script still presses), for test runs beside another program. Both test tools live in the runtime (`patches/0116`, `runtime/ps2_pad_script.h`) as `PS2X_PAD_SCRIPT` and `PS2X_HOST_PAD`; `src/z_settings.cpp` copies the `MKSM_*` names to them when only the old one is set.
    One game runs at a time per data folder: the first holds `wushi.lock` beside `settings.ini` (no sharing, deleted
    when it closes); a second start brings that game's window to the front and ends (`src/z_single_instance.cpp`;
    `MKSM_SINGLE_INSTANCE=0` lets two run).

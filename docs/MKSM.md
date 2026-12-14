@@ -3410,3 +3410,13 @@ Classic, the HD pack is not opened"; launcher tests 384 checks, 0 failed.
 - Also found: the Linux test build (CPU backend) failed to compile `ps2_runtime.cpp` since `patches/0102`: `run()`
   called `NativeGSResolution` / `NativeGSSetPictureSize`, declared only in the GPU build; now under `PS2X_GS_PARALLEL`
   (in `0115`).
+
+## 2026-12-14 (cloud): the pad script and the host pad switch into the runtime (`patches/0116`)
+
+- `runtime/ps2_pad_script.h` (parser without dependencies: times, `+` joined buttons, `:<hold>`, `@2`, stick
+  directions, problems reported) and `src/lib/ps2_pad_script.cpp` (the host thread, `PS2X_PAD_SCRIPT`,
+  `PS2X_HOST_PAD=0`), started by `PS2Runtime::run()`. Two tests in `pad_input_tests.cpp`. Verified on Linux: 573 of 573.
+- `src/mksm_overrides.cpp` lost its copy (`startPadScript`); `src/z_settings.cpp` copies `MKSM_PAD_SCRIPT` and
+  `MKSM_HOST_PAD` to the new names when only the old one is set, so the scripts in this log still work. The script's
+  clock now starts when `run()` begins, not when the overrides are applied (a few tenths of a second earlier in the
+  boot, if at all). NOT compiled or run here (Windows).
