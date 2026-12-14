@@ -57,3 +57,6 @@ files, zig cc, timing on a 4-core PC). The Build Tools licence post and the LLVM
 
 ## Board
 Nothing changes (research, nothing measured).
+Board (session summary): the artifact tools were not available in this cloud session, so the board was not edited. Lines the
+local session may apply: Linux test count 579/579 (hook-api to native-review chain) and `vu1n_tests` 44 cases / 2172 checks
+passing on Linux; the code-entry matcher bug fixed (task 39). Nothing seen in the game: no percentage changes.
