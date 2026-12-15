@@ -1,0 +1,1943 @@
+diff --git a/tools/README.md b/tools/README.md
+new file mode 100644
+index 0000000..131a88a
+--- /dev/null
++++ b/tools/README.md
+@@ -0,0 +1,17 @@
++# Bring-up tools
++
++Python tools for a game recompiled with PS2Recomp (MKSM: from the project's `patches/0126`). They need nothing but
++Python (`ee_disasm.py` also `pip install capstone`) and read the generated runner folder (`ps2xRuntime/src/runner`)
++and the game's ELF. Game specific names are arguments with generic defaults.
++
++| Tool | What |
++|---|---|
++| `missing_targets.py <ELF> [--runner <folder>] [--data-pointers [--entry-points] [--prefix <name>]]` | direct calls and tail jumps, and function pointers in data, whose target has no generated function; `--entry-points` prints them as entry points of the recompiler's TOML |
++| `return_targets.py [<runner folder>]` | return addresses of calls that fall inside another generated function without a resume point |
++| `ee_disasm.py <ELF> <address, range or name> [--runner <folder>] [--config <toml>]` | disassembly with the EE's COP2 and MMI instructions decoded, call targets named from the runner and the TOML |
++| `gs_dump.py <dump> [--magic XXXX] ...` | a recording of GIF packets: uploads, draw batches with their GS state, textures and buffers as PNG (the recorder is the game's override module) |
++| `vif1_dump.py <dump> [--magic XXXX] ...` | a recording of raw VIF1 data: commands, summary, the UNPACKs between program launches |
++
++Tests (synthetic inputs only: a few instructions in a tiny ELF, a runner folder, a small GIF and VIF stream):
++
++    python -I -m unittest discover -s tools/tests
+diff --git a/tools/ee_disasm.py b/tools/ee_disasm.py
+new file mode 100644
+index 0000000..8726ecc
+--- /dev/null
++++ b/tools/ee_disasm.py
+@@ -0,0 +1,192 @@
++"""Disassembles a function (or an address range) of a game's ELF with capstone, naming the targets of calls and
++branches, and decoding the EE-only instructions capstone does not know (COP2 macro mode, MMI). The function map
++comes from the generated code (the runner folder, default ps2xRuntime/src/runner, one file per function, after a
++build) and, with --config, from the names in the game's recompiler TOML ("name@0xADDRESS" entries).
++
++    python tools/ee_disasm.py <ELF> 0x24D050 [--runner <folder>] [--config <file.toml>]      # the function that starts there
++    python tools/ee_disasm.py <ELF> 0x24D050 0x24D078                                       # an address range
++    python tools/ee_disasm.py <ELF> sceCdSync                                               # by name
++
++Data references are not resolved; `lui`/`addiu` pairs are left to the reader. Requires `pip install capstone`."""
++import os
++import re
++import struct
++import sys
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the PS2Recomp folder
++RUNNER = os.path.join(ROOT, 'ps2xRuntime', 'src', 'runner')
++GPR = ['zero', 'at', 'v0', 'v1', 'a0', 'a1', 'a2', 'a3', 't0', 't1', 't2', 't3', 't4', 't5', 't6', 't7',
++       's0', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 't8', 't9', 'k0', 'k1', 'gp', 'sp', 'fp', 'ra']
++COP2_SPECIAL1 = {0x00: 'vaddx', 0x01: 'vaddy', 0x02: 'vaddz', 0x03: 'vaddw', 0x04: 'vsubx', 0x05: 'vsuby',
++                 0x06: 'vsubz', 0x07: 'vsubw', 0x08: 'vmaddx', 0x09: 'vmaddy', 0x0A: 'vmaddz', 0x0B: 'vmaddw',
++                 0x0C: 'vmsubx', 0x0D: 'vmsuby', 0x0E: 'vmsubz', 0x0F: 'vmsubw', 0x10: 'vmaxx', 0x11: 'vmaxy',
++                 0x12: 'vmaxz', 0x13: 'vmaxw', 0x14: 'vminix', 0x15: 'vminiy', 0x16: 'vminiz', 0x17: 'vminiw',
++                 0x18: 'vmulx', 0x19: 'vmuly', 0x1A: 'vmulz', 0x1B: 'vmulw', 0x1C: 'vmulq', 0x1D: 'vmaxi',
++                 0x1E: 'vmuli', 0x1F: 'vminii', 0x20: 'vaddq', 0x21: 'vmaddq', 0x22: 'vaddi', 0x23: 'vmaddi',
++                 0x24: 'vsubq', 0x25: 'vmsubq', 0x26: 'vsubi', 0x27: 'vmsubi', 0x28: 'vadd', 0x29: 'vmadd',
++                 0x2A: 'vmul', 0x2B: 'vmax', 0x2C: 'vsub', 0x2D: 'vmsub', 0x2E: 'vopmsub', 0x2F: 'vmini',
++                 0x30: 'viadd', 0x31: 'visub', 0x32: 'viaddi', 0x34: 'viand', 0x35: 'vior', 0x38: 'vcallms',
++                 0x39: 'vcallmsr'}
++COP2_SPECIAL2 = {0x00: 'vaddax', 0x01: 'vadday', 0x02: 'vaddaz', 0x03: 'vaddaw', 0x04: 'vsubax', 0x05: 'vsubay',
++                 0x06: 'vsubaz', 0x07: 'vsubaw', 0x08: 'vmaddax', 0x09: 'vmadday', 0x0A: 'vmaddaz', 0x0B: 'vmaddaw',
++                 0x0C: 'vmsubax', 0x0D: 'vmsubay', 0x0E: 'vmsubaz', 0x0F: 'vmsubaw', 0x10: 'vitof0', 0x11: 'vitof4',
++                 0x12: 'vitof12', 0x13: 'vitof15', 0x14: 'vftoi0', 0x15: 'vftoi4', 0x16: 'vftoi12', 0x17: 'vftoi15',
++                 0x18: 'vmulax', 0x19: 'vmulay', 0x1A: 'vmulaz', 0x1B: 'vmulaw', 0x1C: 'vmulaq', 0x1D: 'vabs',
++                 0x1E: 'vmulai', 0x1F: 'vclipw', 0x20: 'vaddaq', 0x21: 'vmaddaq', 0x22: 'vaddai', 0x23: 'vmaddai',
++                 0x24: 'vsubaq', 0x25: 'vmsubaq', 0x26: 'vsubai', 0x27: 'vmsubai', 0x28: 'vadda', 0x29: 'vmadda',
++                 0x2A: 'vmula', 0x2C: 'vsuba', 0x2D: 'vmsuba', 0x2E: 'vopmula', 0x2F: 'vnop', 0x30: 'vmove',
++                 0x31: 'vmr32', 0x34: 'vlqi', 0x35: 'vsqi', 0x36: 'vlqd', 0x37: 'vsqd', 0x38: 'vdiv', 0x39: 'vsqrt',
++                 0x3A: 'vrsqrt', 0x3B: 'vwaitq', 0x3C: 'vmtir', 0x3D: 'vmfir', 0x3E: 'vilwr', 0x3F: 'viswr',
++                 0x40: 'vrnext', 0x41: 'vrget', 0x42: 'vrinit', 0x43: 'vrxor'}
++MMI_NAMES = {0x00: 'madd', 0x01: 'maddu', 0x04: 'plzcw', 0x08: 'mmi0', 0x09: 'mmi2', 0x10: 'mfhi1', 0x11: 'mthi1',
++             0x12: 'mflo1', 0x13: 'mtlo1', 0x18: 'mult1', 0x19: 'multu1', 0x1A: 'div1', 0x1B: 'divu1',
++             0x20: 'madd1', 0x21: 'maddu1', 0x28: 'mmi1', 0x29: 'mmi3', 0x30: 'pmfhl', 0x31: 'pmthl',
++             0x34: 'psllh', 0x36: 'psrlh', 0x37: 'psrah', 0x3C: 'psllw', 0x3E: 'psrlw', 0x3F: 'psraw'}
++
++
++def load_map(runner=RUNNER, config=None):
++    starts = {}
++    if os.path.isdir(runner):
++        for entry in os.listdir(runner):
++            if entry.endswith('.cpp') and '_0x' in entry:
++                name, address = entry[:-4].rsplit('_0x', 1)
++                try:
++                    starts[int(address, 16)] = name
++                except ValueError:
++                    pass
++    if config and os.path.exists(config):
++        with open(config, encoding='ascii', errors='replace') as handle:
++            for match in re.finditer(r'"([A-Za-z_][A-Za-z0-9_]*)@0x([0-9A-Fa-f]+)"', handle.read()):
++                starts[int(match.group(2), 16)] = match.group(1)
++    ordered = sorted(starts)
++    result = {}
++    names = {}
++    for index, start in enumerate(ordered):
++        end = ordered[index + 1] if index + 1 < len(ordered) else start + 0x100
++        result[start] = (starts[start], end)
++        names[starts[start]] = start
++    return result, names
++
++
++def load_elf(path):
++    data = open(path, 'rb').read()
++    assert data[:4] == b'\x7fELF', 'not an ELF'
++    phoff, = struct.unpack_from('<I', data, 28)
++    phentsize, phnum = struct.unpack_from('<HH', data, 42)
++    segments = []
++    for i in range(phnum):
++        ptype, offset, vaddr, _paddr, filesz, memsz = struct.unpack_from('<IIIIII', data, phoff + i * phentsize)
++        if ptype == 1 and filesz:
++            segments.append((vaddr, offset, filesz))
++    return data, segments
++
++
++def read_bytes(data, segments, address, size):
++    for vaddr, offset, filesz in segments:
++        if vaddr <= address < vaddr + filesz:
++            end = min(address + size, vaddr + filesz)
++            return data[offset + address - vaddr: offset + end - vaddr]
++    raise SystemExit('address 0x%X is not in the file image' % address)
++
++
++def fields(word):
++    return (word >> 26) & 0x3F, (word >> 21) & 0x1F, (word >> 16) & 0x1F, (word >> 11) & 0x1F, (word >> 6) & 0x1F, word & 0x3F
++
++
++def dest_mask(word):
++    mask = (word >> 21) & 0xF
++    return ''.join(c for c, bit in zip('xyzw', (8, 4, 2, 1)) if mask & bit)
++
++
++def decode_special(word):
++    """The instructions capstone's MIPS64 decoder refuses on the EE: COP2 macro mode, MMI, and a few others."""
++    op, rs, rt, rd, sa, fn = fields(word)
++    if op == 0x12:  # COP2
++        if rs == 0x01:
++            return 'qmfc2 $%s, vf%d' % (GPR[rt], rd)
++        if rs == 0x02:
++            return 'cfc2 $%s, vi%d' % (GPR[rt], rd)
++        if rs == 0x05:
++            return 'qmtc2 $%s, vf%d' % (GPR[rt], rd)
++        if rs == 0x06:
++            return 'ctc2 $%s, vi%d' % (GPR[rt], rd)
++        if rs == 0x08:
++            return 'bc2%s %d' % ({0: 'f', 1: 't', 2: 'fl', 3: 'tl'}.get(rt, '?'), (word & 0xFFFF))
++        if rs >= 0x10:
++            if fn >= 0x3C:
++                sub = ((word & 0x7C0) >> 4) | (word & 3)
++                name = COP2_SPECIAL2.get(sub, 'cop2.s2(0x%02X)' % sub)
++            else:
++                name = COP2_SPECIAL1.get(fn, 'cop2.s1(0x%02X)' % fn)
++            return '%s.%s vf%d, vf%d, vf%d' % (name, dest_mask(word) or '-', (word >> 6) & 0x1F, (word >> 11) & 0x1F,
++                                               (word >> 16) & 0x1F)
++    if op == 0x1C:  # MMI
++        return '%s' % MMI_NAMES.get(fn, 'mmi(0x%02X)' % fn) + ' $%s, $%s, $%s' % (GPR[rd], GPR[rs], GPR[rt])
++    if op == 0x1E:
++        return 'lq $%s, %d($%s)' % (GPR[rt], struct.unpack('<h', struct.pack('<H', word & 0xFFFF))[0], GPR[rs])
++    if op == 0x1F:
++        return 'sq $%s, %d($%s)' % (GPR[rt], struct.unpack('<h', struct.pack('<H', word & 0xFFFF))[0], GPR[rs])
++    if op == 0x31:
++        return 'lwc1 $f%d, %d($%s)' % (rt, struct.unpack('<h', struct.pack('<H', word & 0xFFFF))[0], GPR[rs])
++    if op == 0x39:
++        return 'swc1 $f%d, %d($%s)' % (rt, struct.unpack('<h', struct.pack('<H', word & 0xFFFF))[0], GPR[rs])
++    if op == 0x36:
++        return 'lqc2 vf%d, %d($%s)' % (rt, struct.unpack('<h', struct.pack('<H', word & 0xFFFF))[0], GPR[rs])
++    if op == 0x3E:
++        return 'sqc2 vf%d, %d($%s)' % (rt, struct.unpack('<h', struct.pack('<H', word & 0xFFFF))[0], GPR[rs])
++    if word == 0x0000000F:
++        return 'sync'
++    return '.word 0x%08X' % word
++
++
++def option(argv, name, default):
++    """The value after `name` in argv, or `default`; the option and its value are removed from argv."""
++    if name in argv:
++        index = argv.index(name)
++        if index + 1 >= len(argv):
++            raise SystemExit('%s needs a value' % name)
++        value = argv[index + 1]
++        del argv[index:index + 2]
++        return value
++    return default
++
++
++def main(argv):
++    try:
++        import capstone
++    except ImportError:
++        sys.exit('pip install capstone')
++    argv = list(argv)
++    runner = option(argv, '--runner', RUNNER)
++    config = option(argv, '--config', None)
++    if len(argv) < 3:
++        raise SystemExit(__doc__)
++    elf_path = argv[1]
++    starts, names = load_map(runner, config)
++    where = argv[2]
++    start = names[where] if where in names else int(where, 16)
++    if len(argv) > 3:
++        end = int(argv[3], 16)
++    elif start in starts:
++        end = starts[start][1]
++    else:
++        end = start + 0x100
++    data, segments = load_elf(elf_path)
++    code = read_bytes(data, segments, start, end - start)
++    md = capstone.Cs(capstone.CS_ARCH_MIPS, capstone.CS_MODE_MIPS64 | capstone.CS_MODE_LITTLE_ENDIAN)
++    md.skipdata = True
++    md.skipdata_setup = ('.word', None, None)
++    print('; %s 0x%X-0x%X' % (starts.get(start, ('?', 0))[0], start, end))
++    for insn in md.disasm(code, start):
++        word, = struct.unpack_from('<I', code, insn.address - start)
++        text = '%s %s' % (insn.mnemonic, insn.op_str)
++        if insn.mnemonic == '.word' or (word >> 26) in (0x12, 0x1C, 0x1E, 0x1F, 0x36, 0x3E):
++            text = decode_special(word)
++        if insn.mnemonic in ('jal', 'j'):
++            target = ((insn.address + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2)
++            text += '    ; %s' % starts.get(target, ('?', 0))[0]
++        print('%08X  %08X  %s' % (insn.address, word, text))
++
++
++if __name__ == '__main__':
++    main(sys.argv)
+diff --git a/tools/gs_dump.py b/tools/gs_dump.py
+new file mode 100644
+index 0000000..f94ef35
+--- /dev/null
++++ b/tools/gs_dump.py
+@@ -0,0 +1,723 @@
++"""Lists what a GS dump of a game draws (a recording of the GIF packets, as the game's override module writes it:
++the magic MKGD, then records of tick, path and size; --magic names another 4-byte magic).
++
++    python tools/gs_dump.py <dump> [--frame N] [--batches] [--uploads] [--mip] [--where x,y] [--textures <folder>]
++                             [--verts B] [--targets <folder>] [--magic XXXX]
++
++The dump is the GIF packets the GS received during a few vertical blanks, in order. This tool decodes the GIF tags
++(PACKED, REGLIST, IMAGE), follows the GS registers, and prints, per frame (a frame starts at each PATH3 packet that
++sets FRAME_1, which is libgraph's drawing environment):
++
++  default      a summary: the draw batches grouped by target buffer, texture, blending and test settings
++  --batches    every draw batch in order (a batch is a run of primitives between two state changes)
++  --uploads    the texture uploads (BITBLTBUF / TRXPOS / TRXREG / TRXDIR and their image data)
++  --mip        with --batches: the mipmap state of each textured batch (TEX1's LCM, MXL, L and K, the level of
++               detail its Q range selects, the MIPTBP levels)
++  --where x,y  only the batches whose bounding box covers that pixel of the target
++  --verts B    the vertices of batch B of the chosen frame: position, Z, colour, S, T, Q and the texel S/Q, T/Q
++  --textures <folder>
++               follows the uploads into a model of the GS memory and writes, for every textured batch of the chosen
++               frame, the texture as the GS reads it when the batch starts: f<frame>_b<batch>_<tbp>_L<level>.png
++               (every mipmap level the batch can use). The memory starts from the dump's first memory record; without
++               one it starts empty, and a texture uploaded before the dump began comes out black.
++  --targets <folder>
++               needs a dump made with the GS memory recorded every n packets: at every memory record, writes the buffers that were
++               drawn into since the record before it, as the backend holds them: p<packet>_fb<fbp>_<psm>.png. The
++               list printed with it says which batches each record follows.
++
++It needs nothing but Python. The dump itself holds game data: keep it outside the repository.
++"""
++import os
++import struct
++import sys
++import zlib
++from collections import OrderedDict
++
++PRIM_NAMES = ["point", "line", "linestrip", "tri", "tristrip", "trifan", "sprite", "?"]
++PSM_NAMES = {0x00: "CT32", 0x01: "CT24", 0x02: "CT16", 0x0A: "CT16S", 0x13: "T8", 0x14: "T4", 0x1B: "T8H", 0x24: "T4HL",
++             0x2C: "T4HH", 0x30: "Z32", 0x31: "Z24", 0x32: "Z16", 0x3A: "Z16S"}
++VERTS_PER_PRIM = [1, 2, 2, 3, 3, 3, 2, 1]
++
++
++def bits(value, low, count):
++    return (value >> low) & ((1 << count) - 1)
++
++
++# ---- GS local memory: where pixel (x, y) of a buffer is, per pixel storage format ---------------------------------
++# A page is 8192 bytes, a block 256, a column 64. The tables give the offset of a pixel inside its page: in bytes for
++# the 32, 24 and 16 bit formats and for T8, in nibbles for T4.
++def _page_table(kind):
++    if kind == "32":
++        pw, ph, bw_, bh, ch = 64, 32, 8, 8, 2
++    elif kind in ("16", "16S"):
++        pw, ph, bw_, bh, ch = 64, 64, 16, 8, 2
++    elif kind == "8":
++        pw, ph, bw_, bh, ch = 128, 64, 16, 16, 4
++    else:
++        pw, ph, bw_, bh, ch = 128, 128, 32, 16, 4
++    table = []
++    for y in range(ph):
++        row = []
++        for x in range(pw):
++            bx, by = x // bw_, y // bh
++            column = (y % bh) // ch
++            px, py = x % bw_, y % ch
++            if kind in ("32", "8"):
++                block = (bx & 1) | ((by & 1) << 1) | ((bx & 2) << 1) | ((by & 2) << 2) | ((bx & 4) << 2)
++            elif kind == "16S":
++                block = (by & 1) | ((bx & 1) << 1) | (by & 4) | ((by & 2) << 2) | ((bx & 2) << 3)
++            else:
++                block = (by & 1) | ((bx & 1) << 1) | ((by & 2) << 1) | ((bx & 2) << 2) | ((by & 4) << 2)
++            if kind == "32":
++                pixel = (px & 1) | ((py & 1) << 1) | ((px & 2) << 1) | ((px & 4) << 1)
++                row.append((block, column * 64 + pixel * 4))
++            elif kind in ("16", "16S"):
++                pixel = ((px & 8) >> 3) | ((px & 1) << 1) | ((py & 1) << 2) | ((px & 2) << 2) | ((px & 4) << 2)
++                row.append((block, column * 64 + pixel * 2))
++            elif kind == "8":
++                pixel = (((py & 2) >> 1) | ((px & 8) >> 2) | ((px & 1) << 2) | ((py & 1) << 3) | ((px & 2) << 3)
++                         | ((((px & 4) << 3) ^ ((py & 2) << 4)) ^ ((column & 1) << 5)))
++                row.append((block, column * 64 + pixel))
++            else:
++                pixel = (((py & 2) >> 1) | ((px & 8) >> 2) | ((px & 0x10) >> 2) | ((px & 1) << 3) | ((py & 1) << 4)
++                         | ((px & 2) << 4) | ((((px & 4) << 4) ^ ((py & 2) << 5)) ^ ((column & 1) << 6)))
++                row.append((block, column * 64 * 2 + pixel))
++        table.append(row)
++    return pw, ph, table
++
++
++_TABLES = {}
++PSM_KIND = {0x00: "32", 0x01: "32", 0x02: "16", 0x0A: "16S", 0x13: "8", 0x14: "4", 0x1B: "32", 0x24: "32", 0x2C: "32",
++            0x30: "32", 0x31: "32", 0x32: "16", 0x3A: "16S"}
++PSM_Z = (0x30, 0x31, 0x32, 0x3A)     # the depth formats: the block number is flipped (xor 0x18) after the base is added
++
++
++def pixel_address(x, y, bp, bw, psm):
++    """Offset of pixel (x, y) of the buffer at block bp, width bw (in 64 pixels): bytes, or nibbles for T4."""
++    kind = PSM_KIND.get(psm, "32")
++    if kind not in _TABLES:
++        _TABLES[kind] = _page_table(kind)
++    pw, ph, table = _TABLES[kind]
++    stride = bw >> 1 if kind in ("8", "4") else bw
++    page = (y // ph) * stride + (x // pw)
++    block, inside = table[y % ph][x % pw]
++    block += bp
++    if psm in PSM_Z:
++        block ^= 0x18
++    base = page * 8192 + block * 256
++    if kind == "4":
++        return (base * 2 + inside) & 0x7FFFFF
++    return (base + inside) & 0x3FFFFF
++
++
++def write_png(path, width, height, rgba):
++    def chunk(tag, data):
++        body = tag + data
++        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
++    rows = b"".join(b"\x00" + bytes(rgba[y * width * 4:(y + 1) * width * 4]) for y in range(height))
++    with open(path, "wb") as out:
++        out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
++                  + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
++
++
++class Gs:
++    def __init__(self):
++        self.reg = {}
++        self.prim = 0
++        self.rgbaq = (0, 0, 0, 0, 1.0)
++        self.st = (0.0, 0.0)
++        self.uv = (0, 0)
++        self.q = 1.0
++        self.fog = 0
++        self.frames = []
++        self.frame = None
++        self.batch = None
++        self.upload = None
++        self.vertex_queue = 0
++        self.packet_index = 0
++        self.path = 0
++        self.keep_vertices = False
++        self.target_dir = None
++        self.targets_drawn = OrderedDict()   # (fbp, fbw, psm, width, height) -> the batches since the last record
++        self.vram_records = 0
++        self.vram = None            # bytearray(4 MB) with --textures
++        self.texture_dir = None
++        self.texture_frame = None
++        self.transfer = None        # the host to local transfer in progress: [pixel index, leftover bytes]
++
++    # ---- frames and batches -------------------------------------------------------------------------------
++    def new_frame(self, tick):
++        self.end_batch()
++        self.frame = {"tick": tick, "batches": [], "uploads": [], "packets": 0, "bytes": {1: 0, 2: 0, 3: 0}}
++        self.frames.append(self.frame)
++
++    def ensure_frame(self, tick):
++        if self.frame is None:
++            self.new_frame(tick)
++
++    def end_batch(self):
++        if self.batch is not None and self.batch["kicks"] + self.batch["skipped"] > 0:
++            self.frame["batches"].append(self.batch)
++        self.batch = None
++
++    def context(self):
++        return bits(self.prim, 9, 1)
++
++    def state_key(self):
++        ctx = self.context()
++        r = self.reg
++        tme = bits(self.prim, 4, 1)
++        return (ctx, self.prim & 0x7FF, r.get(0x4C + ctx, 0), r.get(0x4E + ctx, 0), r.get(0x06 + ctx, 0) if tme else 0,
++                r.get(0x14 + ctx, 0) if tme else 0, r.get(0x42 + ctx, 0), r.get(0x47 + ctx, 0), r.get(0x18 + ctx, 0),
++                r.get(0x40 + ctx, 0), r.get(0x08 + ctx, 0) if tme else 0, r.get(0x3B, 0) if tme else 0,
++                r.get(0x34 + ctx, 0) if tme else 0, r.get(0x36 + ctx, 0) if tme else 0)
++
++    def start_batch(self):
++        key = self.state_key()
++        if self.batch is not None and self.batch["key"] == key:
++            return
++        self.end_batch()
++        ctx = self.context()
++        self.batch = {"key": key, "path": self.path, "packet": self.packet_index, "kicks": 0, "skipped": 0, "verts": 0,
++                      "x0": 1e9, "y0": 1e9, "x1": -1e9, "y1": -1e9, "z0": 1 << 40, "z1": -1, "a0": 256, "a1": -1,
++                      "r0": 256, "r1": -1, "q0": 1e30, "q1": -1e30, "ctx": ctx,
++                      "s0": 1e30, "s1": -1e30, "t0": 1e30, "t1": -1e30, "vertices": [],
++                      "tex_upload": None}
++        tme = bits(self.prim, 4, 1)
++        if tme:
++            tbp = bits(self.reg.get(0x06 + ctx, 0), 0, 14)
++            for index in range(len(self.frame["uploads"]) - 1, -1, -1):
++                if self.frame["uploads"][index]["dbp"] == tbp:
++                    self.batch["tex_upload"] = index
++                    break
++            if self.texture_dir is not None and self.texture_frame in (None, len(self.frames) - 1):
++                self.save_texture(len(self.frames) - 1, len(self.frame["batches"]), ctx)
++        if self.target_dir is not None:
++            frame = self.reg.get(0x4C + ctx, 0)
++            scissor = self.reg.get(0x40 + ctx, 0)
++            target = (bits(frame, 0, 9), bits(frame, 16, 6), bits(frame, 24, 6),
++                      min(bits(scissor, 16, 11) + 1, 1024), min(bits(scissor, 48, 11) + 1, 1024))
++            self.targets_drawn.setdefault(target, []).append((len(self.frames) - 1, len(self.frame["batches"])))
++
++    def vertex(self, x, y, z, adc, kick):
++        if self.frame is None:
++            return
++        self.start_batch()
++        b = self.batch
++        ctx = b["ctx"]
++        ofs = self.reg.get(0x18 + ctx, 0)
++        px = (x - bits(ofs, 0, 16)) / 16.0
++        py = (y - bits(ofs, 32, 16)) / 16.0
++        b["verts"] += 1
++        b["x0"] = min(b["x0"], px)
++        b["x1"] = max(b["x1"], px)
++        b["y0"] = min(b["y0"], py)
++        b["y1"] = max(b["y1"], py)
++        b["z0"] = min(b["z0"], z)
++        b["z1"] = max(b["z1"], z)
++        b["a0"] = min(b["a0"], self.rgbaq[3])
++        b["a1"] = max(b["a1"], self.rgbaq[3])
++        b["r0"] = min(b["r0"], self.rgbaq[0], self.rgbaq[1], self.rgbaq[2])
++        b["r1"] = max(b["r1"], self.rgbaq[0], self.rgbaq[1], self.rgbaq[2])
++        b["q0"] = min(b["q0"], self.q)
++        b["q1"] = max(b["q1"], self.q)
++        if self.q != 0.0:
++            b["s0"] = min(b["s0"], self.st[0] / self.q)
++            b["s1"] = max(b["s1"], self.st[0] / self.q)
++            b["t0"] = min(b["t0"], self.st[1] / self.q)
++            b["t1"] = max(b["t1"], self.st[1] / self.q)
++        if self.keep_vertices:
++            b["vertices"].append((px, py, z, adc, kick, self.rgbaq[:4], self.st[0], self.st[1], self.q, self.uv, self.fog))
++        prim_type = self.prim & 7
++        self.vertex_queue += 1
++        need = VERTS_PER_PRIM[prim_type]
++        if self.vertex_queue >= need:
++            if kick and not adc:
++                b["kicks"] += 1
++            else:
++                b["skipped"] += 1
++            if prim_type in (2, 4, 5):   # strips and fans keep their history
++                self.vertex_queue = need - 1
++            else:
++                self.vertex_queue = 0
++
++    # ---- registers ----------------------------------------------------------------------------------------
++    def write(self, address, value, tick):
++        if address == 0x00:
++            self.prim = value & 0x7FF
++            self.vertex_queue = 0
++        elif address == 0x01:
++            q = struct.unpack("<f", struct.pack("<I", bits(value, 32, 32)))[0]
++            self.rgbaq = (bits(value, 0, 8), bits(value, 8, 8), bits(value, 16, 8), bits(value, 24, 8), q)
++            self.q = q
++        elif address == 0x02:
++            self.st = struct.unpack("<ff", struct.pack("<Q", value))
++        elif address == 0x03:
++            self.uv = (bits(value, 0, 14), bits(value, 16, 14))
++        elif address in (0x04, 0x0C):
++            self.fog = bits(value, 56, 8)
++            self.vertex(bits(value, 0, 16), bits(value, 16, 16), bits(value, 32, 24), False, address == 0x04)
++        elif address in (0x05, 0x0D):
++            self.vertex(bits(value, 0, 16), bits(value, 16, 16), bits(value, 32, 32), False, address == 0x05)
++        elif address == 0x0A:
++            self.fog = bits(value, 56, 8)
++        elif address == 0x53:
++            self.reg[address] = value
++            self.begin_transfer()
++        else:
++            if address == 0x4C and self.path == 3:
++                self.new_frame(tick)
++            self.reg[address] = value
++
++    def begin_transfer(self):
++        if self.frame is None:
++            return
++        r = self.reg
++        blt = r.get(0x50, 0)
++        pos = r.get(0x51, 0)
++        size = r.get(0x52, 0)
++        direction = bits(r.get(0x53, 0), 0, 2)
++        self.transfer = [0, b""]
++        self.upload = {"dir": direction, "sbp": bits(blt, 0, 14), "dbp": bits(blt, 32, 14), "dbw": bits(blt, 48, 6),
++                       "dpsm": bits(blt, 56, 6), "spsm": bits(blt, 24, 6), "w": bits(size, 0, 12), "h": bits(size, 32, 12),
++                       "dx": bits(pos, 32, 11), "dy": bits(pos, 48, 11), "qwords": 0, "path": self.path,
++                       "batches_before": len(self.frame["batches"]) + (1 if self.batch and self.batch["kicks"] else 0)}
++        self.frame["uploads"].append(self.upload)
++
++    def image(self, qwords, data=b""):
++        if self.upload is not None:
++            self.upload["qwords"] += qwords
++            if self.vram is not None and self.upload["dir"] == 0 and self.transfer is not None:
++                self.write_image(data)
++
++    # ---- the memory records of a dump with the GS memory ------------------------------------------------------------
++    def wants_memory_record(self):
++        """Whether the next memory record has to be read: the first one, and those of the chosen frame."""
++        self.vram_records += 1
++        current = len(self.frames) - 1
++        chosen = self.texture_frame is None or current in (self.texture_frame - 1, self.texture_frame)
++        if self.vram_records == 1 and self.vram is not None:
++            return True
++        if not chosen or (self.vram is None and self.target_dir is None):
++            self.targets_drawn = OrderedDict()
++            return False
++        return True
++
++    def memory_record(self, data):
++        if self.vram is not None:
++            self.vram[:] = data[:len(self.vram)]
++        if self.target_dir is None or (self.texture_frame is not None and len(self.frames) - 1 != self.texture_frame):
++            self.targets_drawn = OrderedDict()
++            return
++        self.end_batch()
++        for (fbp, fbw, psm, width, height), batches in self.targets_drawn.items():
++            name = "p%05d_fb%03X_%s.png" % (self.packet_index, fbp, PSM_NAMES.get(psm, "%02X" % psm))
++            print("   record %3d before packet %5d: buffer %03X/%d %s %dx%d after batches %s -> %s" % (
++                self.vram_records, self.packet_index, fbp, fbw, PSM_NAMES.get(psm, "%02X" % psm), width, height,
++                ", ".join("%d.%d" % b for b in (batches if len(batches) <= 6 else batches[:3] + batches[-3:])), name))
++            rgba = bytearray(width * height * 4)
++            out = 0
++            sixteen = psm in (0x02, 0x0A, 0x32, 0x3A)
++            for y in range(height):
++                for x in range(width):
++                    address = pixel_address(x, y, fbp * 32, fbw, psm)
++                    if sixteen:
++                        value = self.expand16(data[address] | (data[address + 1] << 8))
++                        rgba[out] = value & 255
++                        rgba[out + 1] = (value >> 8) & 255
++                        rgba[out + 2] = (value >> 16) & 255
++                    else:
++                        rgba[out:out + 3] = data[address:address + 3]
++                    rgba[out + 3] = 255
++                    out += 4
++            write_png(os.path.join(self.target_dir, name), width, height, rgba)
++        self.targets_drawn = OrderedDict()
++
++    # ---- the memory model (--textures) --------------------------------------------------------------------
++    def write_image(self, data):
++        u = self.upload
++        psm, width, height = u["dpsm"], u["w"], u["h"]
++        if width == 0 or height == 0:
++            return
++        vram = self.vram
++        data = self.transfer[1] + bytes(data)
++        index = self.transfer[0]
++        total = width * height
++        kind = PSM_KIND.get(psm, "32")
++        pos = 0
++        if kind == "4":
++            while index < total and pos < len(data):
++                byte = data[pos]
++                pos += 1
++                for nibble in (byte & 15, byte >> 4):
++                    if index >= total:
++                        break
++                    address = pixel_address(u["dx"] + index % width, u["dy"] + index // width, u["dbp"], u["dbw"], psm)
++                    shift = (address & 1) * 4
++                    vram[address >> 1] = (vram[address >> 1] & ~(15 << shift) & 255) | (nibble << shift)
++                    index += 1
++            self.transfer = [index, b""]
++            return
++        size = {"32": 3 if psm == 0x01 else 4, "16": 2, "16S": 2, "8": 1}[kind]
++        if psm in (0x1B, 0x24, 0x2C):
++            size = 1          # T8H arrives as bytes (into bits 24-31); T4HL and T4HH are not modelled
++        while index < total and pos + size <= len(data):
++            address = pixel_address(u["dx"] + index % width, u["dy"] + index // width, u["dbp"], u["dbw"], psm)
++            if psm == 0x1B:
++                vram[address + 3] = data[pos]
++            elif psm not in (0x24, 0x2C):
++                vram[address:address + size] = data[pos:pos + size]
++            pos += size
++            index += 1
++        self.transfer = [index, data[pos:] if index < total else b""]
++
++    def read_texel(self, x, y, bp, bw, psm):
++        vram = self.vram
++        address = pixel_address(x, y, bp, bw, psm)
++        if psm == 0x14:
++            return (vram[address >> 1] >> ((address & 1) * 4)) & 15
++        if psm == 0x13:
++            return vram[address]
++        if psm in (0x02, 0x0A):
++            return vram[address] | (vram[address + 1] << 8)
++        return vram[address] | (vram[address + 1] << 8) | (vram[address + 2] << 16) | (vram[address + 3] << 24)
++
++    def save_texture(self, frame_number, batch_number, ctx):
++        tex0 = self.reg.get(0x06 + ctx, 0)
++        tex1 = self.reg.get(0x14 + ctx, 0)
++        psm = bits(tex0, 20, 6)
++        width, height = 1 << bits(tex0, 26, 4), 1 << bits(tex0, 30, 4)
++        cbp, cpsm, csm, csa = bits(tex0, 37, 14), bits(tex0, 51, 4), bits(tex0, 55, 1), bits(tex0, 56, 5)
++        levels = [(bits(tex0, 0, 14), bits(tex0, 14, 6))]
++        if bits(tex1, 6, 3) >= 2:
++            for index in range(min(bits(tex1, 2, 3), 6)):
++                reg = self.reg.get((0x34 if index < 3 else 0x36) + ctx, 0)
++                levels.append((bits(reg, 20 * (index % 3), 14), bits(reg, 20 * (index % 3) + 14, 6)))
++        if width > 1024 or height > 1024:
++            return
++        palette = None
++        if psm in (0x13, 0x14, 0x1B, 0x24, 0x2C):
++            count = 256 if psm in (0x13, 0x1B) else 16
++            clut_psm = cpsm if cpsm in (0x02, 0x0A) else 0
++            palette = []
++            for entry in range(count):
++                if csm:
++                    cx, cy = entry + csa * 16, 0
++                elif count == 256:
++                    swapped = (entry & 0xE7) | ((entry & 8) << 1) | ((entry & 0x10) >> 1)
++                    cx, cy = swapped % 16, swapped // 16
++                else:
++                    cx, cy = entry % 8 + (csa & 1) * 8, entry // 8 + (csa >> 1) * 2
++                value = self.read_texel(cx, cy, cbp, 1, clut_psm)
++                palette.append(self.expand16(value) if clut_psm else value)
++        for level, (bp, bw) in enumerate(levels):
++            w, h = max(1, width >> level), max(1, height >> level)
++            rgba = bytearray(w * h * 4)
++            out = 0
++            for y in range(h):
++                for x in range(w):
++                    if palette is not None:
++                        if psm in (0x13, 0x14):
++                            value = palette[self.read_texel(x, y, bp, bw, psm)]
++                        else:
++                            word = self.read_texel(x, y, bp, bw, 0)
++                            value = palette[word >> 24 if psm == 0x1B else (word >> 24) & 15 if psm == 0x24 else word >> 28]
++                    elif psm in (0x02, 0x0A):
++                        value = self.expand16(self.read_texel(x, y, bp, bw, psm))
++                    else:
++                        value = self.read_texel(x, y, bp, bw, psm)
++                    rgba[out] = value & 255
++                    rgba[out + 1] = (value >> 8) & 255
++                    rgba[out + 2] = (value >> 16) & 255
++                    rgba[out + 3] = 255          # the picture shows the colours; alpha is in the listing's state
++                    out += 4
++            name = "f%d_b%03d_%04X_L%d.png" % (frame_number, batch_number, levels[0][0], level)
++            write_png(os.path.join(self.texture_dir, name), w, h, rgba)
++
++    @staticmethod
++    def expand16(value):
++        r, g, b = (value & 31) << 3, ((value >> 5) & 31) << 3, ((value >> 10) & 31) << 3
++        return r | (g << 8) | (b << 16) | (0x80000000 if value & 0x8000 else 0)
++
++
++class PathParser:
++    """The GIF tag state of one path: a tag may continue in the next packet of the path."""
++
++    def __init__(self, gs, path):
++        self.gs = gs
++        self.path = path
++        self.nloop = 0
++        self.flg = 0
++        self.regs = []
++        self.reg_index = 0
++        self.pending_q = 1.0
++
++    def feed(self, data, tick):
++        gs = self.gs
++        gs.path = self.path
++        pos = 0
++        size = len(data)
++        while pos + 16 <= size or (self.nloop and pos < size):
++            if self.nloop == 0:
++                lo, hi = struct.unpack_from("<QQ", data, pos)
++                pos += 16
++                self.nloop = bits(lo, 0, 15)
++                self.flg = bits(lo, 58, 2)
++                nreg = bits(lo, 60, 4) or 16
++                self.regs = [bits(hi, 4 * i, 4) for i in range(nreg)]
++                self.reg_index = 0
++                if bits(lo, 46, 1) and self.flg != 2 and self.flg != 3:
++                    gs.write(0x00, bits(lo, 47, 11), tick)
++                continue
++            if self.flg == 0:      # PACKED
++                if pos + 16 > size:
++                    break
++                lo, hi = struct.unpack_from("<QQ", data, pos)
++                pos += 16
++                reg = self.regs[self.reg_index]
++                if reg == 0x0:
++                    gs.write(0x00, bits(lo, 0, 11), tick)
++                elif reg == 0x1:
++                    r, g, b, a = bits(lo, 0, 8), bits(lo, 32, 8), bits(hi, 0, 8), bits(hi, 32, 8)
++                    gs.rgbaq = (r, g, b, a, self.pending_q)
++                    gs.q = self.pending_q
++                elif reg == 0x2:
++                    s, t = struct.unpack("<ff", struct.pack("<Q", lo))
++                    gs.st = (s, t)
++                    self.pending_q = struct.unpack("<f", struct.pack("<I", bits(hi, 0, 32)))[0]
++                elif reg == 0x3:
++                    gs.uv = (bits(lo, 0, 14), bits(lo, 32, 14))
++                elif reg in (0x4, 0xC):
++                    gs.fog = bits(hi, 36, 8)
++                    gs.vertex(bits(lo, 0, 16), bits(lo, 32, 16), bits(hi, 4, 24), bits(hi, 47, 1) == 1, reg == 0x4)
++                elif reg in (0x5, 0xD):
++                    gs.vertex(bits(lo, 0, 16), bits(lo, 32, 16), bits(hi, 0, 32), bits(hi, 47, 1) == 1, reg == 0x5)
++                elif reg == 0xA:
++                    gs.fog = bits(hi, 36, 8)
++                elif reg == 0xE:
++                    gs.write(bits(hi, 0, 8), lo, tick)
++                elif reg in (0x6, 0x7, 0x8, 0x9):
++                    gs.write(reg, lo, tick)
++                self.advance()
++            elif self.flg == 1:    # REGLIST
++                if pos + 8 > size:
++                    break
++                (value,) = struct.unpack_from("<Q", data, pos)
++                pos += 8
++                reg = self.regs[self.reg_index]
++                if reg not in (0xE, 0xF):
++                    gs.write(reg, value, tick)
++                last = self.advance()
++                if last and (pos & 15):
++                    pos += 8
++            else:                  # IMAGE
++                take = min(self.nloop, (size - pos) // 16)
++                if take == 0:
++                    break
++                gs.image(take, data[pos:pos + take * 16])
++                pos += take * 16
++                self.nloop -= take
++
++    def advance(self):
++        self.reg_index += 1
++        if self.reg_index >= len(self.regs):
++            self.reg_index = 0
++            self.nloop -= 1
++            return self.nloop == 0
++        return False
++
++
++def describe_key(key):
++    ctx, prim, frame, zbuf, tex0, tex1, alpha, test, _ofs, _scissor, clamp, _texa, _miptbp1, _miptbp2 = key
++    parts = []
++    parts.append("%-8s" % PRIM_NAMES[prim & 7])
++    flags = "".join(name for name, bit in (("G", 3), ("T", 4), ("F", 5), ("A", 6), ("a", 7), ("U", 8)) if bits(prim, bit, 1))
++    parts.append("%-5s" % flags)
++    parts.append("fb %03X/%s msk %08X" % (bits(frame, 0, 9), PSM_NAMES.get(bits(frame, 24, 6), "?"), bits(frame, 32, 32)))
++    parts.append("z %03X%s" % (bits(zbuf, 0, 9), " nowr" if bits(zbuf, 32, 1) else ""))
++    if bits(prim, 4, 1):
++        parts.append("tex %04X %dx%d %s tcc%d tfx%d cbp %04X  mag%d min%d" % (
++            bits(tex0, 0, 14), 1 << bits(tex0, 26, 4), 1 << bits(tex0, 30, 4), PSM_NAMES.get(bits(tex0, 20, 6), "?"),
++            bits(tex0, 34, 1), bits(tex0, 35, 2), bits(tex0, 37, 14), bits(tex1, 5, 1), bits(tex1, 6, 3)))
++        wms, wmt = bits(clamp, 0, 2), bits(clamp, 2, 2)
++        if wms or wmt:
++            # CLAMP: repeat, clamp, region clamp (MIN..MAX), region repeat (& MIN | MAX), along u and v
++            mode = ("repeat", "clamp", "rclamp", "rrepeat")
++            parts.append("wrap %s/%s u %d..%d v %d..%d" % (mode[wms], mode[wmt], bits(clamp, 4, 10), bits(clamp, 14, 10),
++                                                         bits(clamp, 24, 10), bits(clamp, 34, 10)))
++    else:
++        parts.append("untextured")
++    if bits(prim, 6, 1):
++        names = (("Cs", "Cd", "0", "?"), ("Cs", "Cd", "0", "?"), ("As", "Ad", "FIX", "?"), ("Cs", "Cd", "0", "?"))
++        a, b, c, d = bits(alpha, 0, 2), bits(alpha, 2, 2), bits(alpha, 4, 2), bits(alpha, 6, 2)
++        parts.append("blend (%s-%s)*%s+%s fix %02X" % (names[0][a], names[1][b], names[2][c], names[3][d], bits(alpha, 32, 8)))
++    else:
++        parts.append("opaque")
++    ate = bits(test, 0, 1)
++    ztst = ("never", "always", "gequal", "greater")[bits(test, 17, 2)] if bits(test, 16, 1) else "off"
++    parts.append("ztest %s" % ztst)
++    if ate:
++        parts.append("atest %s ref %02X fail %s" % (("never", "always", "less", "lequal", "equal", "gequal", "greater", "notequal")[bits(test, 1, 3)],
++                                                    bits(test, 4, 8), ("keep", "fb", "zb", "rgb")[bits(test, 12, 2)]))
++    if bits(test, 14, 1):
++        parts.append("date%d" % bits(test, 15, 1))
++    return "  ".join(parts)
++
++
++def describe_mip(batch):
++    """The mipmap state of a textured batch: which level of detail the GS computes for its Q values."""
++    import math
++    key = batch["key"]
++    prim, tex0, tex1, miptbp1, miptbp2 = key[1], key[4], key[5], key[12], key[13]
++    if not bits(prim, 4, 1):
++        return None
++    lcm, mxl, mmin, mtba, l = bits(tex1, 0, 1), bits(tex1, 2, 3), bits(tex1, 6, 3), bits(tex1, 9, 1), bits(tex1, 19, 2)
++    k = bits(tex1, 32, 12)
++    if k & 0x800:
++        k -= 0x1000
++    k /= 16.0
++    text = "lcm%d mxl%d mtba%d L%d K%+.2f" % (lcm, mxl, mtba, l, k)
++    if lcm:
++        text += "  lod %.2f (fixed)" % k
++    else:
++        lods = []
++        for q in (batch["q1"], batch["q0"]):
++            q = abs(q)
++            lods.append((math.log2(1.0 / q) * (1 << l) + k) if q > 0.0 and q < 1e30 else float("nan"))
++        text += "  lod %.2f..%.2f" % (lods[0], lods[1])
++    if batch["s1"] >= batch["s0"]:
++        text += "  s %.3f..%.3f t %.3f..%.3f" % (batch["s0"], batch["s1"], batch["t0"], batch["t1"])
++    if mmin >= 2 and mxl:
++        levels = ["%04X/%d" % (bits(tex0, 0, 14), bits(tex0, 14, 6))]
++        for index in range(min(mxl, 6)):
++            reg = miptbp1 if index < 3 else miptbp2
++            shift = 20 * (index % 3)
++            levels.append("%04X/%d" % (bits(reg, shift, 14), bits(reg, shift + 14, 6)))
++        text += "  levels " + " ".join(levels)
++    return text
++
++
++MAGIC = b"MKGD"
++
++
++def load(path, texture_dir=None, texture_frame=None, keep_vertices=False, target_dir=None):
++    source = open(path, "rb")
++    if source.read(8)[:4] != MAGIC:
++        raise SystemExit("%s: not a GS dump (magic %s)" % (path, MAGIC.decode("ascii", "replace")))
++    gs = Gs()
++    gs.keep_vertices = keep_vertices
++    if texture_dir is not None:
++        os.makedirs(texture_dir, exist_ok=True)
++        gs.vram = bytearray(4 * 1024 * 1024)
++        gs.texture_dir = texture_dir
++    gs.texture_frame = texture_frame
++    if target_dir is not None:
++        os.makedirs(target_dir, exist_ok=True)
++        gs.target_dir = target_dir
++    parsers = {1: PathParser(gs, 1), 2: PathParser(gs, 2), 3: PathParser(gs, 3)}
++    index = 0
++    while True:
++        header = source.read(12)
++        if len(header) < 12:
++            break
++        tick, gif_path, size = struct.unpack("<III", header)
++        gs.packet_index = index
++        if gif_path == 0:
++            if gs.wants_memory_record():
++                gs.memory_record(source.read(size))
++            else:
++                source.seek(size, 1)
++            continue
++        packet = source.read(size)
++        index += 1
++        gs.ensure_frame(tick)
++        gs.path = gif_path
++        parsers[gif_path].feed(packet, tick)
++        if gs.frame is not None:
++            gs.frame["packets"] += 1
++            gs.frame["bytes"][gif_path] += size
++    source.close()
++    gs.end_batch()
++    return gs
++
++
++def main():
++    args = sys.argv[1:]
++    if not args:
++        raise SystemExit(__doc__)
++    global MAGIC
++    if "--magic" in args:
++        index = args.index("--magic")
++        MAGIC = args[index + 1].encode("ascii")
++        del args[index:index + 2]
++    path = args[0]
++    want_frame = None
++    show_batches = "--batches" in args
++    show_uploads = "--uploads" in args
++    show_mip = "--mip" in args
++    where = None
++    if "--frame" in args:
++        want_frame = int(args[args.index("--frame") + 1])
++    if "--where" in args:
++        where = tuple(float(v) for v in args[args.index("--where") + 1].split(","))
++    texture_dir = args[args.index("--textures") + 1] if "--textures" in args else None
++    verts_of = int(args[args.index("--verts") + 1]) if "--verts" in args else None
++    target_dir = args[args.index("--targets") + 1] if "--targets" in args else None
++    gs = load(path, texture_dir, want_frame, verts_of is not None, target_dir)
++    for number, frame in enumerate(gs.frames):
++        if want_frame is not None and number != want_frame:
++            continue
++        batches = frame["batches"]
++        kicks = sum(b["kicks"] for b in batches)
++        print("frame %d (tick %d): %d packets (PATH1 %d KB, PATH2 %d KB, PATH3 %d KB), %d uploads (%d KB), %d batches, %d primitives drawn" % (
++            number, frame["tick"], frame["packets"], frame["bytes"][1] // 1024, frame["bytes"][2] // 1024, frame["bytes"][3] // 1024,
++            len(frame["uploads"]), sum(u["qwords"] for u in frame["uploads"]) * 16 // 1024, len(batches), kicks))
++        if show_uploads:
++            for index, u in enumerate(frame["uploads"]):
++                print("   upload %3d  path %d  dir %d  dbp %04X dbw %2d %-5s  %4dx%-4d at (%d,%d)  %6d qwords  before batch %d" % (
++                    index, u["path"], u["dir"], u["dbp"], u["dbw"], PSM_NAMES.get(u["dpsm"], "%02X" % u["dpsm"]), u["w"], u["h"],
++                    u["dx"], u["dy"], u["qwords"], u["batches_before"]))
++        if verts_of is not None and verts_of < len(batches):
++            b = batches[verts_of]
++            print("   batch %d: %s" % (verts_of, describe_key(b["key"])))
++            mip = describe_mip(b)
++            if mip is not None:
++                print("      mip: " + mip)
++            tex0 = b["key"][4]
++            tw, th = 1 << bits(tex0, 26, 4), 1 << bits(tex0, 30, 4)
++            for n, (px, py, z, adc, kick, rgba, vs, vt, vq, uv, fog) in enumerate(b["vertices"]):
++                texel = "u %9.2f v %9.2f" % (vs / vq * tw, vt / vq * th) if vq != 0.0 else "q = 0"
++                print("      %4d  x %8.2f y %8.2f z %08X %s  rgba %3d %3d %3d %3d  fog %3d  S %-13.6g T %-13.6g Q %-13.6g  %s" % (
++                    n, px, py, z, "skip" if (adc or not kick) else "draw", rgba[0], rgba[1], rgba[2], rgba[3], fog, vs, vt, vq, texel))
++            continue
++        selected = batches
++        if where is not None:
++            selected = [b for b in batches if b["x0"] <= where[0] <= b["x1"] and b["y0"] <= where[1] <= b["y1"]]
++        if show_batches or where is not None:
++            for b in selected:
++                index = batches.index(b)
++                print("   batch %4d  path %d  %5d prims (%4d skipped)  x %7.1f..%-7.1f y %7.1f..%-7.1f  z %08X..%08X  a %3d..%-3d rgb %3d..%-3d  q %.3g..%.3g  upl %s | %s" % (
++                    index, b["path"], b["kicks"], b["skipped"], b["x0"], b["x1"], b["y0"], b["y1"], b["z0"], b["z1"], b["a0"], b["a1"],
++                    b["r0"], b["r1"], b["q0"], b["q1"], b["tex_upload"] if b["tex_upload"] is not None else "-", describe_key(b["key"])))
++                if show_mip:
++                    mip = describe_mip(b)
++                    if mip is not None:
++                        print("               mip: " + mip)
++        else:
++            groups = OrderedDict()
++            for b in batches:
++                g = groups.setdefault(b["key"], {"batches": 0, "kicks": 0, "x0": 1e9, "y0": 1e9, "x1": -1e9, "y1": -1e9, "a0": 256, "a1": -1,
++                                                 "first": batches.index(b)})
++                g["batches"] += 1
++                g["kicks"] += b["kicks"]
++                for lo in ("x0", "y0", "a0"):
++                    g[lo] = min(g[lo], b[lo])
++                for hi in ("x1", "y1", "a1"):
++                    g[hi] = max(g[hi], b[hi])
++            for key, g in groups.items():
++                print("   %4d batches from %4d  %6d prims  x %7.1f..%-7.1f y %7.1f..%-7.1f  a %3d..%-3d | %s" % (
++                    g["batches"], g["first"], g["kicks"], g["x0"], g["x1"], g["y0"], g["y1"], g["a0"], g["a1"], describe_key(key)))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/missing_targets.py b/tools/missing_targets.py
+new file mode 100644
+index 0000000..6f0068e
+--- /dev/null
++++ b/tools/missing_targets.py
+@@ -0,0 +1,251 @@
++"""Lists the call and jump targets in a game's ELF that the recompiled code cannot reach: a jal or j, present in
++the generated code, whose target is not registered in the runtime's dispatch table (neither a function start nor a
++resume label of one). Such a transfer ends the game thread at run time with "[guest-branch:missing-target]".
++
++    python tools/missing_targets.py <ELF> [--runner <folder>]
++    python tools/missing_targets.py <ELF> --data-pointers [--entry-points] [--prefix <name>]
++
++Run it after a build: it reads the runner folder (default ps2xRuntime/src/runner: one file per function, and
++register_functions.cpp, whose table entries are commented with the guest address they serve). Only direct jal/j are
++checked; jr/jalr targets are dynamic. Fix a reported target with an entry point in the game's recompiler
++configuration (and, for a library function the runtime implements, a stub binding at the same address).
++
++--data-pointers scans the data sections (.data, .rodata...) for words that point into .text but at no registered
++address. In a game with C++ exceptions most of them are the pc_begin of .eh_frame records (the unwind tables, linked into .data);
++the rest are function pointers of vtables and callback tables, which the game calls with jalr: an unregistered one
++stops the game thread just the same. Only pointers that look like a function start are listed: the target allocates a
++stack frame (addiu $sp, $sp, -n) or follows a return (jr $ra and its delay slot, then up to three words of nop
++padding), or another unconditional jump (j, b, jr to a register: the end of a tail call). A pointer whose neighbour in
++the table points into the same function, at neither of the first two kinds of start, is taken for a jump table (switch
++cases, which end with jumps) and left out.
++--entry-points prints the result as entry points of the recompiler's TOML instead, named <prefix><address> (--prefix,
++"ptr_" by default)."""
++import os
++import re
++import struct
++import sys
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the PS2Recomp folder
++RUNNER = os.path.join(ROOT, 'ps2xRuntime', 'src', 'runner')
++
++
++JR_RA = 0x03E00008  # jr $ra
++
++
++def is_unconditional_jump(word):
++    """jr rs, j target, or b offset (beq $zero, $zero)."""
++    return (word & 0xFC1FFFFF) == 0x00000008 or (word >> 26) == 0x02 or (word >> 16) == 0x1000
++
++
++def load_functions(runner=RUNNER):
++    files = {}
++    for entry in os.listdir(runner):
++        if entry.endswith('.cpp') and '_0x' in entry:
++            name, address = entry[:-4].rsplit('_0x', 1)
++            try:
++                files[int(address, 16)] = (name, os.path.join(runner, entry))
++            except ValueError:
++                pass
++    return files
++
++
++def load_registered(runner=RUNNER):
++    registered = set()
++    with open(os.path.join(runner, 'register_functions.cpp'), encoding='utf-8', errors='replace') as handle:
++        for match in re.finditer(r'=\s*\w+;\s*//\s*0x([0-9a-fA-F]+)', handle.read()):
++            registered.add(int(match.group(1), 16))
++    return registered
++
++
++def load_segments(path):
++    """The PT_LOAD segments as (vaddr, bytes, executable)."""
++    data = open(path, 'rb').read()
++    phoff = struct.unpack_from('<I', data, 0x1C)[0]
++    phnum = struct.unpack_from('<H', data, 0x2C)[0]
++    segments = []
++    for i in range(phnum):
++        p_type, p_off, p_vaddr, _, p_filesz, _, p_flags, _ = struct.unpack_from('<IIIIIIII', data, phoff + 32 * i)
++        if p_type == 1 and p_filesz:
++            segments.append((p_vaddr, data[p_off:p_off + p_filesz], bool(p_flags & 1)))
++    return segments
++
++
++def load_sections(path):
++    """The allocated sections with contents as (name, vaddr, bytes, executable); empty without section headers."""
++    data = open(path, 'rb').read()
++    shoff = struct.unpack_from('<I', data, 0x20)[0]
++    shentsize, shnum, shstrndx = struct.unpack_from('<HHH', data, 0x2E)
++    if not shoff or not shnum:
++        return []
++    headers = [struct.unpack_from('<IIIIIIIIII', data, shoff + i * shentsize) for i in range(shnum)]
++    names = headers[shstrndx][4]
++    sections = []
++    for name, sh_type, flags, addr, offset, size, _, _, _, _ in headers:
++        if addr and size and sh_type == 1 and (flags & 2):  # SHT_PROGBITS, SHF_ALLOC
++            label = data[names + name:data.index(b'\0', names + name)].decode()
++            sections.append((label, addr, data[offset:offset + size], bool(flags & 4)))
++    return sections
++
++
++def load_text(path):
++    # The code is .text when the ELF has section headers (a game may have one segment for code and data).
++    for name, vaddr, contents, _ in load_sections(path):
++        if name == '.text':
++            return vaddr, contents
++    for vaddr, contents, executable in load_segments(path):
++        if executable:
++            return vaddr, contents
++    raise SystemExit('no executable segment')
++
++
++def containing_function(ordered, address):
++    lo, hi, best = 0, len(ordered) - 1, None
++    while lo <= hi:
++        mid = (lo + hi) // 2
++        if ordered[mid] <= address:
++            best = ordered[mid]
++            lo = mid + 1
++        else:
++            hi = mid - 1
++    return best
++
++
++def direct_targets(functions, registered, base, text):
++    ordered = sorted(functions)
++    end = base + len(text)
++    generated_cache = {}
++
++    def in_generated_code(function_start, pc):
++        # The generated code comments every translated instruction ("// 0x1234:"); a stub's body or a range the
++        # recompiler did not translate has no such line for pc.
++        if function_start not in generated_cache:
++            with open(functions[function_start][1], encoding='utf-8', errors='replace') as handle:
++                generated_cache[function_start] = handle.read()
++        return ('// 0x%x:' % pc) in generated_cache[function_start]
++
++    missing = {}
++    for offset in range(0, len(text) - 3, 4):
++        word = struct.unpack_from('<I', text, offset)[0]
++        op = word >> 26
++        if op not in (0x02, 0x03):
++            continue
++        pc = base + offset
++        target = ((pc + 4) & 0xF0000000) | ((word & 0x03FFFFFF) << 2)
++        if target < base or target >= end or target in registered:
++            continue
++        source = containing_function(ordered, pc)
++        if source is None:
++            continue
++        if op == 0x02 and containing_function(ordered, target) == source:
++            continue  # a jump inside its own function
++        if not in_generated_code(source, pc):
++            continue
++        missing.setdefault(target, []).append((pc, 'jal' if op == 0x03 else 'j', functions[source][0]))
++
++    for target in sorted(missing):
++        sites = missing[target]
++        inside = containing_function(ordered, target)
++        first = struct.unpack_from('<I', text, target - base)[0]
++        print('0x%08X  first word %08X  inside %s+0x%X  referenced %d time(s): %s' % (
++            target, first, functions[inside][0] if inside is not None else '?', target - (inside or 0), len(sites),
++            ', '.join('%s at 0x%X in %s' % (kind, pc, fn) for pc, kind, fn in sites[:4])))
++    print('%d unreachable targets in generated code' % len(missing))
++
++
++def data_pointers(functions, registered, sections, base, text, as_entry_points, prefix='ptr_'):
++    ordered = sorted(functions)
++    end = base + len(text)
++
++    def word_at(address):
++        return struct.unpack_from('<I', text, address - base)[0]
++
++    def follows(address, is_jump):
++        # a jump and its delay slot, then 0 to 3 words of nop padding, right before address
++        for padding in range(4):
++            if padding and word_at(address - 4 * padding) != 0:
++                break
++            jump = address - 4 * padding - 8
++            if jump >= base and is_jump(word_at(jump)):
++                return True
++        return False
++
++    def strong_start(address):
++        first = word_at(address)
++        # addiu $sp, $sp, -n (opcode 9, rs = rt = 29, negative immediate)
++        if (first >> 16) == 0x27BD and (first & 0x8000):
++            return 'allocates a frame'
++        if follows(address, lambda word: word == JR_RA):
++            return 'after a return'
++        return None
++
++    def weak_start(address):
++        return 'after a jump' if follows(address, is_unconditional_jump) else None
++
++    def in_text(value):
++        return base <= value < end and not value & 3
++
++    found = {}
++    skipped_tables = 0
++    for vaddr, contents, executable in sections:
++        if executable:
++            continue  # instruction words are not pointers
++        words = [struct.unpack_from('<I', contents, offset)[0] for offset in range(0, len(contents) - 3, 4)]
++        for index, value in enumerate(words):
++            if not in_text(value) or value in registered:
++                continue
++            home = containing_function(ordered, value)
++            neighbours = [words[i] for i in (index - 1, index + 1) if 0 <= i < len(words)]
++            same_function = [n for n in neighbours if in_text(n) and containing_function(ordered, n) == home]
++            reason = strong_start(value) or weak_start(value)
++            if not reason:
++                continue
++            if any(n not in registered and not strong_start(n) for n in same_function):
++                skipped_tables += 1
++                continue
++            found.setdefault(value, (reason, []))[1].append(vaddr + 4 * index)
++
++    if as_entry_points:
++        for target in sorted(found):
++            print('  "%s%06x@0x%08X",' % (prefix, target, target))
++        return
++    for target in sorted(found):
++        reason, sites = found[target]
++        inside = containing_function(ordered, target)
++        print('0x%08X  %-17s inside %s+0x%X  pointed to from %d word(s): %s' % (
++            target, reason, functions[inside][0] if inside is not None else '?', target - (inside or 0), len(sites),
++            ', '.join('0x%X' % site for site in sites[:4])))
++    print('%d function pointers to unregistered code (%d jump table entries left out)' % (len(found), skipped_tables))
++
++
++def option(argv, name, default):
++    """The value after `name` in argv, or `default`; the option and its value are removed from argv."""
++    if name in argv:
++        index = argv.index(name)
++        if index + 1 >= len(argv):
++            raise SystemExit('%s needs a value' % name)
++        value = argv[index + 1]
++        del argv[index:index + 2]
++        return value
++    return default
++
++
++def main(argv):
++    argv = list(argv)
++    runner = option(argv, '--runner', RUNNER)
++    prefix = option(argv, '--prefix', 'ptr_')
++    args = [arg for arg in argv[1:] if not arg.startswith('--')]
++    if not args:
++        raise SystemExit(__doc__)
++    elf = args[0]
++    functions = load_functions(runner)
++    registered = load_registered(runner)
++    base, text = load_text(elf)
++    if '--data-pointers' in argv:
++        sections = [(vaddr, contents, executable) for _, vaddr, contents, executable in load_sections(elf)]
++        data_pointers(functions, registered, sections or load_segments(elf), base, text, '--entry-points' in argv, prefix)
++    else:
++        direct_targets(functions, registered, base, text)
++
++
++if __name__ == '__main__':
++    main(sys.argv)
+diff --git a/tools/return_targets.py b/tools/return_targets.py
+new file mode 100644
+index 0000000..0a9f917
+--- /dev/null
++++ b/tools/return_targets.py
+@@ -0,0 +1,63 @@
++"""Lists the calls whose return address the generated code cannot resume at.
++
++After a call (JAL/JALR/BAL...) the generated function sets the return address and, when the callee returned,
++continues at it. When the analyzer split a function right after a call, the return address lies in the next
++generated function; unless that address is a function start or one of the next function's resume labels
++("case 0x...: goto label_..."), the dispatcher finds no code there and the game thread stops
++("[guest-branch:missing-target] ... op=EE scheduler"). Each address printed here can be fixed by an entry point in
++the game's recompiler configuration (inside a decoded function an entry point becomes a resume label).
++
++    python tools/return_targets.py [<runner folder>]    (default: ps2xRuntime/src/runner)
++"""
++import bisect
++import os
++import re
++import sys
++
++RANGE = re.compile(r'^// Address: 0x([0-9a-fA-F]+) - 0x([0-9a-fA-F]+)', re.M)
++LABEL = re.compile(r'case 0x([0-9a-fA-F]+)u: goto label_')
++RETURN = re.compile(r'SET_GPR_U32\(ctx, 31, 0x([0-9a-fA-F]+)u\)')
++
++
++def analyze(folder):
++    """(functions, problems): problems are (return address, the calling function, the function that holds it)."""
++    functions = []  # (start, end, labels, returns)
++    for name in os.listdir(folder):
++        if not name.startswith('sub_') or not name.endswith('.cpp'):
++            continue
++        text = open(os.path.join(folder, name), encoding='utf-8', errors='replace').read()
++        found = RANGE.search(text)
++        if not found:
++            continue
++        start, end = int(found.group(1), 16), int(found.group(2), 16)
++        labels = {int(x, 16) for x in LABEL.findall(text)}
++        returns = {int(x, 16) for x in RETURN.findall(text)}
++        functions.append((start, end, labels, returns))
++    functions.sort()
++    starts = [f[0] for f in functions]
++    problems = []
++    for start, end, _, returns in functions:
++        for ret in sorted(returns):
++            if start <= ret < end:
++                continue  # resumes inside its own function
++            index = bisect.bisect_right(starts, ret) - 1
++            if index >= 0 and starts[index] == ret:
++                continue  # a function starts there
++            if index >= 0 and functions[index][0] <= ret < functions[index][1] and ret in functions[index][2]:
++                continue  # a resume label of the function that holds it
++            holder = '0x%X' % functions[index][0] if index >= 0 and ret < functions[index][1] else 'none'
++            problems.append((ret, start, holder))
++    return functions, problems
++
++
++def main():
++    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
++        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'ps2xRuntime', 'src', 'runner')
++    functions, problems = analyze(folder)
++    for ret, caller, holder in problems:
++        print('return 0x%08X  (call in sub_%08X; held by %s)' % (ret, caller, holder))
++    print('%d function(s), %d unresumable return address(es)' % (len(functions), len(problems)))
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/tools/tests/test_dump_tools.py b/tools/tests/test_dump_tools.py
+new file mode 100644
+index 0000000..8c555e0
+--- /dev/null
++++ b/tools/tests/test_dump_tools.py
+@@ -0,0 +1,125 @@
++"""Tests of gs_dump.py and vif1_dump.py on recordings built here: a few GIF packets and VIF commands.
++Run: python3 -I -m unittest discover -s PS2Recomp/tools/tests"""
++import contextlib
++import io
++import os
++import struct
++import sys
++import tempfile
++import unittest
++
++sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
++import gs_dump  # noqa: E402
++import vif1_dump  # noqa: E402
++
++
++def giftag(nloop, eop, flg, nreg, regs):
++    return struct.pack("<QQ", nloop | (eop << 15) | (flg << 58) | (nreg << 60), regs)
++
++
++def ad(register, value):
++    return struct.pack("<QQ", value, register)
++
++
++def xyz(x, y, z=0):
++    return (x << 4) | ((y << 4) << 16) | (z << 32)
++
++
++def gs_record(path, packet, tick):
++    return struct.pack("<III", tick, path, len(packet)) + packet
++
++
++class GsDumpTest(unittest.TestCase):
++    def dump(self, magic=b"MKGD"):
++        setup = giftag(2, 1, 0, 1, 0xE) + ad(0x4C, 10 << 16) + ad(0x18, 0)   # FRAME_1 (fbw 10), XYOFFSET_1
++        draw = (giftag(4, 1, 0, 1, 0xE) + ad(0x00, 3) +                          # PRIM triangle, then three XYZ2
++                ad(0x05, xyz(10, 10)) + ad(0x05, xyz(50, 10)) + ad(0x05, xyz(10, 50)))
++        handle = tempfile.NamedTemporaryFile(delete=False)
++        self.addCleanup(os.unlink, handle.name)
++        handle.write(magic + b"\0\0\0\0" + gs_record(3, setup, 1) + gs_record(1, draw, 2))
++        handle.close()
++        return handle.name
++
++    def test_a_triangle_is_one_batch_with_its_box(self):
++        gs = gs_dump.load(self.dump())
++        batches = [b for frame in gs.frames for b in frame["batches"]]
++        self.assertEqual(len(batches), 1)
++        self.assertEqual(batches[0]["kicks"], 1)
++        self.assertEqual((batches[0]["x0"], batches[0]["x1"], batches[0]["y0"], batches[0]["y1"]), (10.0, 50.0, 10.0, 50.0))
++
++    def test_the_command_line_lists_the_batches(self):
++        path = self.dump()
++        out = io.StringIO()
++        old = sys.argv
++        sys.argv = ["gs_dump.py", path, "--batches"]
++        try:
++            with contextlib.redirect_stdout(out):
++                gs_dump.main()
++        finally:
++            sys.argv = old
++        self.assertIn("1 primitives drawn", out.getvalue())
++        self.assertIn("batch    0  path 1", out.getvalue())
++
++    def test_another_magic_is_refused_unless_named(self):
++        other = self.dump(b"XXGD")
++        with self.assertRaises(SystemExit):
++            gs_dump.load(other)
++        old_magic, old_argv = gs_dump.MAGIC, sys.argv
++        sys.argv = ["gs_dump.py", other, "--magic", "XXGD"]
++        try:
++            with contextlib.redirect_stdout(io.StringIO()):
++                gs_dump.main()
++        finally:
++            gs_dump.MAGIC, sys.argv = old_magic, old_argv
++
++
++class Vif1DumpTest(unittest.TestCase):
++    def recording(self, magic=b"MKVD"):
++        words = [0x00000000, (0x01 << 24) | 0x0404,            # NOP, STCYCL CL 4 WL 4
++                 (0x6C << 24) | (1 << 16) | 0, 1, 2, 3, 4,   # UNPACK V4-32, NUM 1, ADDR 0, one vector
++                 (0x14 << 24) | 0x0010]                      # MSCAL
++        data = b"".join(struct.pack("<I", w) for w in words)
++        handle = tempfile.NamedTemporaryFile(delete=False)
++        self.addCleanup(os.unlink, handle.name)
++        handle.write(magic + struct.pack("<II", 7, len(data)) + data)
++        handle.close()
++        return handle.name
++
++    def test_commands_are_decoded_in_order(self):
++        commands = vif1_dump.decode_all(vif1_dump.load(self.recording()), False)
++        self.assertEqual([c["kind"] for c in commands], ["NOP", "STCYCL", "?", "MSCAL"])
++        self.assertEqual(commands[2]["fmt"], "V4-32")
++        self.assertEqual((commands[2]["cl"], commands[2]["wl"]), (4, 4))
++        self.assertEqual(commands[3]["start"], 0x80)
++
++    def test_launches_group_the_unpacks_before_them(self):
++        commands = vif1_dump.decode_all(vif1_dump.load(self.recording()), False)
++        out = io.StringIO()
++        with contextlib.redirect_stdout(out):
++            vif1_dump.show_launches(commands, False)
++        self.assertIn("before launch 0: 1 UNPACK", out.getvalue())
++        self.assertIn("=> launch 0", out.getvalue())
++
++    def test_a_truncated_last_record_is_read_as_far_as_it_goes(self):
++        path = self.recording()
++        blob = open(path, "rb").read()
++        open(path, "wb").write(blob[:-6])
++        records = vif1_dump.load(path)
++        self.assertEqual(len(records), 1)
++        self.assertLess(len(records[0][2]), records[0][1])
++
++    def test_the_magic_is_checked_and_can_be_named(self):
++        other = self.recording(b"XXVD")
++        with self.assertRaises(SystemExit):
++            vif1_dump.load(other)
++        old_magic, old_argv = vif1_dump.MAGIC, sys.argv
++        sys.argv = ["vif1_dump.py", other, "--magic", "XXVD", "--summary"]
++        try:
++            with contextlib.redirect_stdout(io.StringIO()):
++                vif1_dump.main()
++        finally:
++            vif1_dump.MAGIC, sys.argv = old_magic, old_argv
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/tests/test_recompiler_tools.py b/tools/tests/test_recompiler_tools.py
+new file mode 100644
+index 0000000..3db2471
+--- /dev/null
++++ b/tools/tests/test_recompiler_tools.py
+@@ -0,0 +1,159 @@
++"""Tests of missing_targets.py, return_targets.py and ee_disasm.py on synthetic inputs: a few instructions in a tiny ELF
++and a runner folder written here. Run: python3 -I -m unittest discover -s PS2Recomp/tools/tests"""
++import contextlib
++import io
++import os
++import struct
++import sys
++import tempfile
++import unittest
++
++sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
++import ee_disasm  # noqa: E402
++import missing_targets  # noqa: E402
++import return_targets  # noqa: E402
++
++BASE = 0x100000
++JAL = lambda target: 0x0C000000 | ((target >> 2) & 0x03FFFFFF)
++J = lambda target: 0x08000000 | ((target >> 2) & 0x03FFFFFF)
++JR_RA = 0x03E00008
++NOP = 0
++ADDIU_SP = 0x27BDFFE0  # addiu sp, sp, -0x20
++
++
++def write_elf(path, words, data=b"", data_vaddr=0x200000):
++    """A little-endian ELF32 with one executable segment at BASE (the words) and, with `data`, a data segment."""
++    code = b"".join(struct.pack("<I", w) for w in words)
++    segments = [(BASE, code, 5)]
++    if data:
++        segments.append((data_vaddr, data, 6))
++    header = bytearray(52)
++    header[0:4] = b"\x7fELF"
++    struct.pack_into("<I", header, 0x1C, 52)           # e_phoff
++    struct.pack_into("<HH", header, 0x2A, 32, len(segments))  # e_phentsize, e_phnum
++    offset = 52 + 32 * len(segments)
++    table = b""
++    body = b""
++    for vaddr, blob, flags in segments:
++        table += struct.pack("<IIIIIIII", 1, offset + len(body), vaddr, vaddr, len(blob), len(blob), flags, 4)
++        body += blob
++    with open(path, "wb") as handle:
++        handle.write(bytes(header) + table + body)
++
++
++def write_runner(folder, functions, registered):
++    """functions: {start: (name, [(pc, True)...])}: one generated file each, commented with the pcs it translated."""
++    os.makedirs(folder, exist_ok=True)
++    for start, (name, pcs) in functions.items():
++        with open(os.path.join(folder, "%s_0x%X.cpp" % (name, start)), "w") as handle:
++            handle.write("// generated\n" + "".join("// 0x%x: instruction\n" % pc for pc in pcs))
++    with open(os.path.join(folder, "register_functions.cpp"), "w") as handle:
++        handle.write("".join("table[%d] = fn%d; // 0x%08X\n" % (i, i, a) for i, a in enumerate(registered)))
++
++
++class MissingTargetsTest(unittest.TestCase):
++    def setUp(self):
++        self.dir = tempfile.TemporaryDirectory()
++        self.addCleanup(self.dir.cleanup)
++        self.runner = os.path.join(self.dir.name, "runner")
++        self.elf = os.path.join(self.dir.name, "game.elf")
++
++    def run_tool(self, *extra):
++        out = io.StringIO()
++        with contextlib.redirect_stdout(out):
++            missing_targets.main(["missing_targets.py", self.elf, "--runner", self.runner, *extra])
++        return out.getvalue()
++
++    def test_a_call_to_an_unregistered_address_is_listed(self):
++        # f at 0x100000 calls 0x100020, which no table entry serves; g at 0x100010 calls f (registered)
++        words = [JAL(BASE + 0x20), NOP, JR_RA, NOP,
++                 JAL(BASE), NOP, JR_RA, NOP,
++                 ADDIU_SP, NOP, JR_RA, NOP]
++        write_elf(self.elf, words)
++        write_runner(self.runner, {BASE: ("f", [BASE]), BASE + 0x10: ("g", [BASE + 0x10])},
++                     registered=[BASE, BASE + 0x10])
++        text = self.run_tool()
++        self.assertIn("0x00100020", text)
++        self.assertIn("jal at 0x100000 in f", text)
++        self.assertNotIn("0x00100000  first word", text)  # a registered target
++        self.assertIn("1 unreachable targets in generated code", text)
++
++    def test_nothing_is_listed_when_every_target_is_registered(self):
++        write_elf(self.elf, [JAL(BASE + 0x10), NOP, JR_RA, NOP, JR_RA, NOP])
++        write_runner(self.runner, {BASE: ("f", [BASE])}, registered=[BASE, BASE + 0x10])
++        self.assertIn("0 unreachable targets", self.run_tool())
++
++    def test_a_call_in_code_the_recompiler_did_not_translate_is_ignored(self):
++        write_elf(self.elf, [JAL(BASE + 0x20), NOP, JR_RA, NOP])
++        write_runner(self.runner, {BASE: ("f", [])}, registered=[BASE])  # no "// 0x100000:" line
++        self.assertIn("0 unreachable targets", self.run_tool())
++
++    def test_data_pointers_to_function_starts_become_entry_points_with_the_prefix(self):
++        # 0x100010 allocates a stack frame (a function start) and a data word points at it; it is not registered
++        words = [JR_RA, NOP, NOP, NOP, ADDIU_SP, NOP, JR_RA, NOP]
++        write_elf(self.elf, words, data=struct.pack("<I", BASE + 0x10))
++        write_runner(self.runner, {BASE: ("f", [BASE])}, registered=[BASE])
++        text = self.run_tool("--data-pointers", "--entry-points", "--prefix", "game_ptr_")
++        self.assertIn('"game_ptr_100010@0x00100010",', text)
++        listing = self.run_tool("--data-pointers")
++        self.assertIn("allocates a frame", listing)
++        self.assertIn("1 function pointers to unregistered code", listing)
++
++
++class ReturnTargetsTest(unittest.TestCase):
++    def make(self, folder, label):
++        os.makedirs(folder, exist_ok=True)
++        # f: 0x100000-0x100010 calls and expects to resume at 0x100020, inside g (0x100010-0x100040)
++        with open(os.path.join(folder, "sub_00100000.cpp"), "w") as handle:
++            handle.write("// Address: 0x100000 - 0x100010\nSET_GPR_U32(ctx, 31, 0x100020u);\n")
++        with open(os.path.join(folder, "sub_00100010.cpp"), "w") as handle:
++            handle.write("// Address: 0x100010 - 0x100040\n" + ("case 0x100020u: goto label_100020;\n" if label else ""))
++
++    def test_a_return_address_inside_another_function_without_a_label_is_reported(self):
++        with tempfile.TemporaryDirectory() as folder:
++            self.make(folder, label=False)
++            functions, problems = return_targets.analyze(folder)
++            self.assertEqual(len(functions), 2)
++            self.assertEqual(problems, [(0x100020, 0x100000, "0x100010")])
++
++    def test_a_resume_label_makes_it_fine(self):
++        with tempfile.TemporaryDirectory() as folder:
++            self.make(folder, label=True)
++            self.assertEqual(return_targets.analyze(folder)[1], [])
++
++
++class DisassemblerPartsTest(unittest.TestCase):
++    def test_cop2_and_mmi_words_are_decoded_without_capstone(self):
++        # vaddx.xyzw vf1, vf2, vf3: COP2, rs 0x10 (CO), dest 0xF, ft 3, fs 2, fd 1, function 0
++        word = (0x12 << 26) | (1 << 25) | (0xF << 21) | (3 << 16) | (2 << 11) | (1 << 6) | 0x00
++        self.assertEqual(ee_disasm.decode_special(word), "vaddx.xyzw vf1, vf2, vf3")
++        self.assertTrue(ee_disasm.decode_special((0x1C << 26) | 0x04).startswith("plzcw"))
++        self.assertEqual(ee_disasm.decode_special(0x0000000F), "sync")
++        self.assertEqual(ee_disasm.decode_special((0x1E << 26) | (4 << 21) | (5 << 16) | 0xFFF0), "lq $a1, -16($a0)")
++        self.assertEqual(ee_disasm.decode_special(0xFFFFFFFF)[:6], ".word ")
++
++    def test_the_function_map_reads_the_runner_and_the_config(self):
++        with tempfile.TemporaryDirectory() as folder:
++            runner = os.path.join(folder, "runner")
++            write_runner(runner, {BASE: ("start", []), BASE + 0x40: ("sub_00100040", [])}, registered=[])
++            config = os.path.join(folder, "recomp.toml")
++            with open(config, "w") as handle:
++                handle.write('stubs = [\n  "sceCdSync@0x100100",\n]\n')
++            starts, names = ee_disasm.load_map(runner, config)
++            self.assertEqual(starts[BASE], ("start", BASE + 0x40))
++            self.assertEqual(names["sceCdSync"], 0x100100)
++            starts, _ = ee_disasm.load_map(runner, None)
++            self.assertNotIn(0x100100, starts)
++
++    def test_an_address_outside_the_file_image_is_refused(self):
++        with tempfile.TemporaryDirectory() as folder:
++            elf = os.path.join(folder, "g.elf")
++            write_elf(elf, [JR_RA, NOP])
++            data, segments = ee_disasm.load_elf(elf)
++            self.assertEqual(ee_disasm.read_bytes(data, segments, BASE, 8), struct.pack("<II", JR_RA, NOP))
++            with self.assertRaises(SystemExit):
++                ee_disasm.read_bytes(data, segments, 0x300000, 4)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/vif1_dump.py b/tools/vif1_dump.py
+new file mode 100644
+index 0000000..b05e2b1
+--- /dev/null
++++ b/tools/vif1_dump.py
+@@ -0,0 +1,365 @@
++"""Lists the VIF1 commands of a recording of VIF1 data (MKVD file; --magic names another 4-byte magic).
++
++    python tools/vif1_dump.py <dump> [--magic XXXX] [--record N] [--from I --count K] [--data] [--summary] [--launches]
++
++The file is the magic "MKVD" and then records: tick (u32 LE), size (u32 LE), and `size` bytes of VIF1 data (one
++transfer: a DMA chain's VIF data concatenated, or a smaller piece). The VIF state (STCYCL, BASE, OFFSET, TOPS, DBF,
++ITOPS, MODE, MASK, ROW, COL) carries across records, so does the data of a DIRECT / DIRECTHL that goes on in the next
++record. A truncated last record is read as far as it goes. The commands are numbered in order from 0 across the file.
++
++  default      one line per command: index, record and byte offset, the decoded fields. An UNPACK shows its format,
++               NUM, ADDR, FLG (address relative to TOPS) / USN / m (mask), CL/WL, MODE, the absolute VU1 data memory
++               rows it writes (first..last and the step; "a/b" is a rows written of every b) and the TOPS it used.
++               MSCAL, MSCALF and MSCNT show the start address, the TOP the program gets and the new TOPS.
++  --record N   only the commands of record N (the state is still followed from the start of the file)
++  --from I --count K
++               only the commands I..I+K-1 (--from alone goes to the end, --count alone starts at 0)
++  --data       also the first 4 source vectors of each UNPACK as integers (and floats for the 32-bit formats)
++  --summary    per record: how many commands of each kind, and the UNPACKs grouped by (format, CL, WL, FLG, ADDR, m)
++  --launches   one block per program launch (MSCAL, MSCALF, MSCNT): the UNPACKs that came after the previous launch
++               (so, for the program of the launch before it, data for the NEXT launch) and then the launch line
++
++It needs nothing but Python. The recording holds game data: keep it outside the repository.
++"""
++import struct
++import sys
++from collections import OrderedDict
++
++NAMES = {0x00: "NOP", 0x01: "STCYCL", 0x02: "OFFSET", 0x03: "BASE", 0x04: "ITOP", 0x05: "STMOD", 0x06: "MSKPATH3",
++         0x07: "MARK", 0x10: "FLUSHE", 0x11: "FLUSH", 0x13: "FLUSHA", 0x14: "MSCAL", 0x15: "MSCALF", 0x17: "MSCNT",
++         0x20: "STMASK", 0x30: "STROW", 0x31: "STCOL", 0x4A: "MPG", 0x50: "DIRECT", 0x51: "DIRECTHL"}
++LAUNCHES = (0x14, 0x15, 0x17)
++ROWS = 0x400                         # rows (16 bytes) of VU1 data memory
++
++
++class Vif:
++    """The VIF1 registers that the decoding needs."""
++
++    def __init__(self):
++        self.cl = self.wl = 0
++        self.base = self.ofst = self.tops = self.itops = 0
++        self.dbf = 0
++        self.mode = 0
++        self.mask = 0
++        self.row = (0, 0, 0, 0)
++        self.col = (0, 0, 0, 0)
++        self.pending = 0             # qwords of a DIRECT that continue in the next record
++
++
++def ceil4(n):
++    return (n + 3) & ~3
++
++
++def unpack_format(cmd):
++    vl, vn = cmd & 3, (cmd >> 2) & 3
++    if vl == 3:
++        return "V%d-5" % (vn + 1), 16, vn + 1
++    bits = (32, 16, 8)[vl]
++    return "V%d-%d" % (vn + 1, bits), bits * (vn + 1), vn + 1
++
++
++def source_count(num, cl, wl):
++    if wl == 0 or cl >= wl:
++        return num
++    return (num // wl) * cl + min(num % wl, cl)
++
++
++def dest_row(base, i, cl, wl):
++    if wl == 0:
++        return (base + i) % ROWS
++    if cl >= wl:
++        return (base + (i // wl) * cl + i % wl) % ROWS
++    return (base + i) % ROWS
++
++
++def row_step(cl, wl):
++    if wl == 0 or cl == wl or cl < wl:
++        return "1"
++    if wl == 1:
++        return str(cl)
++    return "%d/%d" % (wl, cl)
++
++
++def launch(vif):
++    """MSCAL, MSCALF, MSCNT: the program gets TOP = TOPS; TOPS moves to the other buffer."""
++    top = vif.tops
++    vif.tops = vif.base if vif.dbf else (vif.base + vif.ofst) % ROWS
++    vif.dbf ^= 1
++    return top, vif.tops
++
++
++def decode_record(vif, number, tick, data, cmds, keep_data):
++    """Appends the commands of one record to cmds; the state in vif is followed."""
++    pos = 0
++    if vif.pending:
++        take = min(vif.pending, (len(data) + 15) // 16)
++        vif.pending -= take
++        pos = min(take * 16, len(data))
++    while pos + 4 <= len(data):
++        word = struct.unpack_from("<I", data, pos)[0]
++        irq, cmd, num, imm = word >> 31, (word >> 24) & 0x7F, (word >> 16) & 0xFF, word & 0xFFFF
++        c = {"idx": len(cmds), "rec": number, "off": pos, "cmd": cmd, "word": word, "kind": NAMES.get(cmd, "?"),
++             "irq": irq}
++        size = 4
++        note = ""
++        if cmd == 0x00:
++            text = ""
++        elif cmd == 0x01:
++            vif.cl, vif.wl = imm & 0xFF, imm >> 8
++            text = "CL %d WL %d" % (vif.cl, vif.wl)
++        elif cmd == 0x02:
++            vif.ofst = imm & 0x3FF
++            vif.dbf = 0
++            vif.tops = vif.base
++            text = "OFST %d  DBF 0  TOPS = BASE = %d" % (vif.ofst, vif.tops)
++        elif cmd == 0x03:
++            vif.base = imm & 0x3FF
++            text = "BASE %d" % vif.base
++        elif cmd == 0x04:
++            vif.itops = imm & 0x3FF
++            text = "ITOPS %d" % vif.itops
++        elif cmd == 0x05:
++            vif.mode = imm & 3
++            text = "MODE %d" % vif.mode
++        elif cmd == 0x06:
++            text = "PATH3 %s" % ("masked" if imm & 0x8000 else "enabled")
++        elif cmd == 0x07:
++            text = "MARK 0x%04X" % imm
++        elif cmd in (0x10, 0x11, 0x13):
++            text = ""
++        elif cmd in LAUNCHES:
++            top, new_tops = launch(vif)
++            c["top"], c["tops_new"] = top, new_tops
++            if cmd == 0x17:
++                text = "continues  TOP %d  TOPS -> %d  (DBF %d)" % (top, new_tops, vif.dbf)
++            else:
++                c["start"] = imm * 8
++                text = "start 0x%04X (imm 0x%04X)  TOP %d  TOPS -> %d  (DBF %d)" % (imm * 8, imm, top, new_tops,
++                                                                                   vif.dbf)
++        elif cmd == 0x20:
++            size = 8
++            if pos + 8 <= len(data):
++                vif.mask = struct.unpack_from("<I", data, pos + 4)[0]
++            text = "MASK 0x%08X" % vif.mask
++        elif cmd in (0x30, 0x31):
++            size = 20
++            if pos + 20 <= len(data):
++                vals = struct.unpack_from("<4I", data, pos + 4)
++                if cmd == 0x30:
++                    vif.row = vals
++                else:
++                    vif.col = vals
++                text = " ".join("%08X" % v for v in vals)
++            else:
++                text = "(truncated)"
++        elif cmd == 0x4A:
++            count = num or 256
++            size = 4 + count * 8
++            text = "NUM %d  load address 0x%04X" % (count, imm * 8)
++        elif cmd in (0x50, 0x51):
++            qwords = imm or 65536
++            start = pos + 4
++            if start % 16:
++                note = "  [unaligned: data starts at +0x%X, not on a qword]" % start
++            have = max(0, len(data) - start)
++            if qwords * 16 > have:
++                vif.pending = qwords - (have + 15) // 16
++                note += "  [continues in the next record: %d qwords pending]" % vif.pending
++            text = "%d qwords" % qwords
++            size = 4 + qwords * 16
++        elif 0x60 <= cmd <= 0x7F:
++            fmt, vbits, comps = unpack_format(cmd)
++            count = num or 256
++            addr, usn, flg, mask_on = imm & 0x3FF, (imm >> 14) & 1, (imm >> 15) & 1, (cmd >> 4) & 1
++            nsrc = source_count(count, vif.cl, vif.wl)
++            nbytes = ceil4((nsrc * vbits + 7) // 8)
++            base = (addr + vif.tops) % ROWS if flg else addr
++            c.update({"fmt": fmt, "num": count, "addr": addr, "usn": usn, "flg": flg, "m": mask_on, "cl": vif.cl,
++                      "wl": vif.wl, "mode": vif.mode, "row0": dest_row(base, 0, vif.cl, vif.wl),
++                      "row1": dest_row(base, count - 1, vif.cl, vif.wl), "step": row_step(vif.cl, vif.wl),
++                      "tops": vif.tops, "nsrc": nsrc, "vbits": vbits, "comps": comps, "vl": cmd & 3})
++            if keep_data:
++                c["data"] = data[pos + 4:pos + 4 + nbytes]
++            if cmd & 3 == 3 and comps != 4:
++                note = "  [reserved: 5-5-5-1 needs V4]"
++            text = unpack_text(c)
++            size = 4 + nbytes
++        else:
++            c["kind"] = "unknown"
++            text = "unknown word 0x%08X" % word
++        if pos + size > len(data) and cmd not in (0x50, 0x51):
++            note += "  [truncated: record ends %d bytes early]" % (pos + size - len(data))
++        c["text"] = text + note + ("  IRQ" if irq else "")
++        cmds.append(c)
++        pos += size
++    if pos < len(data) and not vif.pending:
++        cmds.append({"idx": len(cmds), "rec": number, "off": pos, "cmd": -1, "word": 0, "kind": "unknown", "irq": 0,
++                     "text": "%d trailing bytes (less than a word)" % (len(data) - pos)})
++
++
++def rows_text(c):
++    if c["row0"] == c["row1"] and c["num"] == 1:
++        return "row %d" % c["row0"]
++    return "rows %d..%d step %s" % (c["row0"], c["row1"], c["step"])
++
++
++def unpack_text(c):
++    flags = "%s %s m %d" % ("FLG" if c["flg"] else "abs", "USN" if c["usn"] else "sgn", c["m"])
++    where = "ADDR %d" % c["addr"] + (" + TOPS %d" % c["tops"] if c["flg"] else "")
++    return "%-5s NUM %3d  %s  %s  CL/WL %d/%d  MODE %d  %s  [%d src vectors]" % (
++        c["fmt"], c["num"], flags, where, c["cl"], c["wl"], c["mode"], rows_text(c), c["nsrc"])
++
++
++def vectors(c):
++    """The first 4 source vectors of an UNPACK, as lists of numbers (and a list of floats for 32 bit data)."""
++    data, comps, vbits = c["data"], c["comps"], c["vbits"]
++    out = []
++    for n in range(min(4, c["nsrc"])):
++        start = n * vbits // 8
++        chunk = data[start:start + vbits // 8]
++        if len(chunk) < vbits // 8:
++            break
++        if c["vl"] == 3:
++            v = struct.unpack("<H", chunk)[0]
++            ints = [(v & 31) << 3, ((v >> 5) & 31) << 3, ((v >> 10) & 31) << 3, (v >> 15) << 7]
++            out.append((ints, None))
++            continue
++        size = vbits // comps // 8
++        code = {4: "I" if c["usn"] else "i", 2: "H" if c["usn"] else "h", 1: "B" if c["usn"] else "b"}[size]
++        ints = list(struct.unpack("<%d%s" % (comps, code), chunk))
++        floats = list(struct.unpack("<%df" % comps, chunk)) if size == 4 else None
++        out.append((ints, floats))
++    return out
++
++
++def print_command(c, show_data, indent=""):
++    print("%s%5d  r%-3d +0x%05X  %-8s %s" % (indent, c["idx"], c["rec"], c["off"], c["kind"] if c["cmd"] < 0x60 or
++                                                c["cmd"] > 0x7F else "UNPACK", c["text"]))
++    if show_data and "data" in c:
++        for n, (ints, floats) in enumerate(vectors(c)):
++            line = "%s         [%d] %s" % (indent, n, " ".join("%d" % v for v in ints))
++            if floats:
++                line += "   | " + " ".join("%.6g" % v for v in floats)
++            print(line)
++
++
++MAGIC = b"MKVD"
++
++
++def load(path):
++    with open(path, "rb") as f:
++        blob = f.read()
++    if blob[:4] != MAGIC:
++        raise SystemExit("%s: not a VIF1 recording (magic %s)" % (path, MAGIC.decode("ascii", "replace")))
++    records = []
++    pos = 4
++    while pos + 8 <= len(blob):
++        tick, size = struct.unpack_from("<II", blob, pos)
++        pos += 8
++        data = blob[pos:pos + size]
++        records.append((tick, size, data))
++        pos += size
++    return records
++
++
++def decode_all(records, keep_data):
++    vif = Vif()
++    cmds = []
++    for number, (tick, size, data) in enumerate(records):
++        decode_record(vif, number, tick, data, cmds, keep_data)
++    return cmds
++
++
++def show_default(cmds, records, show_data):
++    last = None
++    for c in cmds:
++        if c["rec"] != last:
++            tick, size, data = records[c["rec"]]
++            cut = "  (truncated: %d present)" % len(data) if len(data) < size else ""
++            print("record %d  tick %d  %d bytes%s" % (c["rec"], tick, size, cut))
++            last = c["rec"]
++        print_command(c, show_data, "  ")
++
++
++def show_summary(cmds, records):
++    for number, (tick, size, data) in enumerate(records):
++        mine = [c for c in cmds if c["rec"] == number]
++        if not mine:
++            continue
++        print("record %d  tick %d  %d bytes  %d commands" % (number, tick, size, len(mine)))
++        kinds = OrderedDict()
++        for c in mine:
++            name = "UNPACK" if 0x60 <= c["cmd"] <= 0x7F else c["kind"]
++            kinds[name] = kinds.get(name, 0) + 1
++        print("   " + "  ".join("%s %d" % (k, n) for k, n in kinds.items()))
++        groups = OrderedDict()
++        for c in mine:
++            if "fmt" in c:
++                key = (c["fmt"], c["cl"], c["wl"], c["flg"], c["addr"], c["m"])
++                groups[key] = groups.get(key, 0) + 1
++        if groups:
++            print("   %-6s %3s %3s %3s %5s %2s  %s" % ("format", "CL", "WL", "FLG", "ADDR", "m", "count"))
++            for (fmt, cl, wl, flg, addr, m), n in sorted(groups.items(), key=lambda kv: (kv[0][3], kv[0][4], kv[0])):
++                print("   %-6s %3d %3d %3d %5d %2d  %d" % (fmt, cl, wl, flg, addr, m, n))
++
++
++def show_launches(cmds, show_data):
++    since = []
++    count = 0
++
++    def block(title):
++        print("-- %s: %d UNPACK%s --" % (title, len(since), "" if len(since) == 1 else "s"))
++        for u in since:
++            print("      #%-5d r%-3d %-5s NUM %3d  %s  ADDR %-4d %-3s  CL/WL %d/%d  src %d" % (
++                u["idx"], u["rec"], u["fmt"], u["num"], rows_text(u), u["addr"],
++                "FLG" if u["flg"] else "abs", u["cl"], u["wl"], u["nsrc"]) + ("  TOPS %d" % u["tops"] if u["flg"]
++                                                                              else ""))
++            if show_data and "data" in u:
++                for n, (ints, floats) in enumerate(vectors(u)):
++                    print("               [%d] %s" % (n, " ".join("%d" % v for v in ints)) +
++                          ("   | " + " ".join("%.6g" % v for v in floats) if floats else ""))
++
++    for c in cmds:
++        if "fmt" in c:
++            since.append(c)
++        elif c["cmd"] in LAUNCHES:
++            block("before launch %d%s" % (count, "" if count == 0 else ", after launch %d" % (count - 1)))
++            print("=> launch %d  #%d r%d +0x%05X  %s %s" % (count, c["idx"], c["rec"], c["off"], c["kind"], c["text"]))
++            print()
++            count += 1
++            since = []
++    if since:
++        block("after the last launch (%d launches)" % count)
++
++
++def main():
++    args = sys.argv[1:]
++    if not args:
++        raise SystemExit(__doc__)
++    global MAGIC
++    if "--magic" in args:
++        index = args.index("--magic")
++        MAGIC = args[index + 1].encode("ascii")
++        del args[index:index + 2]
++    show_data = "--data" in args
++    want_record = int(args[args.index("--record") + 1]) if "--record" in args else None
++    first = int(args[args.index("--from") + 1]) if "--from" in args else None
++    count = int(args[args.index("--count") + 1]) if "--count" in args else None
++    records = load(args[0])
++    cmds = decode_all(records, show_data)
++    if want_record is not None:
++        cmds = [c for c in cmds if c["rec"] == want_record]
++    if first is not None or count is not None:
++        lo = first or 0
++        hi = lo + count if count is not None else None
++        cmds = [c for c in cmds if c["idx"] >= lo and (hi is None or c["idx"] < hi)]
++    if "--summary" in args:
++        show_summary(cmds, records)
++    elif "--launches" in args:
++        show_launches(cmds, show_data)
++    else:
++        show_default(cmds, records, show_data)
++
++
++if __name__ == "__main__":
++    main()

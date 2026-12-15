@@ -11,13 +11,13 @@ namespace saves
 {
     namespace
     {
-        constexpr uint32_t kUsedOffset = 0x84u;
-        constexpr uint32_t kCoopOffset = 0x88u;
-        constexpr uint32_t kMapOffset = 0xC8u;
-        constexpr uint32_t kPlayerOffset = 0xCCu;
-        constexpr uint32_t kEmptyMarkOffset = 0xD8u;
-        constexpr uint32_t kProgressOffset = 0xDCu;
-        constexpr uint32_t kExperienceOffset = 0x4BA0u + 4u; // the first player's record
+        constexpr uint32_t kUsedOffset = kFormat.used;
+        constexpr uint32_t kCoopOffset = kFormat.coop;
+        constexpr uint32_t kMapOffset = kFormat.map;
+        constexpr uint32_t kPlayerOffset = kFormat.player;
+        constexpr uint32_t kEmptyMarkOffset = kFormat.emptyMark;
+        constexpr uint32_t kProgressOffset = kFormat.progress;
+        constexpr uint32_t kExperienceOffset = kFormat.experience;
 
         uint32_t le32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uint32_t>(p[3]) << 24); }
         uint16_t le16(const uint8_t *p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
@@ -138,7 +138,7 @@ namespace saves
         save.sizeOk = data.size() == kFileSize;
         if (!save.sizeOk)
             return save;
-        save.crcOk = le32(data.data()) == crc(data.data() + 4, data.size() - 4u);
+        save.crcOk = le32(data.data()) == crc(data.data() + kFormat.crcCoversFrom, data.size() - kFormat.crcCoversFrom);
         for (uint32_t i = 0; i < kSlotCount; ++i)
             save.slots[i] = describe(data.data() + kSlotsOffset + i * kSlotSize);
         return save;
@@ -148,12 +148,7 @@ namespace saves
     {
         // the game names a saved game's player with its text 0x67C + player (as the Load Game list does); the save
         // checked on 2026-12-10 (Load Game: "Kung Lao") holds 1
-        switch (player)
-        {
-        case 0: return "Liu Kang";
-        case 1: return "Kung Lao";
-        default: return {};
-        }
+        return player < kFormat.characterCount && kFormat.characters[player] ? kFormat.characters[player] : std::string();
     }
 
     std::filesystem::path backup(const std::filesystem::path &file, const std::filesystem::path &backupFolder, std::string &error)
@@ -234,7 +229,7 @@ namespace saves
             return false;
         std::memset(record, 0, kSlotSize); // the game's empty saved game (0x1A6680): zeros, -1 at +0xD8
         put32(record + kEmptyMarkOffset, 0xFFFFFFFFu);
-        put32(data.data(), crc(data.data() + 4, data.size() - 4u));
+        put32(data.data(), crc(data.data() + kFormat.crcCoversFrom, data.size() - kFormat.crcCoversFrom));
         if (!writeBytes(file, data))
         {
             error = "the save file could not be written (is the game running?)";
@@ -266,7 +261,7 @@ namespace saves
         if (backup(to, backupFolder, error).empty())
             return false;
         std::memcpy(target.data() + kSlotsOffset + static_cast<uint32_t>(toSlot - 1) * kSlotSize, record, kSlotSize);
-        put32(target.data(), crc(target.data() + 4, target.size() - 4u));
+        put32(target.data(), crc(target.data() + kFormat.crcCoversFrom, target.size() - kFormat.crcCoversFrom));
         if (!writeBytes(to, target))
         {
             error = "the save file could not be written (is the game running?)";
@@ -362,7 +357,7 @@ namespace saves
             return false;
         std::memcpy(target.data() + kSlotsOffset + static_cast<uint32_t>(toSlot - 1) * kSlotSize, bytes.data() + kSlotFileHeader,
                     kSlotSize);
-        put32(target.data(), crc(target.data() + 4, target.size() - 4u));
+        put32(target.data(), crc(target.data() + kFormat.crcCoversFrom, target.size() - kFormat.crcCoversFrom));
         if (!writeBytes(file, target))
         {
             error = "the save file could not be written (is the game running?)";
@@ -373,7 +368,9 @@ namespace saves
 
     std::vector<Part> parts(const std::filesystem::path &file)
     {
-        std::vector<Part> list = {{"Header", 0x4u, 0x40u}, {"Options", 0x44u, 0x660u}, {"World data (unlocks)", 0x6A4u, 0xC84u}};
+        std::vector<Part> list;
+        for (uint32_t i = 0; i < kFormat.partCount; ++i)
+            list.push_back({kFormat.parts[i].name, kFormat.parts[i].offset, kFormat.parts[i].size});
         std::vector<uint8_t> data;
         if (!readBytes(file, data) || data.size() != kFileSize)
             return {};
@@ -430,7 +427,7 @@ namespace saves
         putFloat(data.data() + kEffectsOffset, volume(sound.effects));
         putFloat(data.data() + kSpeechOffset, volume(sound.speech));
         data[kOutputOffset] = std::min<uint8_t>(sound.output, 3u);
-        put32(data.data(), crc(data.data() + 4, data.size() - 4u));
+        put32(data.data(), crc(data.data() + kFormat.crcCoversFrom, data.size() - kFormat.crcCoversFrom));
         if (!writeBytes(file, data))
         {
             error = "the save file could not be written (is the game running?)";
@@ -630,16 +627,19 @@ namespace saves
                     return data.data() + segment.offset + (address - segment.address);
             return nullptr;
         };
-        constexpr uint32_t kRoomTable = 0x004E1260u;
+        constexpr uint32_t kRoomTable = kFormat.roomTable;
+        constexpr uint32_t kNameOffset = kFormat.roomNameOffset;
+        if (kRoomTable == 0u)
+            return names;
         for (uint32_t map = 0; map < 256u; ++map)
         {
             const uint8_t *slot = at(kRoomTable + 4u * map, 4);
             const uint8_t *record = slot ? at(le32(slot), 0x20) : nullptr;
-            const uint8_t *name = record ? at(le32(record + 0x1C), 1) : nullptr;
+            const uint8_t *name = record ? at(le32(record + kNameOffset), 1) : nullptr;
             if (!name)
                 continue;
             std::string text;
-            for (const uint8_t *c = name; text.size() < 48 && at(le32(record + 0x1C) + static_cast<uint32_t>(text.size()), 1) && *c; ++c)
+            for (const uint8_t *c = name; text.size() < 48 && at(le32(record + kNameOffset) + static_cast<uint32_t>(text.size()), 1) && *c; ++c)
                 text.push_back(*c >= 32 && *c < 127 ? static_cast<char>(*c) : '?');
             if (!text.empty())
                 names[map] = text;

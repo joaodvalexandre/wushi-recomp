@@ -515,7 +515,7 @@ room of the Wu Shi area holds 60 frames a second, but each room change freezes t
 (`EeScheduler::waitForEvent`), the game's code a few per cent, the disc reads answered at once. Patch numbers: `0123`
 and up are free.
 
-43. [ ] **Why a room load waits (research, the runtime side).** Find every way the EE game thread can sleep in the
+43. [x] **Why a room load waits (research, the runtime side).** Find every way the EE game thread can sleep in the
    runtime while the game loads: `EeScheduler::waitForEvent` and what wakes it, the thread syscalls (`WaitSema`,
    `SleepThread`, `DelayThread`, `iWakeupThread`), the vertical-blank interrupts and handlers, SIF RPC calls and their
    completion (the IOP on its own thread, `patches/0062`, "on the host clock when the game thread falls behind"), the
@@ -526,27 +526,27 @@ and up are free.
    thread spends in each wait kind with the guest thread id and the syscall or event, as `[ps2x-waits]` lines, so a
    Windows run over a room load names the wait. `docs/research/<date>-load-waits.md` (what is certain from the code,
    what is inferred), with the Windows command to run (`MKSM_DEBUG_MENU=1`, Map Select, see `docs/MKSM.md` 2026-12-15).
-44. [ ] **The bring-up diagnostics into PS2Recomp (the audit's row 4, `docs/research/2026-12-13-generic-to-ps2recomp.md`).**
+44. [x] **The bring-up diagnostics into PS2Recomp (the audit's row 4, `docs/research/2026-12-13-generic-to-ps2recomp.md`).**
    The call trace (`installCallTrace`, `tracedCallEntry`, `parseWatches`, `printWatches`, `printGuestBacktrace`,
    `printThreads`, `printGsDisplay`) and the guest profiler (`startProfiler`, `MKSM_PROFILE`, `MKSM_PROFILE_THREAD`) in
    `src/mksm_overrides.cpp` are generic. Move them into the runtime as `PS2X_*` (a patch with tests of the pure parts:
    the watch list parser, the profile's sample buckets), keep the `MKSM_*` names as aliases copied by
    `src/z_settings.cpp`, keep the override module's behaviour; list what moved in `docs/cloud-notes.md` for the
    Windows check. Starts from `vu1-native`.
-45. [ ] **The VU translator into the fork's tree, steps 1 to 3** (`docs/research/2026-12-14-vu-translator-upstream.md`,
+45. [x] **The VU translator into the fork's tree, steps 1 to 3** (`docs/research/2026-12-14-vu-translator-upstream.md`,
    "Order of work"). As patches (never a push to the fork): the component under `ps2xVuTranslator/` with
    `ps2x_add_vu_translation`, `ps2_vu_translated.cpp` with `ps2xInstallVuTranslation` and the `PS2X_*` names (a test
    with a fake program table and micro memory), the `MKSM_VU1*`/`MKSM_VU0*` aliases in `src/z_settings.cpp`, and
    `src/vu1_runtime.cpp` / `src/vu0_runtime.cpp` replaced by the one call. `vu1n_tests` and every test pass on Linux;
    the game's build and speed are checked on Windows (write the command and what to compare in `docs/cloud-notes.md`:
    `MKSM_VU1_STATS=1`, `MKSM_VU0_STATS=1`, the frame rate of a room). Starts from `vu1-native`.
-46. [ ] **The launcher's save format as an interface (stage 3 of `docs/research/2026-12-14-launcher-template.md`).**
+46. [x] **The launcher's save format as an interface (stage 3 of `docs/research/2026-12-14-launcher-template.md`).**
    `struct SaveFormat` (size, slot offset and size and count, the CRC, slot parsing, the sound settings' offsets, room
    names) taken by `saves.cpp` in place of its constants, in `GameProfile`; a game without one hides the Saves and
    Sound pages. `tools/save_tool.py` and the launcher read the same numbers from one description (a small JSON or
    header both use, with a test that they agree). `launcher_tests` and `python -m unittest discover -s tools/tests`
    pass on Linux; nothing a player sees changes. Starts from `vu1-native`.
-47. [ ] **The recompiler and dump tools into the fork's tree (audit rows 14 and 15).** `tools/missing_targets.py`,
+47. [x] **(done 2026-12-15, cloud, branch `cloud/2026-12-15-dump-tools`, patch 0126) The recompiler and dump tools into the fork's tree (audit rows 14 and 15).** `tools/missing_targets.py`,
    `tools/return_targets.py`, `tools/ee_disasm.py`, `tools/gs_dump.py`, `tools/vif1_dump.py` as a patch adding them
    under PS2Recomp's `tools/` with the game's names (`SLES_535.24`, the `MKSM_*` file names) as arguments or defaults
    from the recompiler's TOML, their tests (synthetic inputs only: a few instructions, a small GIF and VIF packet built

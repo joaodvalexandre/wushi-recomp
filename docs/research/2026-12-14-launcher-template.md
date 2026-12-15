@@ -98,7 +98,7 @@ repository is `owner/name`, the exe ends in `.exe`, the boot line check uses the
   the Steam art's banner, the tagline, the "PlayStation icons" and Classic mode paragraphs: `displayName`,
   `tagline`, `discNote` fields, and the rest of the text taken from one table of strings (it is also the place for a
   translation of the launcher). Needs a look at the Windows build for the layout.
-- *Stage 3: the save format as an interface.* `struct SaveFormat { size, slotsOffset, slotSize, slotCount, crc(), parseSlot(),
+- *Stage 3: the save format as an interface (done 2026-12-15, see `docs/MKSM.md`).* `struct SaveFormat { size, slotsOffset, slotSize, slotCount, crc(), parseSlot(),
   soundOffsets, roomNames() }` that `saves.cpp` takes in place of its constants; another game with a different save
   provides its own, or `nullptr` and the Saves and Sound pages are not shown. The save tool in Python (`tools/save_tool.py`)
   has the same constants and should read them from one description file the launcher also generates or reads.

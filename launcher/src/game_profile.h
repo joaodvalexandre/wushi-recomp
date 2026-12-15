@@ -3,6 +3,8 @@
 // tested by launcher/tests.
 #pragma once
 
+#include "save_format.h"
+
 namespace launcher
 {
     struct GameProfile
@@ -18,6 +20,7 @@ namespace launcher
         const char *otherSaveName;        // a save of another release the game reads under its own name; "" when none
         const char *slotFileExtension;    // one saved game in a file of its own, with its dot
         const char *slotFileMagic;        // that file's first 8 bytes (exactly 8 characters)
+        const SaveFormat *saveFormat;     // the save file's layout; nullptr: the launcher hides the Saves and Sound pages
         // the releases
         const char *repository;           // owner/name on GitHub: the releases
         const char *hdPackRepository;     // owner/name: the texture pack's releases; "" when none
@@ -39,6 +42,7 @@ namespace launcher
         "BASLUS-21087",
         ".mksmslot",
         "MKSMSLOT",
+        &kMksmSaveFormat,
         "joaodvalexandre/wushi-recomp",
         "joaodvalexandre/mksm-mods",
         "WuShiRecomp-files.wspak",

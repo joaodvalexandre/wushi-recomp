@@ -14,10 +14,12 @@
 
 namespace saves
 {
-    constexpr uint32_t kFileSize = 198876u; // 0x308DC
-    constexpr uint32_t kSlotsOffset = 0x1328u;
-    constexpr uint32_t kSlotSize = 0x5430u;
-    constexpr uint32_t kSlotCount = 9u;
+    // The layout of the game's save file: the profile's SaveFormat (save_format.h; a game without one has no Saves page).
+    inline constexpr const launcher::SaveFormat &kFormat = *launcher::kProfile.saveFormat;
+    constexpr uint32_t kFileSize = kFormat.fileSize; // 0x308DC
+    constexpr uint32_t kSlotsOffset = kFormat.slotsOffset;
+    constexpr uint32_t kSlotSize = kFormat.slotSize;
+    constexpr uint32_t kSlotCount = kFormat.slotCount;
     constexpr const char *kSaveName = launcher::kProfile.saveName; // the PAL game's save folder and file
     constexpr const char *kUsSaveName = launcher::kProfile.otherSaveName; // a US save, which the PAL game reads under its own name
 
@@ -74,7 +76,7 @@ namespace saves
     // One saved game in a file of its own (.mksmslot), to keep it apart or give it to someone: "MKSMSLOT", a version
     // (1, little endian), the record's CRC-32 (crc() of the record), then the record (kSlotSize bytes).
     constexpr const char *kSlotFileExtension = launcher::kProfile.slotFileExtension;
-    constexpr uint32_t kSlotFileHeader = 16u;
+    constexpr uint32_t kSlotFileHeader = kFormat.slotFileHeader;
     // Writes saved game `slot` (1 to 9) of `file` to `out`; refuses an empty one.
     bool exportSlot(const std::filesystem::path &file, int slot, const std::filesystem::path &out, std::string &error);
     // Reads a .mksmslot file's record (checked: header, size, CRC, used) and describes it.
@@ -96,10 +98,10 @@ namespace saves
 
     // The game's sound settings, in its options block at the start of the save file (0x44 to 0x6A3, copied to and
     // from RAM 0x5C3F80; docs/research/2026-12-11-sound-options-and-language.md). The game applies them at boot.
-    constexpr uint32_t kMusicOffset = 0x48u;   // float, 0 to 1
-    constexpr uint32_t kEffectsOffset = 0x4Cu; // float, 0 to 1
-    constexpr uint32_t kSpeechOffset = 0x50u;  // float, 0 to 1
-    constexpr uint32_t kOutputOffset = 0x54u;  // byte: 0 Mono, 1 Stereo, 2 Surround, 3 Digital
+    constexpr uint32_t kMusicOffset = kFormat.music;     // float, 0 to 1
+    constexpr uint32_t kEffectsOffset = kFormat.effects; // float, 0 to 1
+    constexpr uint32_t kSpeechOffset = kFormat.speech;   // float, 0 to 1
+    constexpr uint32_t kOutputOffset = kFormat.output;   // byte: 0 Mono, 1 Stereo, 2 Surround, 3 Digital
     struct Sound
     {
         float music = 0.9f, effects = 0.9f, speech = 0.9f; // the game's defaults

@@ -3678,3 +3678,73 @@ A pass through every room of the Wu Shi area (01, 03-09, 11-13, 15) with the deb
 
 Next: read which guest thread waits for what during a load (the timer or semaphore the loader sleeps on), and run the
 pass in the other areas.
+
+
+## 2026-12-15 (cloud): why a room load waits, `PS2X_TRACE_WAITS` and `PS2X_IOP_WAKE` (`patches/0123`)
+
+Read from the code, no game run (`docs/research/2026-12-15-load-waits.md`). The game thread sleeps host-side only in
+`EeScheduler::waitForEvent` (idle, no thread ready) and in the pacing wait of `processDueDeadlines`. The IOP thread's
+commands to the EE (`queueIopSifCommand`) are handed over only when the game thread accounts cycles, and an idle
+scheduler is not woken by them: it sleeps to the next vertical blank. Inferred: a load made of request/answer pairs
+with the IOP then runs one pair per frame. Added, both off by default: `PS2X_TRACE_WAITS=1` (`[ps2x-waits]` lines per
+second: idle time by cause, guest thread waits by kind and object) and `PS2X_IOP_WAKE=1` (the queue wakes the idle
+scheduler and is drained at once). Verified by tests: the sums and their lines (`ps2_wait_trace_tests`), the trace
+switching on and off in a real scheduler run; `ps2x_tests` 586/586 on Linux. Not verified: that the freeze is this wait
+(needs the Windows run in the research note).
+
+
+## 2026-12-15 (cloud): the bring-up diagnostics move into the runtime (`patches/0124`, task 44)
+
+The call trace, the watch list, the thread and GS summaries and the two profilers left `src/mksm_overrides.cpp`
+(about 520 lines) for `runtime/ps2_bringup_trace.h` and `src/lib/ps2_bringup_trace.cpp`, as `PS2X_TRACE_CALLS`,
+`PS2X_TRACE_STRINGS`, `PS2X_TRACE_SUMMARY`, `PS2X_TRACE_WATCH`, `PS2X_PROFILE`, `PS2X_PROFILE_THREAD`. The `MKSM_*`
+names are copied by `z_settings.cpp`; the log tags are now `[ps2x-calls]`, `[ps2x-watch]`, `[ps2x-threads]`, `[ps2x-gs]`,
+`[ps2x-prof]`, `[ps2x-hostprof]` (the older notes above keep the old tags). The game's code range for the backtrace
+(0x100000 to 0x5B2294) is passed with `setCodeRange`. Tested on Linux (`ps2x_tests`): the watch and address list
+parsers, the backtrace scan on a synthetic RAM, the profile buckets. Not compiled here: the game module (needs the
+game's generated code and Windows) and the Windows host profiler (copied unchanged apart from the names).
+Changes of behaviour: the guest profile lists threads in id order and skips a report when no sample matched.
+
+
+## 2026-12-15 (cloud): the VU translator into the runtime tree (`patches/0125`, task 45)
+
+`tools/vu1gen` (generator, runtime helpers, tests, difftest, CMake) and the glue `src/vu1_runtime.cpp` and
+`src/vu0_runtime.cpp` moved into `PS2Recomp/ps2xVuTranslator/` as a patch (about 12,300 lines, a copy with the
+`MKSM`/`mksm` names changed to `PS2X`/`ps2x`): `ps2x_add_vu_translation(<runner> ELF .. VU1_IMAGES .. VU0_IMAGES ..)`
+(`cmake/translation.cmake`), `glue/ps2_vu_translated.h` (`ps2xInstallVuTranslation`, and `ps2xInstallVu1`/`Vu0`),
+`PS2X_VU1`, `PS2X_VU0`, `PS2X_VU1_DUMP`, `PS2X_VU1_STATS`, `PS2X_VU0_STATS`, `PS2X_VU0_IMAGE_DIR`, tags `[ps2x-vu1]` and
+`[ps2x-vu0]`. The `MKSM_VU*` names are aliased by `src/z_settings.cpp`; `scripts/build.ps1` passes the new cache variables
+(`PS2X_VU_ELF`, `PS2X_VU1_IMAGES_FILE`, `PS2X_VU0_IMAGES_FILE`) and the hook from the patched tree; the images files and the
+research log (`tools/vu1gen/PROGRESS.md`, `devbuild.cmd`, `selftest/`) stay in this repository. The tests of the game's
+own images files (hashes, entry counts) run only when the build passes the files. The glue is a library of its own
+(`ps2x_vu_glue`, linked by the runner), not part of `ps2_runtime`: the runtime needs no generated table to link.
+Verified on Linux: `vu1n_tests` (standalone build, with the game's images files) and the new `vu1n_glue_tests` (the glue
+with a fake program table and micro memory: translated launch, non-entry and unknown image go to the interpreter,
+`PS2X_VU1=0`) pass; `ps2x_tests` 591/591. Not verified: the game's build and run, the speed, `vu1difftest` (it needs the
+ELF and Windows). One behaviour added: installing the glue again resets its cached program choice.
+
+
+## 2026-12-15 (cloud): the save format as an interface (task 46, stage 3 of the launcher template)
+
+`launcher/src/save_format.h`: `struct SaveFormat` (file size, where the CRC starts to cover, the slots' offset, size and
+count, the offsets inside a record, the slot file's header size, the sound offsets, the parts, the room table, the
+character names) and this game's `kMksmSaveFormat`; `GameProfile::saveFormat` points at it (nullptr: the launcher draws
+neither the Saves nor the Sound tab). `saves.h`/`saves.cpp` take every number from the profile's format (`saves::kFormat`;
+`kFileSize`, `kSlotsOffset`, ... stay as aliases, so nothing else changed). The same numbers are in
+`config/save_format.json`, which `tools/save_tool.py` now loads for its constants and its parts; two tests compare the
+files: `test_the_format_file_is_the_tools_layout` and `test_the_launchers_save_format_is_the_same_description` (compiles
+`tools/tests/save_format_dump.cpp` with `saves.cpp` with g++ and compares its JSON with the file). Verified on Linux:
+the Python suite passes except `test_fallback_list_equals_the_source_table` of `test_text_pack.py`, which fails the same
+way on `vu1-native` without this change; the C++ slot-file comparison with `save_tool.py` still passes byte for byte.
+Not run here: `launcher_tests` (Windows only: winhttp, cabinet) with the new `testSaveFormat`, and the launcher's build.
+
+
+## 2026-12-15 (cloud): the recompiler and dump tools in the fork's tree (task 47)
+
+`patches/0126-dump-tools.patch` adds `PS2Recomp/tools/` (generic `missing_targets.py`, `return_targets.py`,
+`ee_disasm.py`, `gs_dump.py`, `vif1_dump.py`, a README, and tests with synthetic inputs: a tiny ELF, a runner folder,
+small GIF and VIF packets). The game-specific values became options (`--runner`, `--prefix`, `--config`, `--magic`;
+capstone is imported only when needed). The five `tools/*.py` of this repository are now wrappers that run the generic tool
+with MKSM's defaults (`game/SLES_535.24`, prefix `mksm_ptr_`, `config/recomp.toml`, the MKGD/MKVD magics);
+`tools/tests/test_tool_wrappers.py` checks the arguments they build. Verified on Linux: the new tool tests (16) pass; the
+wrapper end-to-end test runs in the patched tree. Not verified: the tools on the real ELF and a real generated runner (Windows).

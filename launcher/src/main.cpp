@@ -2463,6 +2463,9 @@ namespace
             static bool first = true;
             for (const Page &page : kPages)
             {
+                // a game without a save format has neither saved games nor sound settings in its save file
+                if (!launcher::kProfile.saveFormat && (page.draw == savesPage || page.draw == soundPage))
+                    continue;
                 ImGuiTabItemFlags flags = 0;
                 if (first && (g_app.startPage.empty() ? !g_app.gameReady && page.draw == gameFilesPage : g_app.startPage == page.name))
                     flags |= ImGuiTabItemFlags_SetSelected;

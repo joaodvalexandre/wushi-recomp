@@ -237,14 +237,16 @@ $common = @('-S', $rec, '-B', $bld, '-G', 'Ninja', '-DPS2X_BUILD_STUDIO=OFF', '-
             # Upstream's very verbose logs cost more than the game: with them on, writing log files took two thirds
             # of the EE thread's time. The regular runtime logs (PS2X_ENABLE_RUNTIME_LOGS) stay on.
             '-DPS2X_ENABLE_AGRESSIVE_LOGS=OFF', '-DPS2X_IOP_BUILD_TESTS=ON') + $parallelGsArgs
-# The VU1 programs translated ahead of time (tools\vu1gen): the hook adds the translator's targets to the runtime's
+# The VU1 and VU0 programs translated ahead of time (PS2Recomp\ps2xVuTranslator, patches/0125): the hook adds the translator's targets to the runtime's
 # CMakeLists without a patch, and the generated library, translated from the ELF during the build, to the runner.
-$vu1Hook = (Join-Path $RepoRoot 'tools\vu1gen\cmake\ps2recomp.cmake').Replace('\', '/')
+$vu1Hook = (Join-Path $RepoRoot 'PS2Recomp\ps2xVuTranslator\cmake\ps2recomp.cmake').Replace('\', '/')
+$vu1Images = (Join-Path $RepoRoot 'config\vu1_images.txt').Replace('\', '/')
+$vu0Images = (Join-Path $RepoRoot 'config\vu0_images.txt').Replace('\', '/')
 # The game's icon (assets\icon.ico) as the runner's resource GLFW_ICON: scripts\app-icon.cmake, also run at the end of
 # project(PS2Runtime).
 $iconHook = (Join-Path $PSScriptRoot 'app-icon.cmake').Replace('\', '/')
 $appIcon = (Join-Path $RepoRoot 'assets\icon.ico').Replace('\', '/')
-$common += @("-DCMAKE_PROJECT_PS2Runtime_INCLUDE=$vu1Hook;$iconHook", "-DVU1GEN_ELF=$($elf.Replace('\', '/'))",
+$common += @("-DCMAKE_PROJECT_PS2Runtime_INCLUDE=$vu1Hook;$iconHook", "-DPS2X_VU_ELF=$($elf.Replace('\', '/'))", "-DPS2X_VU1_IMAGES_FILE=$vu1Images", "-DPS2X_VU0_IMAGES_FILE=$vu0Images",
              "-DMKSM_APP_ICON=$appIcon")
 if ($Release) {
     Run 'cmake' ($common + @('-DCMAKE_BUILD_TYPE=Release'))
@@ -349,9 +351,11 @@ if ($Tests) {
         if ($iopTest) { Run $iopTest.FullName @() }
     }
     Step 'Building and running the vu1gen tests'
-    Run 'cmake' @('--build', $bld, '-j', $Jobs, '--target', 'vu1n_tests')
-    $vuTests = Get-ChildItem $bld -Recurse -Filter 'vu1n_tests.exe' | Select-Object -First 1
-    if ($vuTests) { Run $vuTests.FullName @() }
+    Run 'cmake' @('--build', $bld, '-j', $Jobs, '--target', 'vu1n_tests', '--target', 'vu1n_glue_tests')
+    foreach ($name in @('vu1n_tests.exe', 'vu1n_glue_tests.exe')) {
+        $vuTests = Get-ChildItem $bld -Recurse -Filter $name | Select-Object -First 1
+        if ($vuTests) { Run $vuTests.FullName @() }
+    }
 }
 
 Build-Launcher (Join-Path $bld '_deps') ([bool]$Tests)

@@ -1,79 +1,105 @@
-# Cloud notes - 2026-12-14 session
+# Cloud notes - 2026-12-15, task 47 (recompiler and dump tools into the fork's tree)
 
-## Task 34: function hook API (branch `cloud/2026-12-14-hook-api`, `patches/0115`)
-Done and tested on Linux (571/571). The override module is moved but could not be compiled or run here.
-Windows check: `scripts\build.cmd -Tests`, then a build and a run to the main menu and a level; the log must show no
-`[ps2x-hook] ... not found` line (the old `[mksm] ... not found` lines no longer exist).
-Hooks moved to `installGuestHook(runtime, hook, before, after)` (address/end/first word unchanged): all 47 former
-`hookedCall` installs: Load Game input/dialog input/footer; Game Options events/drawing/description, menu list drawing;
-clip shape drawing; front-end screen render; main menu update, slot load, slot save; display set-up, projection, screen
-copy, rotated copy, text flush; character select setup; glyph, font queue, font flush, font entry; HUD text 1-4, HUD bar,
-message text; sprite, panel, sprite alloc, sprite list, sprite layer, rect, scissor, movie frame, GIF AD, box rect,
-centre sprite; text get, message update, play menu; hook menu frame and select. Not moved (own wrappers): dialog frame,
-options overlay, hook menu player and camera.
-Also fixed in `0115`: the CPU-backend Linux build broke on `NativeGS*` calls in `run()` (since `0102`).
+Branch `cloud/2026-12-15-dump-tools`, stacked on `cloud/2026-12-15-save-format` (docs only overlap).
+
+## Done
+- `patches/0126-dump-tools.patch`: `PS2Recomp/tools/` generic tools, README, tests. Repo `tools/*.py` (five) are wrappers
+  with MKSM defaults; `tools/tests/test_tool_wrappers.py`.
+
+## Verify on Windows
+After a build: `python tools\missing_targets.py` and `python tools\return_targets.py` print the same lists as before the
+change; `python tools\ee_disasm.py <addr>` disassembles as before; `python tools\gs_dump.py <dump>` and
+`tools\vif1_dump.py <dump>` decode an existing recording the same way. `scripts\build.cmd -Tests` still passes.
 
 ## Board
-Nothing changes yet (unverified on Windows).
+The artifact tools (db_list, db_get, db_write) are not in this session, so the board was not edited. Lines for the owner
+or the local session to apply (verified on Linux only; no percentage changes, no measurement was made):
+- Next steps: mark as done (code moved into the fork's tree, Linux tests pass): the load-wait trace and `PS2X_IOP_WAKE`
+  (task 43, patch 0123, trace only; the speed effect is not measured), the bring-up diagnostics out of
+  `mksm_overrides.cpp` (task 44, patch 0124), the VU translator as a runtime component (task 45, patch 0125), the save
+  format as an interface (task 46), the generic recompiler and dump tools (task 47, patch 0126).
+- Keep as "not verified": the game's build and run with these patches, the speed, `vu1difftest`, `launcher_tests`.
+- Source note: 2026-12-15, branch `cloud/2026-12-15-dump-tools`.
 
-## Task 35: pad script and host pad into the runtime (branch `cloud/2026-12-14-pad-script`, on task 34's branch, `patches/0116`)
-Tested on Linux (573/573, two parser tests). Windows check: `set MKSM_SKIP_MOVIES=1` and the script of `AGENTS.md`
-(`MKSM_PAD_SCRIPT=6:cross,9:cross,16.5:start,...`), run `scripts\run.cmd 50`: `logs\run_err.log` must show
-`[mksm-pad] N scripted press(es)` and one `[mksm-pad] t=... buttons` line per press, and the game must reach the level as
-before; with `MKSM_HOST_PAD=0` the line `[mksm-pad] the real controller and keyboard are ignored (PS2X_HOST_PAD=0)`.
-Moved: `startPadScript`, `hostPadDisabled`, the parser helpers out of `mksm_overrides.cpp`; `releasePad` stays there
-(used by `holdGamePad`). The script clock starts a little earlier in the boot than before.
+# Cloud notes - 2026-12-15, task 46 (the launcher's save format as an interface)
 
-## Task 36: `MKSM_*` names out of the patches (branch `cloud/2026-12-14-patch-names`, on task 35's branch)
-Renames (env): MKSM_CRASH_TRACE, MKSM_TRACE_LIBSD, MKSM_TRACE_AUDIO, MKSM_AUDIO_WAV, MKSM_TRACE_SPU2_VOICES -> `PS2X_` the
-same. Tags: `[mksm-hd]`, `[mksm-audio]`, `[mksm-libsd]`, `[mksm-spu2]`, `[mksm-pad]` -> `[ps2x-...]`. Verified: every patch
-applies in order, Linux tests pass. Windows check: after a build, `set MKSM_TRACE_AUDIO=1` (the old name) and run: the log
-shows `[ps2x-audio]` lines (the alias in `z_settings.cpp` works); `PS2X_HD_TRACE=1` lines are tagged `[ps2x-hd]`.
-`launcher/` and `tools/` do not parse these tags (grepped).
+Branch `cloud/2026-12-15-save-format`, stacked on `cloud/2026-12-15-vu-translator-component` (it only needs
+`AGENTS.md`, `docs/` and `docs/cloud-notes.md` from the earlier ones; no code overlaps, so a cherry-pick of this one commit works too).
 
-## Task 37: the settings system into the runtime (branch `cloud/2026-12-14-settings-runtime`, on task 36's branch, `patches/0117`)
-Tested on Linux (576/576; `g++ -std=c++17 -I src -I PS2Recomp/ps2xRuntime/include tools/tests/settings_ini_test.cpp`
-passes, and the file's text is byte for byte the old one). Not compiled: `src/z_settings.cpp` and `launcher/` (one
-include directory added to `launcher/CMakeLists.txt`). Windows check: `scripts\build.cmd -Tests` (builds the launcher
-and runs `launcher_tests`: the settings checks must pass), then run the game: `logs\run_err.log` shows the
-`[mksm] settings: <path> (N changed from their defaults)` line as before; change a setting in the F2 menu or the
-launcher, restart: it is kept, and `settings.ini` keeps its text and its order.
+## Done
+- `launcher/src/save_format.h`, `game_profile.h` (`saveFormat`), `saves.h/.cpp` (numbers from the format), `main.cpp`
+  (hides the Saves and Sound tabs without a format), `config/save_format.json`, `tools/save_tool.py` (reads it),
+  `tools/tests/save_format_dump.cpp`, tests in `tools/tests/test_save_tool.py` and `launcher/tests/launcher_tests.cpp`.
 
-## Task 38: review of the native renderer (branch `cloud/2026-12-14-native-review`, on task 37's branch, `patches/0118`)
-Research note `docs/research/2026-12-14-native-renderer-review.md`; code change small (rules moved to
-`gs_native_rules.h`, `m_traceNow` atomic), 579/579 on Linux. Windows check: build, run with `PS2X_GS_BACKEND=native`:
-the picture is as before (the moved rules are the same arithmetic; `glFactor` now goes through `GSNative::blendInput`).
-Open for a Windows measure: finding 1 (GPU memory growth with the HD pack over a long session) and 2 (the frame time
-with DATE draws at 2x).
-
-Nothing changes.
-
-## Task 39: review of the hook menu and the code entry (branch `cloud/2026-12-14-hookmod-review`, from `vu1-native`)
-Verified on Linux: `g++ -std=c++17 -I launcher/src tools/tests/code_entry_test.cpp` (21 checks pass; 3 fail on the old
-header). Windows: `scripts\build.cmd -LauncherOnly` runs `launcher_tests` with the new code entry cases. The hook menu
-itself is unchanged; finding 1 (the double call of the frame function) is for a run with `MKSM_HOOK=1`.
-
-## Task 41: the launcher as a template (branch `cloud/2026-12-14-launcher-template`, from `vu1-native`)
-Stage 1 of the `GameProfile` is done and tested on Linux (391 checks, the command is in the research note);
-`main.cpp` passes `-fsyntax-only` there. Windows check: `scripts\build.cmd -LauncherOnly` (builds the launcher and runs
-`launcher_tests`), then start the launcher: nothing should look or behave differently (same title, same Steam shortcut, the
-update check and the support report use the same names; the `.mksmslot` export and import still work). Stages 2 to 5 are
-designed in the note, not done.
-
-## Task 40: the VU translator into the fork's tree, design and first step (branch `cloud/2026-12-14-vu-translator`, from `vu1-native`)
-Done on Linux: `cmake -S tools/vu1gen -B /tmp/vubuild -G Ninja && cmake --build /tmp/vubuild && /tmp/vubuild/vu1gen/vu1n_tests`
-prints `44 cases, 2172 checks, 0 failed checks`. Windows check: `scripts\build.cmd` still builds (only a GCC/Clang branch
-of `tools/vu1gen/cmake/targets.cmake` changed) and `scripts\build.cmd -Tests` still runs `vu1n_tests`. The move into the
-fork is designed, not done (see the note's order of work).
-
-# Cloud notes - 2026-12-14, task 42 (install-time recompile): done (research)
-
-Branch `cloud/2026-12-14-install-recompile` (from origin/vu1-native). Only a note: `docs/research/2026-12-14-install-time-recompile.md`.
-Verify on Windows: nothing to run; the open spikes are listed in its section 6 (clang-cl with import libs made from `.def`
-files, zig cc, timing on a 4-core PC). The Build Tools licence post and the LLVM licence text were not read.
+## Verify on Windows
+`scripts\build.cmd -LauncherOnly` builds the launcher and runs `launcher_tests` (look for no failed check; the new
+`testSaveFormat` is next to `testGameProfile`); open the launcher: the Saves and Sound tabs look and work as before
+(slot list, copy, export, delete, sound sliders). `python -I -m unittest discover -s tools/tests`: the only failure is
+`test_fallback_list_equals_the_source_table`, there before this change.
 
 ## Board
-Nothing changes (research, nothing measured).
-Board (session summary): the artifact tools were not available in this cloud session, so the board was not edited. Lines the
-local session may apply: Linux test count 579/579 (hook-api to native-review chain) and `vu1n_tests` 44 cases / 2172 checks
-passing on Linux; the code-entry matcher bug fixed (task 39). Nothing seen in the game: no percentage changes.
+No board change.
+
+# Cloud notes - 2026-12-15, task 45 (the VU translator into the runtime tree)
+
+Branch `cloud/2026-12-15-vu-translator-component`, stacked on `cloud/2026-12-15-bringup-diagnostics` (which is stacked on
+`cloud/2026-12-15-load-waits`): the three patches 0123, 0124, 0125 apply in order, and the repository files
+(`src/z_settings.cpp`, `src/mksm_overrides.cpp`, docs) were edited on top of each other. Merge in that order.
+
+## Done
+- `patches/0125-vu-translator.patch`: `PS2Recomp/ps2xVuTranslator/` (steps 1 to 3 of the research note's "Order of work").
+- `src/vu1_runtime.cpp`, `src/vu0_runtime.cpp`, `tools/vu1gen/{src,runtime,tests,difftest,cmake}` removed; the game calls
+  `ps2xInstallVuTranslation`; aliases in `src/z_settings.cpp`; `scripts/build.ps1`, `scripts/linux-tests.sh`, `AGENTS.md` updated.
+- `vu1n_tests` and `vu1n_glue_tests` pass on Linux; `ps2x_tests` 591/591.
+
+## Verify on Windows (nothing of the game's build was run here)
+1. `scripts\build.cmd` (full: the patch is applied, `vu1gen` runs on the ELF, the runner links `vu1n_programs`, `vu1n_runtime`,
+   `ps2x_vu_glue`). The unity batches of the runner shift (two files left `src\`): expect a full recompile of the generated code once.
+2. `scripts\build.cmd -Tests` runs `vu1n_tests` and `vu1n_glue_tests`.
+3. `set MKSM_VU1_STATS=1`, `set MKSM_VU0_STATS=1`, run a room: `[ps2x-vu1] last 10 s: N launches translated` and
+   `[ps2x-vu0] ...` lines with the same counts as before the change (docs/MKSM.md has the earlier numbers) and the same frame rate.
+4. `set MKSM_VU1=verify:20`: `[ps2x-vu1]` lines with `0 differ`.
+5. `vu1difftest` from `tools\vu1gen\devbuild.cmd` (it now configures with the component's hook and the images files).
+Risk: the link line and the include path of `ps2_vu_translated.h` come from CMake that only Windows exercises.
+
+## Board
+No board change.
+
+# Cloud notes - 2026-12-15, task 44 (bring-up diagnostics into the runtime)
+
+Branch `cloud/2026-12-15-bringup-diagnostics`, from `cloud/2026-12-15-load-waits` (it needs that branch's `patches/0123`:
+both touch `ps2xTest/CMakeLists.txt` and `main.cpp`; merge the load-waits branch first).
+
+## Done
+- `patches/0124-bringup-diagnostics.patch`: `runtime/ps2_bringup_trace.h`, `src/lib/ps2_bringup_trace.cpp`
+  (`ps2_bringup::install`, `setCodeRange`, `printThreads`, `printGsDisplay`, `parseWatchList`, `findCallReturns`,
+  `GuestProfile`); tests in `ps2_bringup_trace_tests.cpp` (591/591 on Linux, with the IOP suites).
+- `src/mksm_overrides.cpp` lost the moved code and calls `ps2_bringup::install`; `src/z_settings.cpp` aliases the six names.
+
+## Verify on Windows
+`scripts\build.cmd` (the game module and the runtime must compile; the host profiler is Windows-only code that was only
+moved), then `set MKSM_TRACE_CALLS=<an address from docs/MKSM.md>` with `MKSM_TRACE_WATCH=0x4F4E08:4`: `[ps2x-calls]`,
+`[ps2x-watch]`, `[ps2x-threads]` and `[ps2x-gs]` lines after the call count in `MKSM_TRACE_SUMMARY`. `set MKSM_PROFILE=1`
+(`[ps2x-prof]` every 10 s) and `MKSM_PROFILE=host` (`[ps2x-hostprof]`, `MKSM_PROFILE_THREAD=GsThread`).
+`MKSM_THREAD_WATCH`-style summaries in the game module use the runtime's `printThreads` now: check that they still print.
+
+## Board
+No board change.
+
+# Cloud notes - 2026-12-15, task 43 (why a room load waits)
+
+Branch `cloud/2026-12-15-load-waits`, from `origin/vu1-native`.
+
+## Done
+- `docs/research/2026-12-15-load-waits.md`: every host-side sleep of the game thread, what wakes it, and the finding that
+  the IOP thread's SIF commands do not wake an idle EE scheduler (it sleeps to the next vertical blank).
+- `patches/0123-wait-trace-iop-wake.patch`: `PS2X_TRACE_WAITS=1` (`[ps2x-waits]`), `PS2X_IOP_WAKE=1`; tests in
+  `ps2_wait_trace_tests.cpp` and `ps2_runtime_interrupt_tests.cpp`. `ps2x_tests` 586/586 and the IOP suites on Linux.
+
+## Verify on Windows
+`set PS2X_TRACE_WAITS=1`, `set MKSM_DEBUG_MENU=1`, run, Select, Map Select, load a room; read `[ps2x-waits]` in
+`logs\run_err.log` (expect `idle:deadline` with a large total). Then `set PS2X_IOP_WAKE=1` and time the room change
+(was 4 to 6 s). If it does not change, `idle:posted-event` or a `thread N sema M` line names the real wait.
+
+## Board
+No board change: nothing here is verified on the game.
