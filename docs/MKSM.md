@@ -3803,3 +3803,15 @@ The rooms still hold 60 frames a second in play. What is left of a load is the g
 about 100 vertical blanks a second with some 6 ms of loading work each (the quick profile compiles the game's code
 at `/O1`; the release profile may load faster). With sound on, the Map 03 load gave no gap or overflow of the output;
 one 20 ms gap came during the boot's still screens.
+
+## 2026-12-16 (Windows): the menu controls in the boxes and menus of play, seen
+
+The two hooks of 2026-12-13 (the message manager's waiting box, `0x17DE08`; the menu update of play, `0x190AC0`) had
+not been seen in a run. `MKSM_TRACE_MENU=1`:
+- the new-game tutorial (the script of 2026-12-14, Raiden's first message at about 83 s): `[mksm-menu] menu controls
+  on (message, ...)` while the box waits;
+- Continue into Wu Shi Map 06 (`22:start,26:cross`, the main menu starts on Continue), R2 at the statue at 50 s and
+  60 s, Triangle at 56 s and 66 s: the Save Game screen (shot at 54 s), `menu controls on (play menu, ...)` and off
+  again, twice.
+The pad script presses the game's buttons, not keys, so this shows the switch to the menu controls, not a key press
+through them. The old scripts that press Up before Cross on the main menu now land on Quit Game.

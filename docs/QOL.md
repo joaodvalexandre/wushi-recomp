@@ -117,10 +117,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   game's text and HUD (Cross, R2 Activate, the pause menu's footer) show the controller in use (Xbox or PlayStation
   icons) or, on the keyboard, the bound key's name. Research: docs/research/2026-12-13-ingame-messages-and-prompts.md; the icons (Julio Cacko's
   Input Prompts, CC0, chosen 2026-12-13): docs/research/2026-12-13-prompt-icons.md.
-- [ ] **In-game messages answered with the menu controls** (added 2026-12-13, the user's request) - part (2026-12-13):
-  Raiden's hints, unlock notices and "Press X to continue" boxes during play take Accept from the menu controls, not
-  Jump: the message manager's waiting box marks a menu (`docs/MKSM.md`, 2026-12-13). Left: seen in a run (the new-game
-  tutorial reaches one), and the statue's Save Game screen, which is not marked as a menu yet.
+- [x] ~~**In-game messages answered with the menu controls**~~ (added 2026-12-13, the user's request) - done (2026-12-13,
+  seen 2026-12-16): Raiden's hints, unlock notices and "Press X to continue" boxes during play take Accept from the menu
+  controls, not Jump (the message manager's waiting box marks a menu), and so do the menus of play (the statue's Save
+  Game, the Yes/No questions, the pause pages, the Start menu: their menu update `0x190AC0`).
 - [ ] **Mouse in the game's menus** (added 2026-12-09, the user's request) - new. Pointer hover highlights an entry,
   left click accepts, right click goes back, wheel scrolls lists (Load Game, Kontent). The menus are tables of
   {text id, handler} driven by pad state, so the simplest route is to map the pointer to the same inputs the pad
