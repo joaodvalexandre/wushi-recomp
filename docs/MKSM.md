@@ -3777,5 +3777,29 @@ sleep as they do in play. So the game itself does a little loading work per fram
 blank, a load that runs at the frame rate by the game's design, not by a runtime delay. `PS2X_IOP_WAKE` stays off.
 A way to shorten the loads would be to let the vertical blanks come faster while a load runs and no picture is shown
 (a turbo during loads), which needs a sure sign of a load (the room watcher's change, the loading screen) and a check
-that the sound and the game's timers stay right: not wanted (the user, 2026-12-16): the loads stay as the game
-paces them.
+that the sound and the game's timers stay right: first not wanted, then asked for (the user, 2026-12-16): done below.
+
+### Faster loads: the load turbo (`patches/0127`, 2026-12-16)
+
+`PS2X_LOAD_TURBO` (runtime/ps2_load_turbo.h, tests `PS2LoadTurbo`): once the picture on screen has not changed for 15
+vertical blanks (0.25 s), the next vertical blanks come up to 16 times sooner, until the first new frame (a cap of
+3600 fast vertical blanks stops it on a picture that never changes). Two waits had to be shortened: the scheduler's
+idle wait for the next deadline (`waitForEventUntimed`) and the pacing wait of a due event for its host time
+(`processDueDeadlines`, 54 % of the game thread in a turbo load before it was shortened, `MKSM_PROFILE=host`); a
+vertical blank that came early starts the host clock's grid again from that moment, so play resumes at the video
+rate with no burst. The game's setting `game.load_turbo` is on by default (set by `z_settings.cpp`, since the file
+only exports values that differ from the defaults) and off in Classic mode; it is a launcher option only, "Faster
+Loads" on the Game page, never a row in the game's menus (the user). `[ps2x-turbo]` lines say when it starts and
+stops.
+
+The same pass as above, turbo on (sound off, another game running beside it):
+
+| | first level | Map 03 | 04 | 05 | 06 | 07 | 08 | 09 |
+|---|---|---|---|---|---|---|---|---|
+| before | 7.5 s | 4.5 | 5.0 | 4.5 | 5.5 | 4.0 | 6.0 | 6.0 |
+| turbo | 7.0 s | 2.5 | 2.5 | 2.5 | 3.5 | 2.5 | 4.0 | 4.0 |
+
+The rooms still hold 60 frames a second in play. What is left of a load is the game's own work: in a turbo load it ran
+about 100 vertical blanks a second with some 6 ms of loading work each (the quick profile compiles the game's code
+at `/O1`; the release profile may load faster). With sound on, the Map 03 load gave no gap or overflow of the output;
+one 20 ms gap came during the boot's still screens.

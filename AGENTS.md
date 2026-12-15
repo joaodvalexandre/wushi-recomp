@@ -113,6 +113,9 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    `MKSM_SINGLE_INSTANCE=0` lets two run).
    A crash writes `logs\crash.txt` and `logs\crash.dmp` (`src/z_crash.cpp`, `MKSM_CRASH_LOG=0` off); the launcher then
    offers a redacted support report in `reports\` (`launcher/src/support_report.cpp`, `redact.h`; nothing is sent).
+   Faster loads (`game.load_turbo`, on by default, the launcher's "Faster Loads" row only, off in Classic mode;
+   `PS2X_LOAD_TURBO=0|1|<speed>`, `patches/0127`): while the picture stands still the vertical blanks come up to 16 times
+   sooner, so a room loads in 2.5-4 s instead of 4-6 s (`[ps2x-turbo]` lines).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at

@@ -75,7 +75,7 @@ namespace mksm_settings
                                                        {"MKSM_BOOT_MESSAGES", "1"},
                                                        {"MKSM_PROMPTS", "playstation"}, {"MKSM_PROMPT_ICONS", "0"},
                                                        {"MKSM_SCORPION_UNFILTERED", "0"}, {"MKSM_TEXTURES", "classic"},
-                                                       {"MKSM_HOOK", "0"}};
+                                                       {"MKSM_HOOK", "0"}, {"PS2X_LOAD_TURBO", "0"}};
             for (const auto &setting : kOriginal)
                 if (!setOutsideFile(setting[0]))
                     _putenv_s(setting[0], setting[1]);
@@ -90,6 +90,15 @@ namespace mksm_settings
             const char *icons = std::getenv("MKSM_PROMPT_ICONS");
             if (!(icons && std::strcmp(icons, "0") == 0) && !std::getenv("PS2X_TEXTURE_OVERLAYS"))
                 _putenv_s("PS2X_TEXTURE_OVERLAYS", "1");
+        }
+
+        // The faster loads (game.load_turbo, patches/0127) are on by default: the runtime's PS2X_LOAD_TURBO is off unless
+        // set, and the file only sets the values that differ from the defaults, so the default is set here, after the file
+        // and Classic mode (which sets 0).
+        void wantLoadTurbo()
+        {
+            if (!std::getenv("PS2X_LOAD_TURBO"))
+                _putenv_s("PS2X_LOAD_TURBO", "1");
         }
 
         // Esc is not a binding's (patches/0099): it opens the pause menu in play (Select) and goes back in menus
@@ -150,6 +159,7 @@ namespace mksm_settings
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)
                 findTexturePack();
                 wantPromptIcons();
+                wantLoadTurbo();
                 hookMenuKey();
                 return;
             }
@@ -160,6 +170,7 @@ namespace mksm_settings
             applyClassicMode();
             findTexturePack(); // after the file and Classic mode: display.textures decides
             wantPromptIcons();
+            wantLoadTurbo();
             hookMenuKey();
         }
 

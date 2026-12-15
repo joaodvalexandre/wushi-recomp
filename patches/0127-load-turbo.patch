@@ -1,0 +1,334 @@
+diff --git a/ps2xRuntime/include/runtime/ee_scheduler.h b/ps2xRuntime/include/runtime/ee_scheduler.h
+index 8974b34..df20c0f 100644
+--- a/ps2xRuntime/include/runtime/ee_scheduler.h
++++ b/ps2xRuntime/include/runtime/ee_scheduler.h
+@@ -2,6 +2,7 @@
+ 
+ #include "ps2_runtime.h"
+ #include "runtime/ps2_wait_trace.h"
++#include "runtime/ps2_load_turbo.h" // MKSM
+ 
+ #include <array>
+ #include <atomic>
+@@ -469,6 +470,8 @@ private:
+     std::condition_variable m_eventCv;
+     // MKSM: PS2X_TRACE_WAITS=1 (runtime/ps2_wait_trace.h): where the game thread's time goes while it waits.
+     bool m_traceWaits = false;
++    ps2_load_turbo::Rule m_loadTurbo; // MKSM: PS2X_LOAD_TURBO (runtime/ps2_load_turbo.h)
++    bool m_loadTurboActive = false;   // MKSM: decided at each vertical blank, read by waitForEventUntimed
+     ps2_wait_trace::WaitSums m_waitSums;
+     std::unordered_map<int, std::pair<EeWaitReason, std::chrono::steady_clock::time_point>> m_waitBlockedAt;
+     void traceWaitBlocked(const GuestThread &thread);
+diff --git a/ps2xRuntime/include/runtime/ps2_load_turbo.h b/ps2xRuntime/include/runtime/ps2_load_turbo.h
+new file mode 100644
+index 0000000..863ddd4
+--- /dev/null
++++ b/ps2xRuntime/include/runtime/ps2_load_turbo.h
+@@ -0,0 +1,92 @@
++#ifndef PS2_LOAD_TURBO_H
++#define PS2_LOAD_TURBO_H
++
++// MKSM: PS2X_LOAD_TURBO. Many games load a little per frame and wait for the next vertical blank in between, so a
++// load lasts as many frames as it has steps, whatever the host's speed. While the picture on screen does not change
++// (no display buffer flip for a few vertical blanks: a load, a still screen), the vertical blanks may come faster than
++// the video rate: the EE scheduler shortens its idle wait for the next one to a fraction of the period, and the first
++// new frame on screen ends it. Pure: the scheduler feeds it the displayed frame count at each vertical blank.
++
++#include <cstdint>
++#include <cstdlib>
++
++namespace ps2_load_turbo
++{
++    struct Config
++    {
++        bool enabled = false;
++        uint32_t stillVblanks = 15;   // vertical blanks without a new frame before the turbo starts (0.25 s at 60 Hz)
++        uint32_t speed = 16;          // the idle wait for a vertical blank is the period divided by this
++        uint32_t maxVblanks = 60u * 60u; // a turbo longer than this (a minute of game time) stops until the next frame
++    };
++
++    // PS2X_LOAD_TURBO: unset, empty or "0" off; "1" on at the default speed; "<n>" (2 to 64) on at n times the rate.
++    inline Config configFromValue(const char *value)
++    {
++        Config config;
++        if (value == nullptr || value[0] == '\0' || (value[0] == '0' && value[1] == '\0'))
++            return config;
++        config.enabled = true;
++        if (value[0] == '1' && value[1] == '\0')
++            return config;
++        char *end = nullptr;
++        const long n = std::strtol(value, &end, 10);
++        if (end != value && *end == '\0' && n >= 2 && n <= 64)
++            config.speed = static_cast<uint32_t>(n);
++        return config;
++    }
++
++    class Rule
++    {
++    public:
++        explicit Rule(Config config = {}) : m_config(config) {}
++
++        void configure(Config config)
++        {
++            m_config = config;
++            m_active = false;
++        }
++
++        [[nodiscard]] const Config &config() const noexcept { return m_config; }
++
++        // Called at every vertical blank with the count of frames shown so far. Returns whether the turbo is on until
++        // the next vertical blank.
++        bool onVBlank(uint64_t displayedFrames)
++        {
++            if (!m_primed || displayedFrames != m_lastFrames)
++            {
++                m_primed = true;
++                m_lastFrames = displayedFrames;
++                m_still = 0;
++                m_active = false;
++                return false;
++            }
++            if (m_still < UINT32_MAX)
++                ++m_still;
++            const bool active = m_config.enabled && m_still >= m_config.stillVblanks &&
++                                m_still - m_config.stillVblanks < m_config.maxVblanks;
++            if (active && !m_active)
++                ++m_turbos;
++            if (active)
++                ++m_fastVblanks;
++            m_active = active;
++            return active;
++        }
++
++        [[nodiscard]] bool active() const noexcept { return m_active; }
++        [[nodiscard]] uint32_t stillVblanks() const noexcept { return m_still; }
++        [[nodiscard]] uint64_t turbos() const noexcept { return m_turbos; }           // times it started
++        [[nodiscard]] uint64_t fastVblanks() const noexcept { return m_fastVblanks; } // vertical blanks it ran
++
++    private:
++        Config m_config;
++        bool m_primed = false;
++        bool m_active = false;
++        uint64_t m_lastFrames = 0;
++        uint32_t m_still = 0;
++        uint64_t m_turbos = 0;
++        uint64_t m_fastVblanks = 0;
++    };
++}
++
++#endif
+diff --git a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
+index 3902faa..23a6fed 100644
+--- a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
++++ b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
+@@ -107,6 +107,12 @@ void EeScheduler::reset(uint8_t *rdram, const R5900Context &mainContext)
+     {
+         const char *traceWaits = std::getenv("PS2X_TRACE_WAITS"); // MKSM
+         m_traceWaits = traceWaits && traceWaits[0] == '1' && traceWaits[1] == '\0';
++        // MKSM: PS2X_LOAD_TURBO (runtime/ps2_load_turbo.h): faster vertical blanks while the picture stands still.
++        m_loadTurbo.configure(ps2_load_turbo::configFromValue(std::getenv("PS2X_LOAD_TURBO")));
++        m_loadTurboActive = false;
++        if (m_loadTurbo.config().enabled)
++            std::fprintf(stderr, "[ps2x-turbo] vertical blanks up to %ux faster while the picture stands still (PS2X_LOAD_TURBO)\n",
++                         m_loadTurbo.config().speed);
+         m_waitBlockedAt.clear();
+         m_waitSums.start(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                    std::chrono::steady_clock::now().time_since_epoch())
+@@ -1967,6 +1973,14 @@ void EeScheduler::processDueDeadlines()
+                 return;
+             }
+ 
++            if (m_loadTurboActive) // MKSM: PS2X_LOAD_TURBO: a due event waits a fraction of the period, not its host time
++            {
++                const uint64_t vblankUs = vblankPeriodMicroseconds(m_runtime.memory().gs().smode1);
++                const auto soon = now + std::chrono::microseconds(vblankUs / std::max<uint32_t>(1u, m_loadTurbo.config().speed));
++                if (soon < pacingDeadline)
++                    pacingDeadline = soon;
++            }
++
+             if (now < pacingDeadline)
+             {
+                 m_eventCv.wait_until(lock, pacingDeadline, [this]()
+@@ -1983,7 +1997,7 @@ void EeScheduler::processDueDeadlines()
+             auto firstFuture = std::partition(m_deadlines.begin(), m_deadlines.end(),
+                                               [this, pacedNow](const ScheduledEvent &item)
+                                               { return item.deadlineCycle <= m_eeCycle &&
+-                                                       item.hostDeadline <= pacedNow; });
++                                                       (item.hostDeadline <= pacedNow || m_loadTurboActive); });
+             due.insert(due.end(),
+                        std::make_move_iterator(m_deadlines.begin()),
+                        std::make_move_iterator(firstFuture));
+@@ -2016,13 +2030,17 @@ void EeScheduler::processDueDeadlines()
+         {
+             if (scheduled.event.type == EeEventType::VBlankStart)
+             {
++                // MKSM: PS2X_LOAD_TURBO: a vertical blank that came early starts the host clock's grid again from now,
++                // so the next ones keep the video rate once the turbo stops (no burst to catch up the grid).
++                const auto hostBase = m_loadTurboActive ? std::min(std::chrono::steady_clock::now(), scheduled.hostDeadline)
++                                                        : scheduled.hostDeadline;
+                 scheduleEvent(scheduled.deadlineCycle + kVBlankDurationCycles,
+-                              scheduled.hostDeadline + kVBlankDuration,
++                              hostBase + kVBlankDuration,
+                               EeEvent{EeEventType::VBlankEnd, 0, m_vsyncTick + 1u});
+                 // MKSM: the video mode's rate (vblankPeriodMicroseconds), PAL's 50 Hz included.
+                 const uint64_t vblankUs = vblankPeriodMicroseconds(m_runtime.memory().gs().smode1);
+                 scheduleEvent(scheduled.deadlineCycle + microsecondsToEeCycles(vblankUs),
+-                              scheduled.hostDeadline + std::chrono::microseconds(vblankUs),
++                              hostBase + std::chrono::microseconds(vblankUs),
+                               EeEvent{EeEventType::VBlankStart, 0, 0});
+             }
+             processEvent(scheduled.event);
+@@ -2046,6 +2064,15 @@ void EeScheduler::processEvent(const EeEvent &event)
+         m_runtime.memory().gs().vsyncTick.store(m_vsyncTick, std::memory_order_release);
+         // MKSM: the window title's frame counter; a display buffer change since the last vblank is a frame.
+         ps2_frame_counter::noteVBlank(m_runtime.memory().gs().dispfb1, m_runtime.memory().gs().dispfb2);
++        if (m_loadTurbo.config().enabled) // MKSM: PS2X_LOAD_TURBO
++        {
++            const bool wasActive = m_loadTurboActive;
++            m_loadTurboActive = m_loadTurbo.onVBlank(ps2_frame_counter::displayedFrames());
++            if (wasActive && !m_loadTurboActive)
++                std::fprintf(stderr, "[ps2x-turbo] off after %u still vertical blanks (%llu fast so far, %llu turbos)\n",
++                             m_loadTurbo.stillVblanks(), static_cast<unsigned long long>(m_loadTurbo.fastVblanks()),
++                             static_cast<unsigned long long>(m_loadTurbo.turbos()));
++        }
+         if ((m_vsyncTick & 1u) != 0u)
+         {
+             m_runtime.memory().gs().csr.fetch_or(0x2000ull, std::memory_order_acq_rel);
+@@ -2306,6 +2333,14 @@ void EeScheduler::waitForEventUntimed()
+         }
+     }
+ 
++    if (m_loadTurboActive) // MKSM: PS2X_LOAD_TURBO: the picture stands still, the next deadline comes sooner
++    {
++        const uint64_t vblankUs = vblankPeriodMicroseconds(m_runtime.memory().gs().smode1);
++        const auto soon = std::chrono::steady_clock::now() +
++                          std::chrono::microseconds(vblankUs / std::max<uint32_t>(1u, m_loadTurbo.config().speed));
++        if (soon < hostDeadline)
++            hostDeadline = soon;
++    }
+     const bool signaled = m_eventCv.wait_until(lock, hostDeadline, [this]()
+                                                { return !m_events.empty() ||
+                                                         m_stopRequested.load(std::memory_order_acquire); });
+diff --git a/ps2xTest/CMakeLists.txt b/ps2xTest/CMakeLists.txt
+index d190716..d0bd231 100644
+--- a/ps2xTest/CMakeLists.txt
++++ b/ps2xTest/CMakeLists.txt
+@@ -42,6 +42,7 @@ add_library(ps2_test_lib STATIC
+     src/ps2_spu2_output_tests.cpp # MKSM
+     src/ps2_iop_clock_tests.cpp # MKSM
+     src/ps2_wait_trace_tests.cpp # MKSM
++    src/ps2_load_turbo_tests.cpp # MKSM
+     src/ps2_bringup_trace_tests.cpp # MKSM
+     src/ps2_guest_trace_tests.cpp # MKSM
+     src/ps2_discord_rpc_tests.cpp # MKSM
+diff --git a/ps2xTest/src/main.cpp b/ps2xTest/src/main.cpp
+index 081f89c..da08fce 100644
+--- a/ps2xTest/src/main.cpp
++++ b/ps2xTest/src/main.cpp
+@@ -23,6 +23,7 @@ void register_ps2_float_semantics_tests();
+ void register_ps2_spu2_output_tests(); // MKSM
+ void register_ps2_iop_clock_tests(); // MKSM
+ void register_ps2_wait_trace_tests(); // MKSM
++void register_ps2_load_turbo_tests(); // MKSM
+ void register_ps2_bringup_trace_tests(); // MKSM
+ void register_ps2_guest_trace_tests(); // MKSM
+ void register_ps2_discord_rpc_tests(); // MKSM
+@@ -53,6 +54,7 @@ int main()
+     register_ps2_spu2_output_tests(); // MKSM
+     register_ps2_iop_clock_tests(); // MKSM
+     register_ps2_wait_trace_tests(); // MKSM
++    register_ps2_load_turbo_tests(); // MKSM
+     register_ps2_bringup_trace_tests(); // MKSM
+     register_ps2_guest_trace_tests(); // MKSM
+     register_ps2_discord_rpc_tests(); // MKSM
+diff --git a/ps2xTest/src/ps2_load_turbo_tests.cpp b/ps2xTest/src/ps2_load_turbo_tests.cpp
+new file mode 100644
+index 0000000..c5e296e
+--- /dev/null
++++ b/ps2xTest/src/ps2_load_turbo_tests.cpp
+@@ -0,0 +1,85 @@
++#include "MiniTest.h"
++#include "runtime/ps2_load_turbo.h"
++
++// MKSM: PS2X_LOAD_TURBO (runtime/ps2_load_turbo.h).
++void register_ps2_load_turbo_tests()
++{
++    MiniTest::Case("PS2LoadTurbo", [](TestCase &tc)
++    {
++        tc.Run("the setting's values", [](TestCase &t)
++        {
++            t.IsTrue(!ps2_load_turbo::configFromValue(nullptr).enabled, "unset is off");
++            t.IsTrue(!ps2_load_turbo::configFromValue("").enabled, "empty is off");
++            t.IsTrue(!ps2_load_turbo::configFromValue("0").enabled, "0 is off");
++            const auto on = ps2_load_turbo::configFromValue("1");
++            t.IsTrue(on.enabled, "1 is on");
++            t.Equals(on.speed, 16u, "1 keeps the default speed");
++            t.Equals(ps2_load_turbo::configFromValue("8").speed, 8u, "a number is the speed");
++            t.Equals(ps2_load_turbo::configFromValue("100").speed, 16u, "a speed out of range keeps the default");
++            t.IsTrue(ps2_load_turbo::configFromValue("100").enabled, "but turns it on");
++        });
++
++        tc.Run("it starts after the still vertical blanks and stops at the next frame", [](TestCase &t)
++        {
++            ps2_load_turbo::Config config;
++            config.enabled = true;
++            config.stillVblanks = 3;
++            ps2_load_turbo::Rule rule(config);
++            t.IsTrue(!rule.onVBlank(10), "the first vertical blank primes it");
++            t.IsTrue(!rule.onVBlank(11), "a new frame");
++            t.IsTrue(!rule.onVBlank(11), "still 1");
++            t.IsTrue(!rule.onVBlank(11), "still 2");
++            t.IsTrue(rule.onVBlank(11), "still 3: on");
++            t.IsTrue(rule.onVBlank(11), "stays on");
++            t.Equals(rule.turbos(), 1ull, "started once");
++            t.IsTrue(!rule.onVBlank(12), "a new frame stops it at once");
++            t.IsTrue(!rule.active(), "off");
++            t.Equals(rule.fastVblanks(), 2ull, "two fast vertical blanks");
++        });
++
++        tc.Run("playing at any rate never starts it", [](TestCase &t)
++        {
++            ps2_load_turbo::Config config;
++            config.enabled = true;
++            ps2_load_turbo::Rule rule(config);
++            uint64_t frames = 0;
++            bool any = false;
++            for (int v = 0; v < 600; ++v)
++            {
++                if (v % 4 == 0)
++                    ++frames; // 15 frames a second, a slow scene
++                any = rule.onVBlank(frames) || any;
++            }
++            t.IsTrue(!any, "a frame every 4 vertical blanks is play");
++        });
++
++        tc.Run("off unless enabled", [](TestCase &t)
++        {
++            ps2_load_turbo::Rule rule;
++            bool any = false;
++            for (int v = 0; v < 100; ++v)
++                any = rule.onVBlank(5) || any;
++            t.IsTrue(!any, "the default config is off");
++        });
++
++        tc.Run("a still picture longer than the cap stops it until the next frame", [](TestCase &t)
++        {
++            ps2_load_turbo::Config config;
++            config.enabled = true;
++            config.stillVblanks = 2;
++            config.maxVblanks = 3;
++            ps2_load_turbo::Rule rule(config);
++            rule.onVBlank(1);
++            rule.onVBlank(1);
++            t.IsTrue(rule.onVBlank(1), "on at 2");
++            t.IsTrue(rule.onVBlank(1), "3");
++            t.IsTrue(rule.onVBlank(1), "4");
++            t.IsTrue(!rule.onVBlank(1), "the cap: off");
++            t.IsTrue(!rule.onVBlank(1), "stays off on the same picture");
++            rule.onVBlank(2);
++            rule.onVBlank(2);
++            t.IsTrue(rule.onVBlank(2), "a new frame then a still one starts it again");
++            t.Equals(rule.turbos(), 2ull, "started twice");
++        });
++    });
++}
