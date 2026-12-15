@@ -515,7 +515,7 @@ room of the Wu Shi area holds 60 frames a second, but each room change freezes t
 (`EeScheduler::waitForEvent`), the game's code a few per cent, the disc reads answered at once. Patch numbers: `0123`
 and up are free.
 
-43. [ ] **Why a room load waits (research, the runtime side).** Find every way the EE game thread can sleep in the
+43. [x] **Why a room load waits (research, the runtime side).** Find every way the EE game thread can sleep in the
    runtime while the game loads: `EeScheduler::waitForEvent` and what wakes it, the thread syscalls (`WaitSema`,
    `SleepThread`, `DelayThread`, `iWakeupThread`), the vertical-blank interrupts and handlers, SIF RPC calls and their
    completion (the IOP on its own thread, `patches/0062`, "on the host clock when the game thread falls behind"), the

@@ -3678,3 +3678,16 @@ A pass through every room of the Wu Shi area (01, 03-09, 11-13, 15) with the deb
 
 Next: read which guest thread waits for what during a load (the timer or semaphore the loader sleeps on), and run the
 pass in the other areas.
+
+
+## 2026-12-15 (cloud): why a room load waits, `PS2X_TRACE_WAITS` and `PS2X_IOP_WAKE` (`patches/0123`)
+
+Read from the code, no game run (`docs/research/2026-12-15-load-waits.md`). The game thread sleeps host-side only in
+`EeScheduler::waitForEvent` (idle, no thread ready) and in the pacing wait of `processDueDeadlines`. The IOP thread's
+commands to the EE (`queueIopSifCommand`) are handed over only when the game thread accounts cycles, and an idle
+scheduler is not woken by them: it sleeps to the next vertical blank. Inferred: a load made of request/answer pairs
+with the IOP then runs one pair per frame. Added, both off by default: `PS2X_TRACE_WAITS=1` (`[ps2x-waits]` lines per
+second: idle time by cause, guest thread waits by kind and object) and `PS2X_IOP_WAKE=1` (the queue wakes the idle
+scheduler and is drained at once). Verified by tests: the sums and their lines (`ps2_wait_trace_tests`), the trace
+switching on and off in a real scheduler run; `ps2x_tests` 586/586 on Linux. Not verified: that the freeze is this wait
+(needs the Windows run in the research note).
