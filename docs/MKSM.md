@@ -3760,3 +3760,21 @@ failed. A run of the room pass (new game, then Wu Shi Maps 01 and 03 to 09 by Ma
 gametail`, `[ps2x-vu0] ... scene, scene2`), every room loaded, no crash, 668 `[ps2x-waits]` lines. The frame rates and
 load times of that run are not valid: another program used the GPU at the same time (40-50 frames a second in rooms
 that hold 60). The timing of `PS2X_IOP_WAKE=1` against the 4-6 s room changes is still to be measured.
+
+### The room loads timed with `PS2X_IOP_WAKE` (2026-12-16, GPU free)
+
+The same pass twice, `PS2X_TRACE_WAITS=1` in both, the stalls read from the frame counter of a shot every 0.5 s:
+
+| | first level | Map 03 | 04 | 05 | 06 | 07 | 08 | 09 |
+|---|---|---|---|---|---|---|---|---|
+| without | 7.5 s | 4.5 | 5.0 | 4.5 | 5.5 | 4.0 | 6.0 | 6.0 |
+| `PS2X_IOP_WAKE=1` | 8.0 s | 4.5 | 5.0 | 4.0 | 5.5 | 4.0 | 6.0 | 6.0 |
+
+No gain: the IOP's commands waiting for the next deadline are not what paces a load. The wait trace says what does:
+during a load the game's main thread (guest thread 1) waits for the vertical blank 700-850 ms of every second
+(`thread 1 vsync`, matched by `idle:deadline`), no thread waits on a semaphore or the IOP, and the other threads only
+sleep as they do in play. So the game itself does a little loading work per frame and waits for the next vertical
+blank, a load that runs at the frame rate by the game's design, not by a runtime delay. `PS2X_IOP_WAKE` stays off.
+A way to shorten the loads would be to let the vertical blanks come faster while a load runs and no picture is shown
+(a turbo during loads), which needs a sure sign of a load (the room watcher's change, the loading screen) and a check
+that the sound and the game's timers stay right: not tried.
