@@ -3817,7 +3817,24 @@ The pad script presses the game's buttons, not keys, so this shows the switch to
 through them. The old scripts that press Up before Cross on the main menu now land on Quit Game.
 
 The white void of 2026-12-07 (the "Checking memory card" box over a white and blue void after Yes on the statue's
-overwrite question) is gone: a save at the statue (`22:start,26:cross,50:r2:0.15,56:cross:0.15,59:left:0.08,60.5:cross:0.15`,
-the native renderer, a shot every 0.25 s) went from the question straight back to the list with the new slot (Kung
-Lao 8 %, written), the darkened scene behind it at every shot; the card checks' waits are skipped since 2026-12-11, so
-the box that stood over the void is not shown any more. The save was restored after the run.
+overwrite question) is not gone, only hidden. With an instant card, the save is done before a frame of it is drawn.
+A save at the statue with the card commands at their own speed (Continue, the native renderer, a shot every 0.25 s)
+went from the question straight back to the list with the new slot. To see what a slower card shows, patch 0128
+adds `PS2X_MC_DELAY=<ms>`: every memory card command then takes that long. `sceMcSync` reports it running in no-wait
+mode (the game polls it once a frame, `a0 = 1`, as at `0x219D10`), and waits for it in wait mode. A diagnostic, off by
+default. With 200 ms, the statue save (Load Game, slot 2, Wu Shi Map 06: `22:start,26:down,26.6:down,27.2:down,
+27.8:down,29:cross,40:down,42:cross,45:down,47:cross,75:r2:0.15,83:cross:0.15,87:left:0.08,89:cross:0.15`) writes from
+89.3 to 90.5 s (Open, Write, Flush, Close). The box now reads "Saving data. Do not close the game." (the PC text).
+Behind it, the darkened scene turns white and blue within three frames shown (0.25 s apart), and the Save Game list
+comes back at 91.0 s. The native renderer and paraLLEl-GS show it the same way (runs mcd_e and mcd_f), so it is not
+one backend's drawing. It looks like the frozen backdrop of the save screen blended onto itself each frame (to be
+checked with `MKSM_GS_DUMP` over the save's vertical blanks).
+
+In the port, the card is the host's files, written at once on the game thread. A slow disk does not make a command
+"running"; it only holds that frame longer. So the void shows only with `PS2X_MC_DELAY` (or a very slow write that
+stops on one of these frames).
+
+With `PS2X_MC_DELAY`, Continue fails ("a call to 0x001A7B78 from host code stopped at 0x00218B18", "the card read
+failed"). It calls the game's blocking card read from host code, and that read waits a frame between polls, which a
+call from the host cannot do. The game's own Load Game reads in the game's thread and works with the delay. The card
+is instant without the variable, so players are not affected. Test runs with the delay go through Load Game.

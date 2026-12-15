@@ -1,0 +1,129 @@
+diff --git a/ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp b/ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp
+index 564d873..a618e83 100644
+--- a/ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp
++++ b/ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp
+@@ -1,6 +1,9 @@
+ #include "Common.h"
+ #include "MemoryCard.h"
+ 
++#include <chrono> // MKSM
++#include <thread> // MKSM
++
+ namespace ps2_stubs
+ {
+     namespace
+@@ -87,6 +90,9 @@ namespace ps2_stubs
+         int32_t g_mcLastCmd = 0;
+         bool g_mcCommandPending = false;
+         int32_t g_mcLastResult = 0;
++        // MKSM: PS2X_MC_DELAY=<ms> makes every card command take that long, as a real card (or a slow disk) does:
++        // sceMcSync reports it running (no-wait mode) or waits for it (wait mode) until then. A diagnostic.
++        std::chrono::steady_clock::time_point g_mcReadyAt{};
+         std::unordered_map<int32_t, McOpenFile> g_mcFiles;
+         std::array<McPortState, 2> g_mcPorts{};
+         int32_t g_cvMcFileCursor = 0;
+@@ -365,6 +371,9 @@ namespace ps2_stubs
+             g_mcLastCmd = cmd;
+             g_mcLastResult = result;
+             g_mcCommandPending = true;
++            const char *delay = std::getenv("PS2X_MC_DELAY"); // MKSM
++            const long delayMs = delay ? std::strtol(delay, nullptr, 10) : 0;
++            g_mcReadyAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(delayMs > 0 ? delayMs : 0);
+         }
+ 
+         void closeMcFilesLocked()
+@@ -1192,6 +1201,22 @@ namespace ps2_stubs
+ 
+     void sceMcSync(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+     {
++        // MKSM: a command still running (PS2X_MC_DELAY): 0 in no-wait mode, else wait for it.
++        const bool noWait = getRegU32(ctx, 4) != 0u;
++        std::chrono::steady_clock::time_point readyAt{};
++        {
++            std::lock_guard<std::mutex> lock(g_mcStateMutex);
++            readyAt = g_mcCommandPending ? g_mcReadyAt : std::chrono::steady_clock::time_point{};
++        }
++        if (std::chrono::steady_clock::now() < readyAt)
++        {
++            if (noWait)
++            {
++                setReturnS32(ctx, 0);
++                return;
++            }
++            std::this_thread::sleep_until(readyAt);
++        }
+         const uint32_t cmdPtr = getRegU32(ctx, 5);
+         const uint32_t resultPtr = getRegU32(ctx, 6);
+         int32_t cmd = 0;
+diff --git a/ps2xTest/src/ps2_runtime_io_tests.cpp b/ps2xTest/src/ps2_runtime_io_tests.cpp
+index 714e805..fbec20c 100644
+--- a/ps2xTest/src/ps2_runtime_io_tests.cpp
++++ b/ps2xTest/src/ps2_runtime_io_tests.cpp
+@@ -12,6 +12,7 @@
+ #include <vector>
+ #include <cstring>
+ #include <chrono>
++#include <thread> // MKSM
+ 
+ using namespace ps2_syscalls;
+ 
+@@ -661,6 +662,59 @@ void register_ps2_runtime_io_tests()
+                      "sceMcSync after sceMcEnd should report that no command is active");
+         });
+ 
++        // MKSM
++        tc.Run("PS2X_MC_DELAY keeps a card command running until its time is up", [](TestCase &t)
++        {
++            TestContext test;
++            constexpr uint32_t dirAddr = GUEST_STRING_AREA_START + 0xC00;
++            const auto setDelay = [](const char *value)
++            {
++#ifdef _WIN32
++                _putenv_s("PS2X_MC_DELAY", value ? value : "");
++#else
++                if (value)
++                    setenv("PS2X_MC_DELAY", value, 1);
++                else
++                    unsetenv("PS2X_MC_DELAY");
++#endif
++            };
++            const auto mkdir = [&]()
++            {
++                writeGuestString(test.rdram.data(), dirAddr, "/DELAYED");
++                clearContext(test.ctx);
++                setRegU32(test.ctx, 4, 0u);
++                setRegU32(test.ctx, 5, 0u);
++                setRegU32(test.ctx, 6, dirAddr);
++                ps2_stubs::sceMcMkdir(test.rdram.data(), &test.ctx, nullptr);
++            };
++            const auto sync = [&](uint32_t mode)
++            {
++                R5900Context syncCtx{};
++                setRegU32(syncCtx, 4, mode);
++                setRegU32(syncCtx, 5, GUEST_MC_SYNC_CMD_ADDR);
++                setRegU32(syncCtx, 6, GUEST_MC_SYNC_RESULT_ADDR);
++                ps2_stubs::sceMcSync(test.rdram.data(), &syncCtx, nullptr);
++                return getRegS32(&syncCtx, 2);
++            };
++
++            setDelay("150");
++            mkdir();
++            t.Equals(sync(1u), 0, "no-wait sync: the command is still running");
++            t.Equals(sync(1u), 0, "and stays running on the next poll");
++            std::this_thread::sleep_for(std::chrono::milliseconds(200));
++            t.Equals(sync(1u), 1, "after the delay it has finished");
++            t.Equals(sync(1u), -1, "then no command is active");
++
++            mkdir();
++            const auto start = std::chrono::steady_clock::now();
++            t.Equals(sync(0u), 1, "wait-mode sync returns the finished command");
++            t.IsTrue(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(140), "after waiting for it");
++
++            setDelay(nullptr);
++            mkdir();
++            t.Equals(sync(1u), 1, "without the variable a command finishes at once");
++        });
++
+         tc.Run("sceIoctl cmd1 updates wait flag state", [](TestCase &t)
+         {
+             TestContext test;
