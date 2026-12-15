@@ -1,3 +1,19 @@
+# Cloud notes - 2026-12-15, task 47 (recompiler and dump tools into the fork's tree)
+
+Branch `cloud/2026-12-15-dump-tools`, stacked on `cloud/2026-12-15-save-format` (docs only overlap).
+
+## Done
+- `patches/0126-dump-tools.patch`: `PS2Recomp/tools/` generic tools, README, tests. Repo `tools/*.py` (five) are wrappers
+  with MKSM defaults; `tools/tests/test_tool_wrappers.py`.
+
+## Verify on Windows
+After a build: `python tools\missing_targets.py` and `python tools\return_targets.py` print the same lists as before the
+change; `python tools\ee_disasm.py <addr>` disassembles as before; `python tools\gs_dump.py <dump>` and
+`tools\vif1_dump.py <dump>` decode an existing recording the same way. `scripts\build.cmd -Tests` still passes.
+
+## Board
+No board change.
+
 # Cloud notes - 2026-12-15, task 46 (the launcher's save format as an interface)
 
 Branch `cloud/2026-12-15-save-format`, stacked on `cloud/2026-12-15-vu-translator-component` (it only needs

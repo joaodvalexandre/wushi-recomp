@@ -3737,3 +3737,14 @@ files: `test_the_format_file_is_the_tools_layout` and `test_the_launchers_save_f
 the Python suite passes except `test_fallback_list_equals_the_source_table` of `test_text_pack.py`, which fails the same
 way on `vu1-native` without this change; the C++ slot-file comparison with `save_tool.py` still passes byte for byte.
 Not run here: `launcher_tests` (Windows only: winhttp, cabinet) with the new `testSaveFormat`, and the launcher's build.
+
+
+## 2026-12-15 (cloud): the recompiler and dump tools in the fork's tree (task 47)
+
+`patches/0126-dump-tools.patch` adds `PS2Recomp/tools/` (generic `missing_targets.py`, `return_targets.py`,
+`ee_disasm.py`, `gs_dump.py`, `vif1_dump.py`, a README, and tests with synthetic inputs: a tiny ELF, a runner folder,
+small GIF and VIF packets). The game-specific values became options (`--runner`, `--prefix`, `--config`, `--magic`;
+capstone is imported only when needed). The five `tools/*.py` of this repository are now wrappers that run the generic tool
+with MKSM's defaults (`game/SLES_535.24`, prefix `mksm_ptr_`, `config/recomp.toml`, the MKGD/MKVD magics);
+`tools/tests/test_tool_wrappers.py` checks the arguments they build. Verified on Linux: the new tool tests (16) pass; the
+wrapper end-to-end test runs in the patched tree. Not verified: the tools on the real ELF and a real generated runner (Windows).

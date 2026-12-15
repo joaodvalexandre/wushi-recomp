@@ -546,7 +546,7 @@ and up are free.
    Sound pages. `tools/save_tool.py` and the launcher read the same numbers from one description (a small JSON or
    header both use, with a test that they agree). `launcher_tests` and `python -m unittest discover -s tools/tests`
    pass on Linux; nothing a player sees changes. Starts from `vu1-native`.
-47. [ ] **The recompiler and dump tools into the fork's tree (audit rows 14 and 15).** `tools/missing_targets.py`,
+47. [x] **(done 2026-12-15, cloud, branch `cloud/2026-12-15-dump-tools`, patch 0126) The recompiler and dump tools into the fork's tree (audit rows 14 and 15).** `tools/missing_targets.py`,
    `tools/return_targets.py`, `tools/ee_disasm.py`, `tools/gs_dump.py`, `tools/vif1_dump.py` as a patch adding them
    under PS2Recomp's `tools/` with the game's names (`SLES_535.24`, the `MKSM_*` file names) as arguments or defaults
    from the recompiler's TOML, their tests (synthetic inputs only: a few instructions, a small GIF and VIF packet built
