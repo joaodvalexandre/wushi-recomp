@@ -12,7 +12,14 @@ change; `python tools\ee_disasm.py <addr>` disassembles as before; `python tools
 `tools\vif1_dump.py <dump>` decode an existing recording the same way. `scripts\build.cmd -Tests` still passes.
 
 ## Board
-No board change.
+The artifact tools (db_list, db_get, db_write) are not in this session, so the board was not edited. Lines for the owner
+or the local session to apply (verified on Linux only; no percentage changes, no measurement was made):
+- Next steps: mark as done (code moved into the fork's tree, Linux tests pass): the load-wait trace and `PS2X_IOP_WAKE`
+  (task 43, patch 0123, trace only; the speed effect is not measured), the bring-up diagnostics out of
+  `mksm_overrides.cpp` (task 44, patch 0124), the VU translator as a runtime component (task 45, patch 0125), the save
+  format as an interface (task 46), the generic recompiler and dump tools (task 47, patch 0126).
+- Keep as "not verified": the game's build and run with these patches, the speed, `vu1difftest`, `launcher_tests`.
+- Source note: 2026-12-15, branch `cloud/2026-12-15-dump-tools`.
 
 # Cloud notes - 2026-12-15, task 46 (the launcher's save format as an interface)
 
