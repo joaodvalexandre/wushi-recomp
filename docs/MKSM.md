@@ -3815,3 +3815,9 @@ not been seen in a run. `MKSM_TRACE_MENU=1`:
   again, twice.
 The pad script presses the game's buttons, not keys, so this shows the switch to the menu controls, not a key press
 through them. The old scripts that press Up before Cross on the main menu now land on Quit Game.
+
+The white void of 2026-12-07 (the "Checking memory card" box over a white and blue void after Yes on the statue's
+overwrite question) is gone: a save at the statue (`22:start,26:cross,50:r2:0.15,56:cross:0.15,59:left:0.08,60.5:cross:0.15`,
+the native renderer, a shot every 0.25 s) went from the question straight back to the list with the new slot (Kung
+Lao 8 %, written), the darkened scene behind it at every shot; the card checks' waits are skipped since 2026-12-11, so
+the box that stood over the void is not shown any more. The save was restored after the run.
