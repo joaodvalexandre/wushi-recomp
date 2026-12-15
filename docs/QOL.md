@@ -155,26 +155,19 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   or relays, lobby and invite codes (a Steam or Discord integration could carry them), desync detection with
   checksums of RAM per frame, and a spectator-free first version limited to friends. Step one: measure whether two
   instances fed identical inputs stay identical for minutes (determinism test), which decides between (a) and (b).
-- [ ] **Eight-fighter campaign selection** (single player and Ko-op, from the unlocks) - new; the character select
-  table (its US side is known). Suggested rules: unlocking Sub-Zero in the campaign adds Baraka and
-  Kitana, unlocking Scorpion adds Johnny Cage and Reptile; red koins unlock single Versus fighters; on a locked
-  fighter, the accept button tells how to unlock it. The pause menu's Moves page lists each extra fighter's basic
-  attacks, specials, throws, combos and Fatality (reference only: no XP upgrades or video previews; long text scaled
-  to fit). With every player on an extra fighter, the Multality and Brutality coins grow the Fatality meter and
-  clearing the encounter opens the gate; in mixed Ko-op the story fighter does the finisher first.
 - [ ] **Nine-level Survival Mode** (single player or Ko-op, shared difficulty) - new; the survival maps exist in the
   room table (area 5: Survival 2 to 32). Game Mode > Survival Mode, single player or Ko-op, a fighter from
   the unlocked Versus ones, then the difficulty; the framed rules are confirmed inside Level 1. It starts locked: a
   secret found in Story Mode and a save unlock it for every save.
-- [ ] **Difficulties Easy, Normal, Hard and Monk** - part (the game's own levels; Monk is new), always offered
-  when starting a campaign or Survival.
-- [ ] **Enhancements menu** (main menu, and in the Select pause menu just below the settings): cinematic
-  bars, Enhanced Camera - new.
+- [ ] **Difficulties Easy, Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
+  2026-12-15 by the user), always offered when starting a campaign or Survival.
+- [ ] **Enhancements** (the user, 2026-12-15: no menu of its own) - new. An Enhancements group in the PC Settings page
+  (main menu's Options and the Select pause menu) and an Enhancements page or section in the launcher: cinematic bars,
+  Enhanced Camera, the cutscenes without the letterbox below; off in Classic mode.
 - [ ] **Cutscenes without the letterbox** (added 2026-12-14, the user's request) - new. A setting (launcher and PC rows,
   off in Classic mode) that removes the black bars of the in-game cutscenes, so the scene fills the picture (with a
   wide aspect, the whole width). First find how the game draws them (fills over the 3D at the end of the frame, or a
   narrowed 3D view: then the view is widened back too, not only the bars skipped); the movies are not touched.
-- [ ] **Ten pages of save slots** - new; the game shows one page of nine slots in one save directory.
 - [x] ~~**Saved games kept loaded**~~ (added 2026-12-10, the user's request) - done another way: the card answers at once
   here, the time went into the checks' waits for the console's card (10 and 20 vertical blanks before each step, 60
   frames of box). Those are skipped: Load Game's check takes 15 ms (was 0.85 s, the menu stood still), the boot's
