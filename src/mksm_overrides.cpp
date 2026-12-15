@@ -3596,6 +3596,75 @@ namespace
         }
     }
 
+    // The save's backdrop (the user's request, 2026-12-15): while the card is written (0x2196C8: open, write, flush,
+    // close, each polled with sceMcSync in no-wait mode and the "Saving data" box built again, 0x216B70), the game
+    // draws frames with no 3D. Its end-of-frame glow works in 0x08C, the depth buffer's memory (shrink the picture
+    // into it, scale it, add 15 offset copies of itself, add it to the picture): in play, the scene's depth writes
+    // reset it every frame; without them it feeds on itself and the picture turns white and blue behind the box
+    // within a few frames (seen with PS2X_MC_DELAY, docs/MKSM.md). The box itself is the one clip the screen manager
+    // draws in those frames (0x378440 -> 0x373DD0, after the glow): before it, a dark grey rectangle over the whole
+    // screen hides the void, drawn as the clips draw their solid backgrounds (0x22FF50, two triangles, into the same
+    // packet as the box: the rectangles 0x24BC60 and 0x2FA260 write elsewhere, not sent in these frames).
+    // MKSM_SAVE_BACKDROP=0 leaves it.
+    constexpr uint32_t kCardWrite = 0x002196C8u, kSolidShape = 0x0022FF50u;
+    GuestHook g_cardWriteHook{kCardWrite, 0x002198D0u, 0x27BDFF80u, "the save file's card write", nullptr, 0u};
+    GuestHook g_screenClipHook{0x00378440u, 0x003784D0u, 0x27BDFFC0u, "the screen manager's clip render", nullptr, 0u};
+    std::atomic<int> g_cardWriting{0};
+    bool g_saveBackdropLogged = false;
+
+    void cardWriteBefore(uint8_t *, R5900Context *) { ++g_cardWriting; }
+    void cardWriteAfter(uint8_t *, R5900Context *) { --g_cardWriting; }
+
+    void drawSaveBackdrop(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (g_cardWriting.load() <= 0 || !g_displayRuntime)
+            return;
+        // the shape's points (int x, y in 1/20 pixel, two triangles over the whole screen) and its colour (r, g, b,
+        // a), below the stack: out of the drawing's own frames
+        const uint32_t points = ((getRegU32(ctx, 29) - 0x800u) & ~0xFu) & 0x1FFFFFFFu;
+        const uint32_t colour = points + 0x40u;
+        if (points < 0x00100000u || colour + 4u > PS2_RAM_SIZE)
+            return;
+        const int32_t width = static_cast<int32_t>(readU32(rdram, kScreenWidthAddress));
+        const int32_t x0 = -40 * 20, x1 = ((width > 0 ? width : 640) + 40) * 20, y0 = -80 * 20, y1 = 560 * 20;
+        const int32_t corners[6][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y0}, {x1, y1}, {x0, y1}};
+        for (uint32_t i = 0; i < 6u; ++i)
+        {
+            writeU32(rdram, points + i * 8u, static_cast<uint32_t>(corners[i][0]));
+            writeU32(rdram, points + i * 8u + 4u, static_cast<uint32_t>(corners[i][1]));
+        }
+        writeU32(rdram, colour, 0x80202020u); // r, g, b = 0x20 (dark grey), a = 0x80 (opaque)
+        // the clips' 2D state: the matrix (6 floats at 0x4F45D0) and the colour factors (multiply, add per channel,
+        // 8 floats after it), kept and set to none around the shape
+        constexpr uint32_t kShapeState = 0x004F45D0u, kShapeStateWords = 14u;
+        uint32_t saved[kShapeStateWords];
+        for (uint32_t i = 0; i < kShapeStateWords; ++i)
+            saved[i] = readU32(rdram, kShapeState + i * 4u);
+        constexpr uint32_t kOne = 0x3F800000u;
+        const uint32_t identity[kShapeStateWords] = {kOne, 0u, 0u, 0u, kOne, 0u, kOne, 0u, kOne, 0u, kOne, 0u, kOne, 0u};
+        for (uint32_t i = 0; i < kShapeStateWords; ++i)
+            writeU32(rdram, kShapeState + i * 4u, identity[i]);
+        const bool pal = readU32(rdram, 0x004E5CACu) != 0u;
+        callGameFunctionF(rdram, ctx, g_displayRuntime, kSetScissor, {0u, 0u, 0x280u, pal ? 0x100u : 0xE0u});
+        callGameFunctionF(rdram, ctx, g_displayRuntime, kSolidShape, {points, colour, 2u, 1u});
+        for (uint32_t i = 0; i < kShapeStateWords; ++i)
+            writeU32(rdram, kShapeState + i * 4u, saved[i]);
+        if (!g_saveBackdropLogged)
+        {
+            g_saveBackdropLogged = true;
+            std::fprintf(stderr, "[mksm] saving: a dark grey backdrop behind the box\n");
+        }
+    }
+
+    void installSaveBackdrop(PS2Runtime &runtime)
+    {
+        const char *keep = std::getenv("MKSM_SAVE_BACKDROP");
+        if (keep && std::strcmp(keep, "0") == 0)
+            return;
+        if (installGuestHook(runtime, g_cardWriteHook, cardWriteBefore, cardWriteAfter))
+            installGuestHook(runtime, g_screenClipHook, drawSaveBackdrop, [](uint8_t *, R5900Context *) {});
+    }
+
     void screenRenderBefore(uint8_t *rdram, R5900Context *ctx)
     {
         markMenuOpen("screen");
@@ -6822,6 +6891,7 @@ namespace
         installFontLabels(runtime);
         installWide2d(runtime);
         installMenuControls(runtime);
+        installSaveBackdrop(runtime);
         installButtonPrompts(runtime);
         installUnlockAll(runtime);
         installProgressive(runtime);

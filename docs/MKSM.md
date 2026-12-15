@@ -3838,3 +3838,18 @@ With `PS2X_MC_DELAY`, Continue fails ("a call to 0x001A7B78 from host code stopp
 failed"). It calls the game's blocking card read from host code, and that read waits a frame between polls, which a
 call from the host cannot do. The game's own Load Game reads in the game's thread and works with the delay. The card
 is instant without the variable, so players are not affected. Test runs with the delay go through Load Game.
+
+**The save's dark grey backdrop** (the user's request): the save frames (`MKSM_GS_DUMP` over the slowed save, ticks
+5379-5431 with `PS2X_LOAD_TURBO=0`) draw no 3D, about 92 batches each: a clear of buffer 0x000, the end-of-frame glow
+(the picture shrunk into 0x08C, the depth buffer's memory, scaled, 15 offset copies of itself added, the result added
+to the picture at a quarter), then the box. In one recorded frame the clear went to 0x000 while the glow and the box
+went to 0x046, which nothing clears in these frames, so it keeps last frame's picture plus each new glow. The memory
+records of a dump are black with the GPU renderers (the CPU copy of GS memory is not kept), so which part grows was
+not pinned down. The box is the one clip the screen manager draws in these frames (`0x378440` -> `0x373DD0`, found
+with a trace while `0x2196C8` runs). While the card is written (`0x2196C8` hooked), a dark grey shape over the whole
+screen is drawn before that clip with the clips' own solid-shape drawing (`0x22FF50`, two triangles, points in 1/20
+pixel, the 2D matrix and colour factors at `0x4F45D0` set to none around it, the scissor to the whole screen). The
+rectangles `0x24BC60` and `0x2FA260` did not work there: their packets are not sent in these frames (the packet
+cursor at `0x65E600` did not move). With `PS2X_MC_DELAY=200` the box stands on the grey from 90.3 to 90.8 s (run
+mcd_o), then the Save Game list comes back. Without the delay the save is unchanged: no grey frame is seen, and the
+slot is written. `MKSM_SAVE_BACKDROP=0` leaves the frames as the game draws them.
