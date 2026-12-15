@@ -3659,3 +3659,22 @@ of words ("Kredits" over "Concept Art" over "Arenas"...).
   drawn: frame count, text, left, centre, height, alpha, fade): of 1990 front-end frames 3 still had two labels over
   each other, each for one frame (a screen's first frame meeting a row highlighted before). The closed bar shows the
   chosen row on the way out ("Kontent", "Options") and the screen's first row drawn on the way in.
+
+## 2026-12-15 (Windows): QOL section 2 measured again, and the room loads
+
+A pass through every room of the Wu Shi area (01, 03-09, 11-13, 15) with the debug menu's Map Select from a new game,
+28 s a room, native renderer at the monitor's resolution, HD pack on; the rate from the `spu2:` lines of
+`PS2X_TRACE_AUDIO=1` (frames a second every 5 s) and the stalls from the frame counter in the shots' names
+(`PS2X_SHOT_DIR`):
+
+- every room holds 60 frames a second once loaded; Map 09, which locked up before, loads and holds 60;
+- each room change stalls the picture 4-6 s (4.5, 5.0, 4.0, 5.5, 4.0, 6.0 s on six changes), the first level's load
+  8 s; the same six changes with `MKSM_TEXTURES=classic` gave the same times, so the HD pictures' preload is not the
+  cause;
+- `MKSM_PROFILE=host` over the loads: the game thread waits 50-65 % of the time (`EeScheduler::waitForEvent`), the
+  game's own code a few per cent; the IOP's CD reads and the EE's `sceCdRead` are synchronous and answered at once,
+  so the disc is not the bottleneck either. A guest-thread profile (`MKSM_PROFILE=1`, run `loadprof2`: threads 0 at
+  33 % and 1 at 64 % in its first report) is recorded but not yet read.
+
+Next: read which guest thread waits for what during a load (the timer or semaphore the loader sleeps on), and run the
+pass in the other areas.

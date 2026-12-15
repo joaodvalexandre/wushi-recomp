@@ -42,19 +42,19 @@ keeps the choices; the environment variables stay as overrides for testing.
   is always on with paraLLEl-GS (the user, 2026-12-11), the native renderer is progressive. Anisotropic filtering:
   done for the native renderer (`display.anisotropy` 2/4/8/16, the launcher's row, `patches/0122`; the HD textures,
   with their mipmaps, gain the most); paraLLEl-GS samples like the GS.
-- [x] ~~**HD textures on/off**~~ (2026-12-13) - done: PCSX2-format packs (`Packs/replacements`, never committed) replace
+- [x] ~~**HD textures on/off**~~ (2026-12-13) - done: texture replacement packs (a PNG per texture, named by its hash; `Packs/replacements`, never committed) replace
   the game's textures in both renderers (paraLLEl-GS `patches/0087`, the native renderer `patches/0102`, alpha on the
-  PS2's scale as PCSX2 loads it), at 60 fps in a level with the pack on and off. The Classic / HD choice is the
+  PS2's scale), at 60 fps in a level with the pack on and off. The Classic / HD choice is the
   launcher's only (Mods page, "Textures", enabled once a pack is installed; the user, 2026-12-13): it is read as the
   game starts, and Classic leaves the pack unopened (nothing loaded, matched or kept in memory). Downloading a pack is
-  offered by the launcher only. Left as ideas: the pack as a zip without unpacking, PCSX2's region files.
+  offered by the launcher only. Left as ideas: the pack as a zip without unpacking, the packs' region files.
 - [x] ~~**V-Sync and frame-rate limit**~~ (2026-12-10) - done: a row "Frame Rate Limit" (the pause menu's PC rows, the
   main menu's PC Settings page, the F2 overlay; `display.framerate`, `MKSM_FRAMERATE`): 60 (the default: one window
   frame per vertical blank of the game, with vertical sync, section 2), 120, 240 or Monitor (every refresh, vertical
   sync). A limit above the monitor's refresh rate draws without vertical sync (may tear). The game runs at 60 and 100 %
   speed with every choice (measured in a level, walking and fighting); the higher limits draw its pictures more often.
-- [x] ~~**Widescreen as OpenShao does it**~~ (added 2026-12-13, the user's request: study first, implement later) - studied:
-  `docs/research/2026-12-13-openshao-aspect-map.md` maps OpenShao's aspect logic (2D in a 4:3 box with a short list
+- [x] ~~**Widescreen with the 2D kept in shape**~~ (added 2026-12-13, the user's request: study first, implement later) - studied:
+  a research note (2026-12-13) maps an aspect logic (2D in a 4:3 box with a short list
   of exceptions: full-screen fades and shades to the edges, backdrops covering, the HUD anchored by each sprite's
   callback, the tutorial band, movies at their own shape, a scissor on the box) onto the PS2 code, with an order of
   work: fades and full-width fills, movies at 4:3 (`0x272740`), the HUD by callback (`+0x204`), HUD text by producer,
@@ -88,7 +88,12 @@ keeps the choices; the environment variables stay as overrides for testing.
 ## 2. Frame rate
 
 Tools for this phase (2026-12-10): `MKSM_FRAME_INFO=1` draws a frame panel (game flips and window presents, timed on
-the host: `patches/0079`), removed when the section is done. The window title is now "WuShi Recomp" alone.
+the host: `patches/0079`); kept as a diagnostic (F3 hides it). The window title is now "WuShi Recomp" alone.
+
+Measured again (2026-12-15, native renderer, HD pack): every room of the Wu Shi area holds 60 after its load (Map 09
+no longer drops); a room change stalls 4-6 s (the first level 8 s), the same without the HD pack, with the game
+thread mostly waiting and the disc reads instant, so the load time is the game's own pacing; the other areas and the
+load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 
 - [x] ~~**Output above 60 fps (up to 240) with the simulation at 60 Hz**~~ - decided (2026-12-10): dropped. Frame
   generation from the pictures (GPU block matching, frames at any phase between the game's last two) was built and
@@ -133,8 +138,8 @@ the host: `patches/0079`), removed when the section is done. The window title is
   as in the remapping item above.
 - [ ] **Enhanced Camera** (solo play): angle hold, camera speed, smoothed tracking; **recenter** on L3 or the key
   below Esc, rebindable as "Recenter Camera" - new.
-- [ ] **Mouse camera** - new; needs the game's camera (MKSMHook's free camera knows it on the US release; PAL
-  addresses are its US ones moved, the code 0x2D0 higher).
+- [ ] **Mouse camera** - new; needs the game's camera (known on the US release; the PAL addresses are the US ones
+  moved, the code 0x2D0 higher).
 - [ ] **Local Ko-op with two controllers, or keyboard and mouse plus a controller** - part: the game has Ko-op; the
   second pad port of the runtime needs checking and a mapping.
 
@@ -143,7 +148,7 @@ the host: `patches/0079`), removed when the section is done. The window title is
 - [ ] **Online mode** (added 2026-12-09, the user's request) - new, research first, large. The PS2 game has no
   online play, so everything is new. Ko-op (two players, same campaign) is the natural first target, Versus
   second. Two designs to weigh: (a) **input-sync / rollback**: both machines run the whole game and exchange only
-  pad inputs (as PCSX2-based netplay and GGPO do); needs a deterministic simulation (the game's fixed step per
+  pad inputs (lockstep or rollback netplay); needs a deterministic simulation (the game's fixed step per
   frame helps; the RNG, the threads of the runtime, the IOP thread and the GS/VIF worker threads must not change
   the result) and savestates of the EE, VU and IOP RAM for the rollback; (b) **host-client**: one machine runs the
   game and streams the picture and sound (latency, bandwidth, no determinism needed). Also needed: NAT traversal
@@ -151,7 +156,7 @@ the host: `patches/0079`), removed when the section is done. The window title is
   checksums of RAM per frame, and a spectator-free first version limited to friends. Step one: measure whether two
   instances fed identical inputs stay identical for minutes (determinism test), which decides between (a) and (b).
 - [ ] **Eight-fighter campaign selection** (single player and Ko-op, from the unlocks) - new; the character select
-  table (MKSMHook's select.c has the US side). Suggested rules: unlocking Sub-Zero in the campaign adds Baraka and
+  table (its US side is known). Suggested rules: unlocking Sub-Zero in the campaign adds Baraka and
   Kitana, unlocking Scorpion adds Johnny Cage and Reptile; red koins unlock single Versus fighters; on a locked
   fighter, the accept button tells how to unlock it. The pause menu's Moves page lists each extra fighter's basic
   attacks, specials, throws, combos and Fatality (reference only: no XP upgrades or video previews; long text scaled
@@ -205,7 +210,7 @@ the host: `patches/0079`), removed when the section is done. The window title is
   photo, one button hides the controls, back returns to the pause menu; an options page (filter, intensity,
   vignette, tilt, quality, camera range, Reset Defaults). Photos as PNG in Pictures\<game>; **F12 screenshot** at any
   time to the same folder. Free camera as above; PNG saving exists outside the game (`scripts/screenshot.ps1`).
-- [ ] Debug and cheat options (the user's MKSMHook features: free camera, enemy spawner, game modes, freeze) - part:
+- [ ] Debug and cheat options (the user's list: free camera, enemy spawner, game modes, freeze) - part:
   `MKSM_DEBUG_MENU=1` opens the game's debug menu (map select, god mode, warp, reload).
 
 ## 5. Audio and language
@@ -250,15 +255,15 @@ the host: `patches/0079`), removed when the section is done. The window title is
   configuration (`config/recomp.toml`: function list, entry points, stubs), their own addresses in the override
   module (every hook checks the words it expects, so a table per release), their own VU program images
   (`config/vu1_images.txt`, `vu0_images.txt`), and their save name (`BESLES-53524` for the PAL one). The build would
-  detect the release from `SYSTEM.CNF` / the ELF name. Known help: MKSMHook (ermaccer) has US addresses, and the PAL
-  code sits 0x2D0 higher in places. To decide: one runner per release, or one runner with all three compiled in.
+  detect the release from `SYSTEM.CNF` / the ELF name. Known help: the US addresses of several features are known,
+  and the PAL code sits 0x2D0 higher in places. To decide: one runner per release, or one runner with all three compiled in.
   `tools/mc_import.py --as` already converts a US save.
 - [ ] **Every PS2 version of the game, if possible** (the user's request) - new, research first. Beyond the three
   regions: reprints (Greatest Hits, Platinum), other European or Australian discs, and demo discs (magazine demos
   of the first level), each a different ELF. The port would identify the ELF by a hash rather than its name, say
   plainly when a version is not supported yet, and share everything that is the same code at other addresses
   (reprints are often the same build: then they need nothing new). Step one: a list of the known PS2 releases with
-  their serials and ELF builds (cloud task 17 starts it). The Xbox version is a different platform, out of scope.
+  their serials and ELF builds (cloud task 17 starts it).
 
 ## 7. Distribution
 
@@ -293,20 +298,19 @@ the host: `patches/0079`), removed when the section is done. The window title is
   `BESLES-53524` file or another in `game\mc0`).
 - [ ] **Launcher** (languages, mods, automatic updates) - part (2026-12-11): `launcher/` (docs/MKSM.md, 2026-12-11) has
   Play, the settings pages, the first-run install from the disc image, the saves page (list, delete, back up, restore,
-  import from a PCSX2 card), Add to Steam and the update check; second round (2026-12-11): the game's sound settings,
+  import from a memory card image), Add to Steam and the update check; second round (2026-12-11): the game's sound settings,
   Classic mode, the text-only language, the games folder, a single exe, updates of the changed files only, installing
   mods, the HD pack download (from `joaodvalexandre/mksm-mods`), compact pages; third round (2026-12-11): the releases
   (the exe and a launcher-only package of the files, range downloads, a release checksum, v0.1.0 published); still to
-  do: the HD toggle (with the game's support), MKSMHook. Started first on 2026-12-11 (the user), not last. Mods start with the texture packs; a
+  do: the HD toggle (with the game's support), the hook menu. Started first on 2026-12-11 (the user), not last. Mods start with the texture packs; a
   settings-recovery path ("Restore defaults" for the video settings) is worth having. The HD texture pack's download
   lives here (the user, 2026-12-10), never in the game: the game only detects a pack already placed (section 1).
   Scope asked for on 2026-12-10 (the user): check for updates (and install them), configure the graphics (aspect,
   fullscreen, frame-rate limit, resolution and quality once done) and the other settings (`settings.ini`: sound,
-  language, PC text, Continue row, ...), manage the saves (list, back up, restore, delete, import from a PCSX2 card:
-  `tools/save_tool.py` and `tools/mc_import.py` already do the work), the HD pack (download, enable), and integrate
-  ermaccer's MKSMHook mod (credited in the README; `Packs/MKSMHook.elf` is the user's copy, never committed): find how
-  its features can run in the recompiled game (its hooks patch the PS2 game's code, so they would become overrides
-  or a loader of its patches), and turn it on or off from the launcher. Merges with the "Add to Steam" item above.
+  language, PC text, Continue row, ...), manage the saves (list, back up, restore, delete, import from a memory card image:
+  `tools/save_tool.py` and `tools/mc_import.py` already do the work), the HD pack (download, enable), and a hook
+  menu of debug and cheat features (free camera, FOV, game mode, enemy spawner, freeze) in the recompiled game, as
+  overrides, turned on or off from the launcher. Merges with the "Add to Steam" item above.
 - [ ] **Delete the disc image after the install** (added 2026-12-12, the user's request) - part (2026-12-12 night: steps 1-3 done,
   `patches/0094` and the launcher; step 4 checked up to Wu Shi Map 06 only, see `docs/MKSM.md`). The image is large and
   the install has already extracted its files, so the launcher offers to delete it to free the space. Today the image
