@@ -3777,4 +3777,5 @@ sleep as they do in play. So the game itself does a little loading work per fram
 blank, a load that runs at the frame rate by the game's design, not by a runtime delay. `PS2X_IOP_WAKE` stays off.
 A way to shorten the loads would be to let the vertical blanks come faster while a load runs and no picture is shown
 (a turbo during loads), which needs a sure sign of a load (the room watcher's change, the loading screen) and a check
-that the sound and the game's timers stay right: not tried.
+that the sound and the game's timers stay right: not wanted (the user, 2026-12-16): the loads stay as the game
+paces them.
