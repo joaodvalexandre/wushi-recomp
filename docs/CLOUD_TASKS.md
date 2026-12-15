@@ -526,7 +526,7 @@ and up are free.
    thread spends in each wait kind with the guest thread id and the syscall or event, as `[ps2x-waits]` lines, so a
    Windows run over a room load names the wait. `docs/research/<date>-load-waits.md` (what is certain from the code,
    what is inferred), with the Windows command to run (`MKSM_DEBUG_MENU=1`, Map Select, see `docs/MKSM.md` 2026-12-15).
-44. [ ] **The bring-up diagnostics into PS2Recomp (the audit's row 4, `docs/research/2026-12-13-generic-to-ps2recomp.md`).**
+44. [x] **The bring-up diagnostics into PS2Recomp (the audit's row 4, `docs/research/2026-12-13-generic-to-ps2recomp.md`).**
    The call trace (`installCallTrace`, `tracedCallEntry`, `parseWatches`, `printWatches`, `printGuestBacktrace`,
    `printThreads`, `printGsDisplay`) and the guest profiler (`startProfiler`, `MKSM_PROFILE`, `MKSM_PROFILE_THREAD`) in
    `src/mksm_overrides.cpp` are generic. Move them into the runtime as `PS2X_*` (a patch with tests of the pure parts:

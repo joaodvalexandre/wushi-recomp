@@ -174,7 +174,14 @@ namespace mksm_settings
                                                       {"MKSM_TRACE_LIBSD", "PS2X_TRACE_LIBSD"},
                                                       {"MKSM_TRACE_AUDIO", "PS2X_TRACE_AUDIO"},
                                                       {"MKSM_AUDIO_WAV", "PS2X_AUDIO_WAV"},
-                                                      {"MKSM_TRACE_SPU2_VOICES", "PS2X_TRACE_SPU2_VOICES"}};
+                                                      {"MKSM_TRACE_SPU2_VOICES", "PS2X_TRACE_SPU2_VOICES"},
+                                                      // the bring-up diagnostics (patches/0124, runtime/ps2_bringup_trace.h)
+                                                      {"MKSM_TRACE_CALLS", "PS2X_TRACE_CALLS"},
+                                                      {"MKSM_TRACE_STRINGS", "PS2X_TRACE_STRINGS"},
+                                                      {"MKSM_TRACE_SUMMARY", "PS2X_TRACE_SUMMARY"},
+                                                      {"MKSM_TRACE_WATCH", "PS2X_TRACE_WATCH"},
+                                                      {"MKSM_PROFILE", "PS2X_PROFILE"},
+                                                      {"MKSM_PROFILE_THREAD", "PS2X_PROFILE_THREAD"}};
             for (const auto &alias : kAliases)
             {
                 const char *old = std::getenv(alias[0]);

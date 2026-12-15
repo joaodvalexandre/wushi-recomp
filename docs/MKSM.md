@@ -3691,3 +3691,16 @@ second: idle time by cause, guest thread waits by kind and object) and `PS2X_IOP
 scheduler and is drained at once). Verified by tests: the sums and their lines (`ps2_wait_trace_tests`), the trace
 switching on and off in a real scheduler run; `ps2x_tests` 586/586 on Linux. Not verified: that the freeze is this wait
 (needs the Windows run in the research note).
+
+
+## 2026-12-15 (cloud): the bring-up diagnostics move into the runtime (`patches/0124`, task 44)
+
+The call trace, the watch list, the thread and GS summaries and the two profilers left `src/mksm_overrides.cpp`
+(about 520 lines) for `runtime/ps2_bringup_trace.h` and `src/lib/ps2_bringup_trace.cpp`, as `PS2X_TRACE_CALLS`,
+`PS2X_TRACE_STRINGS`, `PS2X_TRACE_SUMMARY`, `PS2X_TRACE_WATCH`, `PS2X_PROFILE`, `PS2X_PROFILE_THREAD`. The `MKSM_*`
+names are copied by `z_settings.cpp`; the log tags are now `[ps2x-calls]`, `[ps2x-watch]`, `[ps2x-threads]`, `[ps2x-gs]`,
+`[ps2x-prof]`, `[ps2x-hostprof]` (the older notes above keep the old tags). The game's code range for the backtrace
+(0x100000 to 0x5B2294) is passed with `setCodeRange`. Tested on Linux (`ps2x_tests`): the watch and address list
+parsers, the backtrace scan on a synthetic RAM, the profile buckets. Not compiled here: the game module (needs the
+game's generated code and Windows) and the Windows host profiler (copied unchanged apart from the names).
+Changes of behaviour: the guest profile lists threads in id order and skips a report when no sample matched.
