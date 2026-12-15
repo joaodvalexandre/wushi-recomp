@@ -83,7 +83,6 @@ keeps the choices; the environment variables stay as overrides for testing.
   and at the maximized window's shape. 2026-12-10/11: the boss bar keeps its place apart from the player's; the
   in-level Start screen (map, stats, moves) is stretched to fit with its corners in shape and its tabs at the left,
   its frame pieces meeting at their edges. Still open: the Moves page's middle joints (`docs/MKSM.md`, 2026-12-10/11).
-- [ ] Direct3D 12 - not planned (Vulkan through paraLLEl-GS; a CPU fallback exists).
 
 ## 2. Frame rate
 
@@ -118,15 +117,19 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   game's text and HUD (Cross, R2 Activate, the pause menu's footer) show the controller in use (Xbox or PlayStation
   icons) or, on the keyboard, the bound key's name. Research: docs/research/2026-12-13-ingame-messages-and-prompts.md; the icons (Julio Cacko's
   Input Prompts, CC0, chosen 2026-12-13): docs/research/2026-12-13-prompt-icons.md.
-- [ ] **In-game messages answered with the menu controls** (added 2026-12-13, the user's request) - new. Raiden's
-  hints, unlock notices and "Press X to continue" boxes during play take Accept from the menu controls, not Jump.
+- [ ] **In-game messages answered with the menu controls** (added 2026-12-13, the user's request) - part (2026-12-13):
+  Raiden's hints, unlock notices and "Press X to continue" boxes during play take Accept from the menu controls, not
+  Jump: the message manager's waiting box marks a menu (`docs/MKSM.md`, 2026-12-13). Left: seen in a run (the new-game
+  tutorial reaches one), and the statue's Save Game screen, which is not marked as a menu yet.
 - [ ] **Mouse in the game's menus** (added 2026-12-09, the user's request) - new. Pointer hover highlights an entry,
   left click accepts, right click goes back, wheel scrolls lists (Load Game, Kontent). The menus are tables of
   {text id, handler} driven by pad state, so the simplest route is to map the pointer to the same inputs the pad
   gives: find each menu's entry rectangles (from the draw calls or the tables), move the cursor index on hover and
   inject cross/circle on click. Needs the window-to-game coordinate mapping (aspect, letterbox, `MKSM_ASPECT`), a
   visible pointer only while the mouse moves, and care that the mouse never fights the pad or keyboard.
-- [ ] **Controller prompts that follow the controller in use** (added 2026-12-09, the user's request) - new. The
+- [ ] **Controller prompts that follow the controller in use** (added 2026-12-09, the user's request) - part: done with the
+  item above (2026-12-13/14, `patches/0100`, `0101`: Xbox or PlayStation icons for the pad in use, keycaps for the keyboard);
+  left: the Nintendo layout and the sprite pictures below. The
   game draws PlayStation button icons (cross, circle, square, triangle, L1/R1...) in its HUD, menus and tutorials.
   Detect the active device (raylib/GLFW gamepad name or SDL mapping: DualShock/DualSense, Xbox, Nintendo Switch,
   generic, keyboard) and switch the icon set as the player changes device, as modern games do. Needs: the icons
@@ -138,10 +141,12 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   as in the remapping item above.
 - [ ] **Enhanced Camera** (solo play): angle hold, camera speed, smoothed tracking; **recenter** on L3 or the key
   below Esc, rebindable as "Recenter Camera" - new.
-- [ ] **Mouse camera** - new; needs the game's camera (known on the US release; the PAL addresses are the US ones
-  moved, the code 0x2D0 higher).
-- [ ] **Local Ko-op with two controllers, or keyboard and mouse plus a controller** - part: the game has Ko-op; the
-  second pad port of the runtime needs checking and a mapping.
+- [x] ~~**Mouse camera**~~ - done (2026-12-13, `patches/0111`): a click in play takes the mouse, whose speed pushes the
+  right stick (the game's own camera turns); `controls.mouse_camera`, `mouse_sensitivity`, `mouse_invert_y`. A camera
+  driven directly (no stick) belongs to the Enhanced Camera above.
+- [x] ~~**Local Ko-op with two controllers, or keyboard and mouse plus a controller**~~ - done (2026-12-13,
+  `patches/0112`): player 2 on the second gamepad, or on the first when it is the only one, player 1 on the keyboard
+  (`controls.player2 = auto | pad2 | pad1`).
 
 ## 4. Game modes and content
 
