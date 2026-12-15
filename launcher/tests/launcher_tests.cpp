@@ -296,6 +296,33 @@ namespace
         CHECK(iso9660::bootExecutable(std::string("BOOT2 = cdrom0:\\") + p.gameElf + ";1") == p.gameElf);
     }
 
+    // The save format the profile points at (save_format.h): the offsets the Saves and Sound pages use fit the file and
+    // the record, and the parts do not overlap the saved games.
+    void testSaveFormat()
+    {
+        const launcher::SaveFormat *format = launcher::kProfile.saveFormat;
+        CHECK(format != nullptr);
+        if (!format)
+            return;
+        CHECK(&saves::kFormat == format);
+        CHECK(format->slotsOffset + format->slotCount * format->slotSize <= format->fileSize);
+        CHECK(format->crcCoversFrom >= 4u && format->crcCoversFrom < format->fileSize);
+        for (const uint32_t offset : {format->used, format->coop, format->map, format->player, format->emptyMark, format->progress,
+                                      format->experience})
+            CHECK(offset + 4u <= format->slotSize);
+        CHECK(format->partCount > 0u && format->partCount <= 4u);
+        uint32_t end = format->crcCoversFrom;
+        for (uint32_t i = 0; i < format->partCount; ++i)
+        {
+            CHECK(format->parts[i].name != nullptr && format->parts[i].offset >= end);
+            end = format->parts[i].offset + format->parts[i].size;
+        }
+        CHECK(end <= format->slotsOffset);
+        CHECK(format->output < format->fileSize && format->speech + 4u <= format->output + 4u);
+        CHECK(format->characterCount <= 8u && format->slotFileHeader == 16u);
+        CHECK(saves::characterName(0) == format->characters[0] && saves::characterName(format->characterCount).empty());
+    }
+
     void testBootLine()
     {
         CHECK(iso9660::bootExecutable("BOOT2 = cdrom0:\\SLES_535.24;1") == "SLES_535.24");
@@ -916,6 +943,7 @@ int main()
     testBootLine();
     testCodeEntry();
     testGameProfile();
+    testSaveFormat();
     testControls();
     testIso(scratch);
     testSettingsText(scratch);

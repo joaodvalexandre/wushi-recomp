@@ -71,6 +71,38 @@ class SaveToolTest(unittest.TestCase):
     def test_layout_constants(self):
         self.assertEqual(st.SLOTS_OFFSET + 9 * st.SLOT_SIZE + 4, st.FILE_SIZE)
 
+    def test_the_format_file_is_the_tools_layout(self):
+        fmt = st.load_format()
+        self.assertEqual((st.FILE_SIZE, st.SLOTS_OFFSET, st.SLOT_SIZE, st.SLOT_COUNT),
+                         (fmt["file_size"], fmt["slots_offset"], fmt["slot_size"], fmt["slot_count"]))
+        self.assertEqual((st.USED_OFFSET, st.EMPTY_MARK_OFFSET), (fmt["slot"]["used"], fmt["slot"]["empty_mark"]))
+        self.assertEqual(st.CRC_FROM, fmt["crc_covers_from"])
+        # the parts the tool lists are the file's, in order and without a gap
+        ends = [end for _name, _start, end in st.PARTS]
+        starts = [start for _name, start, _end in st.PARTS]
+        self.assertEqual(starts[1:], ends[:-1])
+        self.assertEqual(ends[-1], fmt["file_size"])
+
+    def test_the_launchers_save_format_is_the_same_description(self):
+        import json
+        import shutil
+        import subprocess
+        gxx = shutil.which("g++") or shutil.which("c++")
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        if not gxx:
+            self.skipTest("no C++ compiler")
+        helper = os.path.join(self.dir.name, "format_dump")
+        r = subprocess.run([gxx, "-std=c++17", "-I", os.path.join(root, "launcher", "src"),
+                            os.path.join(root, "tools", "tests", "save_format_dump.cpp"),
+                            os.path.join(root, "launcher", "src", "saves.cpp"), "-o", helper],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            self.skipTest("launcher/src/saves.cpp does not compile here: " + r.stderr[-200:])
+        out = subprocess.run([helper], capture_output=True, text=True, check=True).stdout
+        launcher = json.loads(out)
+        described = {k: v for k, v in st.load_format().items() if not k.startswith("_")}
+        self.assertEqual(launcher, described)
+
     def test_verify_ok(self):
         self.assertEqual(st.main(["verify", self.path]), 0)
 

@@ -540,7 +540,7 @@ and up are free.
    `src/vu1_runtime.cpp` / `src/vu0_runtime.cpp` replaced by the one call. `vu1n_tests` and every test pass on Linux;
    the game's build and speed are checked on Windows (write the command and what to compare in `docs/cloud-notes.md`:
    `MKSM_VU1_STATS=1`, `MKSM_VU0_STATS=1`, the frame rate of a room). Starts from `vu1-native`.
-46. [ ] **The launcher's save format as an interface (stage 3 of `docs/research/2026-12-14-launcher-template.md`).**
+46. [x] **The launcher's save format as an interface (stage 3 of `docs/research/2026-12-14-launcher-template.md`).**
    `struct SaveFormat` (size, slot offset and size and count, the CRC, slot parsing, the sound settings' offsets, room
    names) taken by `saves.cpp` in place of its constants, in `GameProfile`; a game without one hides the Saves and
    Sound pages. `tools/save_tool.py` and the launcher read the same numbers from one description (a small JSON or

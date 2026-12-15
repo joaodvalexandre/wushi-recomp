@@ -1,3 +1,22 @@
+# Cloud notes - 2026-12-15, task 46 (the launcher's save format as an interface)
+
+Branch `cloud/2026-12-15-save-format`, stacked on `cloud/2026-12-15-vu-translator-component` (it only needs
+`AGENTS.md`, `docs/` and `docs/cloud-notes.md` from the earlier ones; no code overlaps, so a cherry-pick of this one commit works too).
+
+## Done
+- `launcher/src/save_format.h`, `game_profile.h` (`saveFormat`), `saves.h/.cpp` (numbers from the format), `main.cpp`
+  (hides the Saves and Sound tabs without a format), `config/save_format.json`, `tools/save_tool.py` (reads it),
+  `tools/tests/save_format_dump.cpp`, tests in `tools/tests/test_save_tool.py` and `launcher/tests/launcher_tests.cpp`.
+
+## Verify on Windows
+`scripts\build.cmd -LauncherOnly` builds the launcher and runs `launcher_tests` (look for no failed check; the new
+`testSaveFormat` is next to `testGameProfile`); open the launcher: the Saves and Sound tabs look and work as before
+(slot list, copy, export, delete, sound sliders). `python -I -m unittest discover -s tools/tests`: the only failure is
+`test_fallback_list_equals_the_source_table`, there before this change.
+
+## Board
+No board change.
+
 # Cloud notes - 2026-12-15, task 45 (the VU translator into the runtime tree)
 
 Branch `cloud/2026-12-15-vu-translator-component`, stacked on `cloud/2026-12-15-bringup-diagnostics` (which is stacked on

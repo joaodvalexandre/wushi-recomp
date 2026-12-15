@@ -17,6 +17,7 @@ next to the save: the game takes any other file in the save's folder for a damag
 data), then writes through a temporary file renamed over the original.
 """
 import argparse
+import json
 import os
 import shutil
 import struct
@@ -24,12 +25,24 @@ import sys
 import time
 import zlib
 
-FILE_SIZE = 198876
-SLOTS_OFFSET = 0x1328
-SLOT_SIZE = 0x5430
-SLOT_COUNT = 9
-USED_OFFSET = 0x84
-EMPTY_MARK_OFFSET = 0xD8
+# The layout of the save file is config/save_format.json, the one description this tool and the launcher
+# (launcher/src/save_format.h) share; tools/tests checks that the two agree.
+FORMAT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "save_format.json")
+
+
+def load_format(path=FORMAT_FILE):
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+FORMAT = load_format()
+FILE_SIZE = FORMAT["file_size"]
+SLOTS_OFFSET = FORMAT["slots_offset"]
+SLOT_SIZE = FORMAT["slot_size"]
+SLOT_COUNT = FORMAT["slot_count"]
+USED_OFFSET = FORMAT["slot"]["used"]
+EMPTY_MARK_OFFSET = FORMAT["slot"]["empty_mark"]
+CRC_FROM = FORMAT["crc_covers_from"]
 # Known from the layout notes (read from the game's code and a verified save): see docs/MKSM.md.
 UPGRADES_P1 = 0x1C4   # 28 words, upgrade levels
 UPGRADES_P2 = 0x1E0
@@ -71,7 +84,7 @@ def slot_is_blank(data, index):
 
 
 def set_crc(data):
-    struct.pack_into("<I", data, 0, crc_of(bytes(data[4:])))
+    struct.pack_into("<I", data, 0, crc_of(bytes(data[CRC_FROM:])))
 
 
 def read_file(path):
@@ -140,7 +153,7 @@ def cmd_info(args):
     print("size: %d bytes (%s)" % (len(data), "expected" if ok_size else "EXPECTED %d" % FILE_SIZE))
     if len(data) < 8:
         return 1
-    stored, actual = stored_crc(data), crc_of(bytes(data[4:]))
+    stored, actual = stored_crc(data), crc_of(bytes(data[CRC_FROM:]))
     print("crc: stored %08X, computed %08X (%s)" % (stored, actual, "ok" if stored == actual else "MISMATCH"))
     if len(data) < SLOTS_OFFSET + SLOT_COUNT * SLOT_SIZE:
         print("file too short for the 9 saved games")
@@ -168,8 +181,8 @@ def cmd_verify(args):
     problems = []
     if not check_size(data):
         problems.append("size %d, expected %d" % (len(data), FILE_SIZE))
-    elif stored_crc(data) != crc_of(bytes(data[4:])):
-        problems.append("CRC mismatch (stored %08X, computed %08X)" % (stored_crc(data), crc_of(bytes(data[4:]))))
+    elif stored_crc(data) != crc_of(bytes(data[CRC_FROM:])):
+        problems.append("CRC mismatch (stored %08X, computed %08X)" % (stored_crc(data), crc_of(bytes(data[CRC_FROM:]))))
     if check_size(data):
         for i in range(SLOT_COUNT):
             if not slot_used(data, i) and not slot_is_blank(data, i):
@@ -186,7 +199,7 @@ def cmd_fix_crc(args):
     if not check_size(data):
         print("refusing: size %d, expected %d" % (len(data), FILE_SIZE))
         return 1
-    if stored_crc(data) == crc_of(bytes(data[4:])):
+    if stored_crc(data) == crc_of(bytes(data[CRC_FROM:])):
         print("crc already correct, nothing written")
         return 0
     set_crc(data)
@@ -214,9 +227,12 @@ def cmd_delete(args):
 # The save's parts, by the loader 0x1A6BC0 (docs/research/2026-12-12-save-manager.md): file range, where the game keeps it.
 PARTS = (
     ("crc", 0x0000, 0x0004),
-    ("header", 0x0004, 0x0044),       # 0x40 bytes, a 512-bit table at RAM 0x5E8580
-    ("options", 0x0044, 0x06A4),      # 0x660 bytes at RAM 0x5C3F80: sound volumes, output, brightness, camera
-    ("world", 0x06A4, SLOTS_OFFSET),  # 0xC84 bytes at RAM 0x5C9010: the unlock lists are built from it
+    # from config/save_format.json: the header (0x40 bytes, a 512-bit table at RAM 0x5E8580), the options (0x660 bytes at
+    # RAM 0x5C3F80: sound volumes, output, brightness, camera) and the world (0xC84 bytes at RAM 0x5C9010: the unlock
+    # lists are built from it)
+    ("header", FORMAT["parts"][0][1], FORMAT["parts"][0][1] + FORMAT["parts"][0][2]),
+    ("options", FORMAT["parts"][1][1], FORMAT["parts"][1][1] + FORMAT["parts"][1][2]),
+    ("world", FORMAT["parts"][2][1], FORMAT["parts"][2][1] + FORMAT["parts"][2][2]),
     ("slots", SLOTS_OFFSET, SLOTS_OFFSET + SLOT_COUNT * SLOT_SIZE),
     ("tail", SLOTS_OFFSET + SLOT_COUNT * SLOT_SIZE, FILE_SIZE),
 )

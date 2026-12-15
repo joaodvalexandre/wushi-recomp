@@ -1,0 +1,15 @@
+{
+  "_comment": "The layout of the game's save file BESLES-53524: the one description tools/save_tool.py reads and launcher/src/save_format.h (kMksmSaveFormat) repeats; tools/tests checks that they agree. Offsets and sizes are decimal bytes.",
+  "file_size": 198876,
+  "crc_covers_from": 4,
+  "slots_offset": 4904,
+  "slot_size": 21552,
+  "slot_count": 9,
+  "slot": {"used": 132, "coop": 136, "map": 200, "player": 204, "empty_mark": 216, "progress": 220, "experience": 19364},
+  "slot_file_header": 16,
+  "sound": {"music": 72, "effects": 76, "speech": 80, "output": 84},
+  "parts": [["Header", 4, 64], ["Options", 68, 1632], ["World data (unlocks)", 1700, 3204]],
+  "room_table": 5116512,
+  "room_name_offset": 28,
+  "characters": ["Liu Kang", "Kung Lao"]
+}
