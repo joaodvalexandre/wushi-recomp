@@ -145,16 +145,49 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 
 ## 4. Game modes and content
 
-- [ ] **Online mode** (added 2026-12-09, the user's request) - new, research first, large. The PS2 game has no
-  online play, so everything is new. Ko-op (two players, same campaign) is the natural first target, Versus
-  second. Two designs to weigh: (a) **input-sync / rollback**: both machines run the whole game and exchange only
-  pad inputs (lockstep or rollback netplay); needs a deterministic simulation (the game's fixed step per
-  frame helps; the RNG, the threads of the runtime, the IOP thread and the GS/VIF worker threads must not change
-  the result) and savestates of the EE, VU and IOP RAM for the rollback; (b) **host-client**: one machine runs the
-  game and streams the picture and sound (latency, bandwidth, no determinism needed). Also needed: NAT traversal
-  or relays, lobby and invite codes (a Steam or Discord integration could carry them), desync detection with
-  checksums of RAM per frame, and a spectator-free first version limited to friends. Step one: measure whether two
-  instances fed identical inputs stay identical for minutes (determinism test), which decides between (a) and (b).
+- [ ] **Online mode** (added 2026-12-09, the user's request; options brainstormed 2026-12-15) - new, research first,
+  large. The PS2 game has no online play, so everything is new. Ko-op (two players, same campaign) is the natural
+  first target, Versus second. Nothing is decided; the options below are for the user to weigh.
+  - **Designs.**
+    1. **Lockstep input sync**: both machines run the whole game; each frame's pad input is sent to the other side,
+       played a few frames later on both (a fixed input delay), and a machine waits when the other's input is late.
+       The simplest netplay; a beat 'em up like Ko-op tolerates the delay. Needs a deterministic simulation.
+    2. **Rollback** (GGPO-style): the remote input is guessed, and on a wrong guess the game goes back to a saved
+       state and runs the missed frames again within one frame. Feels the best (Versus), but needs fast save states
+       of the EE, VU and IOP memory and the GS state every frame, re-runs that draw only the last frame and play no
+       sound twice, and determinism too. The hardest option with the runtime's threads and renderer.
+    3. **Host streaming**: one machine runs the game and streams its picture and sound (a hardware video encoder);
+       the friend only sends a pad. No determinism, works for every mode, but adds the stream's latency and needs
+       upload bandwidth. A streaming tool (Parsec and similar) already does this with no code: useful to try Ko-op
+       online today, and a built-in version mainly saves the friend installing anything.
+    4. **Game-state sync**: send only the game's own state (fighters, enemies, health) and run each side's part.
+       Fully game-specific and very large; listed only for completeness, not recommended.
+  - **Where the code goes.** The PS2Recomp fork (generic, useful to any game): a deterministic mode, the input
+    exchange (the remote pad enters where the pad script does, the override state of `patches/0081`), the
+    connection, desync checks (a checksum of guest RAM per frame), save states (rollback) and the streaming option.
+    The game module and launcher (MKSM): when online play is allowed (Ko-op, then Versus) and how Player 2 joins,
+    the same starting state on both machines (save, settings, language), which RAM to checksum (game state, not
+    buffers), any game randomness to seed alike, the in-game messages ("Waiting for Player 2", disconnects), and
+    the launcher's lobby page.
+  - **Determinism blockers to check** (the runtime follows the host clock on purpose today): the EE clock catching
+    up with the host (`patches/0005`), the IOP on the host clock (`0062`), the worker threads (VIF1/VU1 `0059`, the
+    GS thread `0047`/`0114`, the IOP thread `0062`), disc read completion times, sound callbacks, reads of the host
+    clock by the game (time, random seeds), and skipped or doubled frames when the host is slow. A netplay mode
+    would step all of them on the game's frame instead.
+  - **Connection options.** Direct (UPnP or hole punching, fails behind some routers); a relay for when direct
+    fails (needs hosting: a small server, a VPS or the user's Raspberry Pi; a Vercel function cannot hold the
+    connection); a small signalling service for invite codes (could live on Vercel). Invites: a code in the
+    launcher's lobby page, or Discord's "Ask to join" if its Rich Presence still offers it. Steam's networking and
+    relays need a Steamworks app ID, which a fan port does not have.
+  - **Session rules to decide.** Both players need the same build, disc version and gameplay settings (checked
+    when joining); the host's saved game is sent to the friend; loading screens and the pause menu wait for both;
+    a disconnect returns both to the menu (or the host keeps playing alone); no voice chat (Discord does it);
+    spectators later.
+  - **Order (suggested).** 1. The determinism test: two instances fed identical inputs by the pad script, worker
+    threads off (`PS2X_IOP_THREAD=0`, `PS2X_VIF1_THREAD=0`, `PS2X_GS_THREAD=0`), a RAM checksum compared every
+    frame for minutes; also time a save and restore of the guest memories (decides whether rollback is possible).
+    2. If it holds: lockstep Ko-op, direct connection and an invite code. 3. A relay. 4. Rollback for Versus.
+    If determinism cannot be reached: host streaming.
 - [ ] **Nine-level Survival Mode** (single player or Ko-op, shared difficulty) - new; the survival maps exist in the
   room table (area 5: Survival 2 to 32). Game Mode > Survival Mode, single player or Ko-op, a fighter from
   the unlocked Versus ones, then the difficulty; the framed rules are confirmed inside Level 1. It starts locked: a
