@@ -33,9 +33,9 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
 | `tools/return_targets.py` | lists the return addresses of calls that fall inside another function without a resume point (run after a build; fix with an entry point in `config/recomp.toml`) |
 | `tools/vif1_dump.py` | decodes a recording of raw VIF1 data (the `MKVD` format): the commands, a summary, and the UNPACKs between program launches (`--launches`) |
 | `tools/gs_dump.py` | decodes a `MKSM_GS_DUMP` recording: the uploads and the draw batches of a frame with their GS state, the mipmap state (`--mip`), the vertices of a batch (`--verts`), and as pictures the textures (`--textures`) and the buffers drawn into (`--targets`) |
-| `config/vu1_images.txt` | the game's VU1 program images for `tools/vu1gen`: ELF addresses, hashes, entry points (addresses only) |
-| `config/vu0_images.txt` | the game's VU0 microprogram image for `tools/vu1gen` (assembled from ELF pieces), its hash and VCALLMS entries (addresses only) |
-| `tools/vu1gen/` | ahead-of-time translator of the game's VU1 programs: generator, runtime helpers, `vu1difftest` against upstream's interpreter. `scripts\build.cmd` translates the images from the ELF during the build (into the build folder, never committed) and links them into the runner; state, commands and measurements in its `PROGRESS.md` |
+| `config/vu1_images.txt` | the game's VU1 program images for `ps2xVuTranslator` (`patches/0125`): ELF addresses, hashes, entry points (addresses only) |
+| `config/vu0_images.txt` | the game's VU0 microprogram image for `ps2xVuTranslator` (assembled from ELF pieces), its hash and VCALLMS entries (addresses only) |
+| `PS2Recomp/ps2xVuTranslator/` (`patches/0125`) | ahead-of-time translator of the game's VU1 and VU0 programs as a component of the runtime: generator, runtime helpers, the glue `ps2xInstallVuTranslation` (`MKSM_VU1*`/`MKSM_VU0*` are copied to `PS2X_VU1*`/`PS2X_VU0*` by `src/z_settings.cpp`), `vu1difftest` against upstream's interpreter, `vu1n_tests` and `vu1n_glue_tests`; the build calls `ps2x_add_vu_translation`. `scripts\build.cmd` translates the images from the ELF during the build (into the build folder, never committed) and links them into the runner; state, commands and measurements in `tools/vu1gen/PROGRESS.md` (with `devbuild.cmd` and `selftest/`, which stay here) |
 
 ## Rules
 
@@ -88,12 +88,12 @@ scripts and the research log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and
    closes the notice). Diagnostics
    of the override module (`MKSM_TRACE_*`, `MKSM_PROFILE`, `MKSM_PROFILE_THREAD=<thread name>` with `MKSM_PROFILE=host`, `MKSM_PAD_SCRIPT`) are described in `docs/MKSM.md`.
    The game runs in its own NTSC mode, 60 frames a second (`MKSM_VIDEO=pal` keeps the disc's PAL mode, 50 Hz).
-   The VU1 microcode runs translated to C++ (`src/vu1_runtime.cpp`, `tools/vu1gen`): `MKSM_VU1=0` runs upstream's
+   The VU1 microcode runs translated to C++ (the glue of `patches/0125`, `PS2Recomp/ps2xVuTranslator`): `MKSM_VU1=0` runs upstream's
    interpreter instead, `MKSM_VU1=verify` runs the interpreter and compares the translation with it on every launch,
    `MKSM_VU1=verify:<n>` runs the translation and checks one launch in n against a second interpreter at full speed
    (`[mksm-vu1]` lines; `MKSM_VU1_DUMP=<folder>` saves the launches that differ for `vu1difftest`,
    `MKSM_VU1_STATS=1` prints the launch counts every 10 s).
-   The VU0 microprograms (VCALLMS) run translated too (`src/vu0_runtime.cpp`, `patches/0054`): `MKSM_VU0=0`,
+   The VU0 microprograms (VCALLMS) run translated too (`ps2xVuTranslator/glue`, `patches/0054`): `MKSM_VU0=0`,
    `MKSM_VU0=verify`, `MKSM_VU0=verify:<n>` and `MKSM_VU0_STATS=1` work as their VU1 counterparts (`[mksm-vu0]` lines).
    `MKSM_VU0_IMAGE_DIR=<folder>` saves any VU0 micro memory that is not translated, to add it to `config/vu0_images.txt`.
    `MKSM_TRACE_ROOM=1` logs every room change (`[mksm-room]`: map number, area, name; the room watcher itself always runs, for the HD pictures).

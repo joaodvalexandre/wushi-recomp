@@ -1,3 +1,28 @@
+# Cloud notes - 2026-12-15, task 45 (the VU translator into the runtime tree)
+
+Branch `cloud/2026-12-15-vu-translator-component`, stacked on `cloud/2026-12-15-bringup-diagnostics` (which is stacked on
+`cloud/2026-12-15-load-waits`): the three patches 0123, 0124, 0125 apply in order, and the repository files
+(`src/z_settings.cpp`, `src/mksm_overrides.cpp`, docs) were edited on top of each other. Merge in that order.
+
+## Done
+- `patches/0125-vu-translator.patch`: `PS2Recomp/ps2xVuTranslator/` (steps 1 to 3 of the research note's "Order of work").
+- `src/vu1_runtime.cpp`, `src/vu0_runtime.cpp`, `tools/vu1gen/{src,runtime,tests,difftest,cmake}` removed; the game calls
+  `ps2xInstallVuTranslation`; aliases in `src/z_settings.cpp`; `scripts/build.ps1`, `scripts/linux-tests.sh`, `AGENTS.md` updated.
+- `vu1n_tests` and `vu1n_glue_tests` pass on Linux; `ps2x_tests` 591/591.
+
+## Verify on Windows (nothing of the game's build was run here)
+1. `scripts\build.cmd` (full: the patch is applied, `vu1gen` runs on the ELF, the runner links `vu1n_programs`, `vu1n_runtime`,
+   `ps2x_vu_glue`). The unity batches of the runner shift (two files left `src\`): expect a full recompile of the generated code once.
+2. `scripts\build.cmd -Tests` runs `vu1n_tests` and `vu1n_glue_tests`.
+3. `set MKSM_VU1_STATS=1`, `set MKSM_VU0_STATS=1`, run a room: `[ps2x-vu1] last 10 s: N launches translated` and
+   `[ps2x-vu0] ...` lines with the same counts as before the change (docs/MKSM.md has the earlier numbers) and the same frame rate.
+4. `set MKSM_VU1=verify:20`: `[ps2x-vu1]` lines with `0 differ`.
+5. `vu1difftest` from `tools\vu1gen\devbuild.cmd` (it now configures with the component's hook and the images files).
+Risk: the link line and the include path of `ps2_vu_translated.h` come from CMake that only Windows exercises.
+
+## Board
+No board change.
+
 # Cloud notes - 2026-12-15, task 44 (bring-up diagnostics into the runtime)
 
 Branch `cloud/2026-12-15-bringup-diagnostics`, from `cloud/2026-12-15-load-waits` (it needs that branch's `patches/0123`:

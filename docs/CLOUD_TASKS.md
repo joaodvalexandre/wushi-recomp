@@ -533,7 +533,7 @@ and up are free.
    the watch list parser, the profile's sample buckets), keep the `MKSM_*` names as aliases copied by
    `src/z_settings.cpp`, keep the override module's behaviour; list what moved in `docs/cloud-notes.md` for the
    Windows check. Starts from `vu1-native`.
-45. [ ] **The VU translator into the fork's tree, steps 1 to 3** (`docs/research/2026-12-14-vu-translator-upstream.md`,
+45. [x] **The VU translator into the fork's tree, steps 1 to 3** (`docs/research/2026-12-14-vu-translator-upstream.md`,
    "Order of work"). As patches (never a push to the fork): the component under `ps2xVuTranslator/` with
    `ps2x_add_vu_translation`, `ps2_vu_translated.cpp` with `ps2xInstallVuTranslation` and the `PS2X_*` names (a test
    with a fake program table and micro memory), the `MKSM_VU1*`/`MKSM_VU0*` aliases in `src/z_settings.cpp`, and

@@ -43,12 +43,16 @@ cmake -S "$rec" -B "$bld" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPS2X_BUILD_STUDI
   -DPS2X_ENABLE_LTO=OFF -DPS2X_GS_BACKEND=CPU -DPS2X_IOP_BUILD_TESTS=ON \
   -DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=OFF -DFETCHCONTENT_SOURCE_DIR_RAYLIB="$work/raylib" \
   -DOPENGL_INCLUDE_DIR="$work/stub/inc" -DCMAKE_CXX_FLAGS=-msse4.1 -DCMAKE_C_FLAGS=-msse4.1 \
-  -DCMAKE_EXE_LINKER_FLAGS="-L$work/stub/lib"
-cmake --build "$bld" -j"$jobs" --target ps2x_tests ps2_iop_emulator_tests ps2_iop_import_tests ps2_iop_spu2_tests
+  -DCMAKE_EXE_LINKER_FLAGS="-L$work/stub/lib" \
+  -DCMAKE_PROJECT_PS2Runtime_INCLUDE="$rec/ps2xVuTranslator/cmake/ps2recomp.cmake" \
+  -DPS2X_VU1_IMAGES_FILE="$repo/config/vu1_images.txt" -DPS2X_VU0_IMAGES_FILE="$repo/config/vu0_images.txt"
+cmake --build "$bld" -j"$jobs" --target ps2x_tests ps2_iop_emulator_tests ps2_iop_import_tests ps2_iop_spu2_tests vu1n_glue_tests
 
-# 5b. the VU translator (tools/vu1gen) as a project of its own: the generator and its unit tests need nothing but a C++20
-#     compiler (docs/research/2026-12-14-vu-translator-upstream.md)
-cmake -S "$repo/tools/vu1gen" -B "$work/vu1gen" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+# 5b. the VU translator (PS2Recomp/ps2xVuTranslator, patches/0125) as a project of its own: the generator and its unit
+#     tests need nothing but a C++20 compiler (docs/research/2026-12-14-vu-translator-upstream.md); the game's images
+#     files add the tests of their contents
+cmake -S "$rec/ps2xVuTranslator" -B "$work/vu1gen" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DPS2X_VU1_IMAGES_FILE="$repo/config/vu1_images.txt" -DPS2X_VU0_IMAGES_FILE="$repo/config/vu0_images.txt" >/dev/null
 cmake --build "$work/vu1gen" -j"$jobs" >/dev/null
 
 # 6. run: ps2x_tests must run from the PS2Recomp directory (one test reads a header by relative path)
@@ -57,6 +61,7 @@ for t in ps2xIOP/ps2_iop_emulator_tests ps2xIOP/ps2_iop_import_tests ps2xIOP/ps2
   "$bld/$t" >"$work/$(basename "$t").log" 2>&1 && echo "PASS $t" || { echo "FAIL $t"; status=1; }
 done
 "$work/vu1gen/vu1gen/vu1n_tests" >"$work/vu1n_tests.log" 2>&1 && echo "PASS vu1n_tests" || { echo "FAIL vu1n_tests"; status=1; }
+"$bld/vu1gen/vu1n_glue_tests" >"$work/vu1n_glue_tests.log" 2>&1 && echo "PASS vu1n_glue_tests" || { echo "FAIL vu1n_glue_tests"; status=1; }
 (cd "$rec" && "$bld/ps2xTest/ps2x_tests" >"$work/ps2x_tests.log" 2>&1) || true
 tail -5 "$work/ps2x_tests.log" | grep -E "Passed|Failed" || true
 grep -a "Failed\]" "$work/ps2x_tests.log" || true

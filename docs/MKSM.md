@@ -3704,3 +3704,21 @@ names are copied by `z_settings.cpp`; the log tags are now `[ps2x-calls]`, `[ps2
 parsers, the backtrace scan on a synthetic RAM, the profile buckets. Not compiled here: the game module (needs the
 game's generated code and Windows) and the Windows host profiler (copied unchanged apart from the names).
 Changes of behaviour: the guest profile lists threads in id order and skips a report when no sample matched.
+
+
+## 2026-12-15 (cloud): the VU translator into the runtime tree (`patches/0125`, task 45)
+
+`tools/vu1gen` (generator, runtime helpers, tests, difftest, CMake) and the glue `src/vu1_runtime.cpp` and
+`src/vu0_runtime.cpp` moved into `PS2Recomp/ps2xVuTranslator/` as a patch (about 12,300 lines, a copy with the
+`MKSM`/`mksm` names changed to `PS2X`/`ps2x`): `ps2x_add_vu_translation(<runner> ELF .. VU1_IMAGES .. VU0_IMAGES ..)`
+(`cmake/translation.cmake`), `glue/ps2_vu_translated.h` (`ps2xInstallVuTranslation`, and `ps2xInstallVu1`/`Vu0`),
+`PS2X_VU1`, `PS2X_VU0`, `PS2X_VU1_DUMP`, `PS2X_VU1_STATS`, `PS2X_VU0_STATS`, `PS2X_VU0_IMAGE_DIR`, tags `[ps2x-vu1]` and
+`[ps2x-vu0]`. The `MKSM_VU*` names are aliased by `src/z_settings.cpp`; `scripts/build.ps1` passes the new cache variables
+(`PS2X_VU_ELF`, `PS2X_VU1_IMAGES_FILE`, `PS2X_VU0_IMAGES_FILE`) and the hook from the patched tree; the images files and the
+research log (`tools/vu1gen/PROGRESS.md`, `devbuild.cmd`, `selftest/`) stay in this repository. The tests of the game's
+own images files (hashes, entry counts) run only when the build passes the files. The glue is a library of its own
+(`ps2x_vu_glue`, linked by the runner), not part of `ps2_runtime`: the runtime needs no generated table to link.
+Verified on Linux: `vu1n_tests` (standalone build, with the game's images files) and the new `vu1n_glue_tests` (the glue
+with a fake program table and micro memory: translated launch, non-entry and unknown image go to the interpreter,
+`PS2X_VU1=0`) pass; `ps2x_tests` 591/591. Not verified: the game's build and run, the speed, `vu1difftest` (it needs the
+ELF and Windows). One behaviour added: installing the glue again resets its cached program choice.

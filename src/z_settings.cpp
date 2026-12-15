@@ -181,7 +181,14 @@ namespace mksm_settings
                                                       {"MKSM_TRACE_SUMMARY", "PS2X_TRACE_SUMMARY"},
                                                       {"MKSM_TRACE_WATCH", "PS2X_TRACE_WATCH"},
                                                       {"MKSM_PROFILE", "PS2X_PROFILE"},
-                                                      {"MKSM_PROFILE_THREAD", "PS2X_PROFILE_THREAD"}};
+                                                      {"MKSM_PROFILE_THREAD", "PS2X_PROFILE_THREAD"},
+                                                      // the VU translation (patches/0125, ps2xVuTranslator/glue)
+                                                      {"MKSM_VU1", "PS2X_VU1"},
+                                                      {"MKSM_VU1_DUMP", "PS2X_VU1_DUMP"},
+                                                      {"MKSM_VU1_STATS", "PS2X_VU1_STATS"},
+                                                      {"MKSM_VU0", "PS2X_VU0"},
+                                                      {"MKSM_VU0_STATS", "PS2X_VU0_STATS"},
+                                                      {"MKSM_VU0_IMAGE_DIR", "PS2X_VU0_IMAGE_DIR"}};
             for (const auto &alias : kAliases)
             {
                 const char *old = std::getenv(alias[0]);
