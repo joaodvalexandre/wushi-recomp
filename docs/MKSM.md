@@ -3748,3 +3748,15 @@ capstone is imported only when needed). The five `tools/*.py` of this repository
 with MKSM's defaults (`game/SLES_535.24`, prefix `mksm_ptr_`, `config/recomp.toml`, the MKGD/MKVD magics);
 `tools/tests/test_tool_wrappers.py` checks the arguments they build. Verified on Linux: the new tool tests (16) pass; the
 wrapper end-to-end test runs in the patched tree. Not verified: the tools on the real ELF and a real generated runner (Windows).
+
+## 2026-12-16 (Windows): the cloud tasks 43-47 merged, built and run
+
+The five stacked branches `cloud/2026-12-15-*` (load-waits, bringup-diagnostics, vu-translator-component, save-format,
+dump-tools) merged into `hd-textures` without conflicts. `scripts\build.cmd -Tests`: the build passed (the whole
+game recompiled once, as expected after two files left `src\`), `ps2x_tests` 588 passed and 0 failed, the IOP suites,
+`vu1n_tests` (44 cases, 2172 checks) and `vu1n_glue_tests` (4 cases) with no failure, `launcher_tests` 418 checks, 0
+failed. A run of the room pass (new game, then Wu Shi Maps 01 and 03 to 09 by Map Select, `MKSM_DEBUG_MENU=1`,
+`PS2X_TRACE_WAITS=1`): both translators installed (`[ps2x-vu1] VU1 programs translated: small, front, game, cut,
+gametail`, `[ps2x-vu0] ... scene, scene2`), every room loaded, no crash, 668 `[ps2x-waits]` lines. The frame rates and
+load times of that run are not valid: another program used the GPU at the same time (40-50 frames a second in rooms
+that hold 60). The timing of `PS2X_IOP_WAKE=1` against the 4-6 s room changes is still to be measured.
