@@ -3633,7 +3633,7 @@ namespace
             writeU32(rdram, points + i * 8u, static_cast<uint32_t>(corners[i][0]));
             writeU32(rdram, points + i * 8u + 4u, static_cast<uint32_t>(corners[i][1]));
         }
-        writeU32(rdram, colour, 0x80202020u); // r, g, b = 0x20 (dark grey), a = 0x80 (opaque)
+        writeU32(rdram, colour, 0x800F0F0Fu); // r, g, b = 0x0F (#0F0F0F, the user's choice), a = 0x80 (opaque)
         // the clips' 2D state: the matrix (6 floats at 0x4F45D0) and the colour factors (multiply, add per channel,
         // 8 floats after it), kept and set to none around the shape
         constexpr uint32_t kShapeState = 0x004F45D0u, kShapeStateWords = 14u;
