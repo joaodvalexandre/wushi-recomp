@@ -1,3 +1,21 @@
+# Cloud notes - 2026-12-16, severing PS2Recomp (owner's request, after task 48)
+
+Fork branch `cloud/2026-12-16-standalone` (joaodvalexandre/PS2Recomp): task 48's commit, 13 upstream commits cherry-picked
+(`-x`), the Android/PS Vita/Studio parts removed at the top level, `UPSTREAM.md`. It has no `patches/`: the series is in its
+tree. Linux: `ps2x_tests` 604/604, the three IOP suites and `vu1n_glue_tests` pass (built from the checkout directly).
+Plan, the 25 upstream commits one by one and the cleanup backlog: `docs/research/2026-12-16-sever-from-upstream.md`.
+
+Nothing in the game repository changed for this (it still builds from the submodule plus `patches/`). The upstream
+commits that overlap our work (`ccc1655`, the thread and DMA ones) were not taken: they need hand ports.
+
+## Owner decisions needed
+1. The new repository's name, and creating it (this session cannot create one). Then push this branch as its first commit.
+2. When the game repository switches its submodule to it (needs `scripts\build.cmd -Reset -Tests` on Windows).
+3. Whether to drop the `// MKSM:` marker after the cut.
+
+## Board
+No board change.
+
 # Cloud notes - 2026-12-16, task 48 (PS2Recomp as a generic toolkit)
 
 Branch `cloud/2026-12-16-generic-toolkit`, from `origin/vu1-native`. Fork branch `cloud/2026-12-16-generic-toolkit`
