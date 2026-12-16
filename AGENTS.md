@@ -23,6 +23,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
 | `tools/missing_targets.py` | a wrapper of the generic tool in `ps2x-toolkit/tools/` with this game's defaults; lists the direct calls and tail jumps whose target has no generated function (run after a build) |
 | `config/save_format.json` | the layout of the save file `BESLES-53524` (sizes, offsets, parts): the one description `tools/save_tool.py` reads and `launcher/src/save_format.h` (`kMksmSaveFormat`, through `GameProfile::saveFormat`) repeats; `tools/tests/test_save_tool.py` compares the two (a game without a `saveFormat` has no Saves and Sound pages in the launcher) |
 | `tools/save_tool.py` | inspects and repairs the save file `BESLES-53524`: `info`, `verify`, `fix-crc`, `delete <n>`, `copy-slot`, `export-slot <save> <n> <file>` and `import-slot <save> <file> <n>` (the launcher's `.mksmslot` files, byte for byte), `backup` (every write makes a `.bak-<time>` copy first, in `saves/backups/`: a file beside the save makes the game call it corrupt); tests in `tools/tests/` (`python -m unittest discover -s tools/tests`) |
+| `tools/pad_routes.txt`, `tools/pad_route.py` | the library of pad script routes for test runs: the presses that reach a place of the game (main menu, Continue, Load Game slot 2 at the statue, the Start menu, the overwrite question, a new game, Raiden's first tutorial band, the main menu's PC Settings), with includes; `python tools/pad_route.py <route> [presses...] [--delay s]` prints the `MKSM_PAD_SCRIPT` value, `--list` the routes; tests in `tools/tests/` |
 | `tools/text_pack.py` | checks a text pack (`check <pack> [--base <template>]`) and lists changed ids between two templates (`diff`); tests in `tools/tests/` (`python -m unittest discover -s tools/tests`) |
 | `src/menu_mouse.h` | the mouse in the menus: the pointer in the game's canvas, the label rows, the driver that turns hovers, clicks and the wheel into pad presses; no Windows dependencies; included by `mksm_overrides.cpp`; tested by `tools/tests/menu_mouse_test.cpp` (`g++ -std=c++17 -I src -I ps2x-toolkit/ps2xRuntime/include tools/tests/menu_mouse_test.cpp`) |
 | `src/text_pack.h` | the text pack parser (decode/encode of a value, `parseTextPack`), no Windows dependencies; included by `mksm_overrides.cpp`; tested on Linux by `tools/tests/text_pack_test.cpp` (`g++ -std=c++17 -I src tools/tests/text_pack_test.cpp`) |
@@ -146,7 +147,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence. Diagnostics from the cloud
    runs: `PS2X_TRACE_GUEST_WRITES=1` (what wrote near a bad branch target), `PS2X_TRACE_EE_TRANSFERS=1`
    (the EE's thread-switch unwinds a second).
-   To reach 3D without touching the keyboard (with `MKSM_SKIP_MOVIES=1`):
+   The routes to the places tests need are kept in `tools/pad_routes.txt` (`tools/pad_route.py`); add a route there
+   when a new one is found. To reach 3D without touching the keyboard (with `MKSM_SKIP_MOVIES=1`):
    `MKSM_PAD_SCRIPT=6:cross,9:cross,16.5:start,19.5:cross,22.5:cross,26:cross,29.5:cross` (seconds and buttons)
    loaded the first level at 30 s and started its opening cutscene at 42 s; on 2026-12-09 the title screen came
    later than 16.5 s and the script missed it (the save-load script of 2026-12-07 in `docs/MKSM.md` presses Start

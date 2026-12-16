@@ -117,7 +117,8 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   a controls page in the game's own menus, the sticks on keys, the mouse.
 - [ ] **Button prompts of the player's own controls** (added 2026-12-13, the user's request) - part (2026-12-13:
   key names on the keyboard, Xbox names on other pads, `patches/0100`, `controls.prompts`; 2026-12-14: icon pictures
-  on the large font and the HUD atlas, `patches/0101`; 2026-12-17: the normal font's page (the Start menu's lists); left: a check in play; earlier note: icon pictures, the
+  on the large font and the HUD atlas, `patches/0101`; 2026-12-17: the normal font's page (the Start menu's lists); seen in play 2026-12-17: Raiden's first tutorial band with
+  Xbox icons and with keycaps; left: the HUD atlas's prompts in play (the "Activate" prompt, fatalities); earlier note: icon pictures, the
   Xbox version's from a player's copy, keycaps for the keyboard in the same style). The icons in the
   game's text and HUD (Cross, R2 Activate, the pause menu's footer) show the controller in use (Xbox or PlayStation
   icons) or, on the keyboard, the bound key's name. Research: docs/research/2026-12-13-ingame-messages-and-prompts.md; the icons (Julio Cacko's

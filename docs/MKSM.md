@@ -4060,3 +4060,16 @@ translations. So the stretched layout is now anchor mode only, as its text: in t
 in the box, like the rest of play's 2D. The character of the Moves page is 3D, drawn with the wide view's projection,
 whose x scale is the box's, so it stays in its panel. Checked at 16:9 with the window maximized: the Moves page (the
 categories, the Specials list, back, Main, Moves again), frame, tabs, text and character in the box (shots).
+
+### The prompts in play and the pad route library (2026-12-17)
+
+Raiden's first tutorial band (route `tutorial_band`, the paraLLEl-GS backend for the texture overlays): with
+`MKSM_PROMPTS=xbox` the four lines read X Quick attacks, Y Launching attacks, B Power attacks, RT Throws, and the
+continue prompt A (the PS2's Square, Triangle, Circle, R2 and Cross by their places); with `MKSM_PROMPTS=keyboard` the
+keycaps Z, V, C, Shift and X, the default bindings (shots at 88 s). Not seen yet: the HUD atlas's prompts in play.
+
+The pad scripts that reach the places tests need are now one library, `tools/pad_routes.txt` (a route per line, `@name`
+includes another), printed by `tools/pad_route.py <route> [presses...] [--delay s]` (tests in
+`tools/tests/test_pad_route.py`). The routes are the ones measured in this log: main menu, Continue, Load Game slot 2
+(Wu Shi Map 06 at the statue), the Start menu, the statue's overwrite question and save, a new game, the tutorial band,
+the main menu's Options and PC Settings pages.

@@ -1,0 +1,22 @@
+# Pad script routes: the presses that bring a test run to a place of the game, for MKSM_PAD_SCRIPT
+# (PS2X_PAD_SCRIPT). tools/pad_route.py <name> [presses...] prints one, its includes expanded.
+#
+# A line is "name = presses  # what it reaches". The presses are the pad script's own: <seconds>:<button>[:<hold>][@2]
+# (left stick lleft/lright/lup/ldown, hold in seconds; @2 the second pad port), separated by commas, in time order;
+# "@name" puts another route's presses there.
+#
+# The times were measured with MKSM_SKIP_MOVIES=1, without MKSM_BOOT_MESSAGES, with a save file whose slots are used
+# (the main menu then starts on Continue; its rows: Continue, Single Player, Ko-op, Versus Mode, Load Game, Options,
+# Kontent, Quit Game). The title can come a few seconds late: pad_route.py --delay <seconds> moves every press.
+# A route that plays writes the save file (new game, the statue): back game\mc0 up and restore it.
+
+main_menu = 22:start  # the title's Start: the main menu at about 24 s, on Continue
+continue = @main_menu,26:cross  # Continue: the last played room (continue.txt), in play at about 45 s
+load_game_slot2 = @main_menu,26:down,26.6:down,27.2:down,27.8:down,29:cross,40:down,42:cross,45:down,47:cross  # Load Game, slot 2 of the test save: Wu Shi Map 06 at the statue
+start_menu = @load_game_slot2,60:start  # the Start menu (Main and Moves tabs) in Wu Shi Map 06
+statue_overwrite = @load_game_slot2,75:r2:0.15,83:cross:0.15  # the statue's Save Game, then the overwrite question (Yes/No)
+statue_save = @statue_overwrite,87:left:0.08,89:cross:0.15  # Yes: the save written at about 89 s
+new_game = @main_menu,26:down,27:cross,31:cross,35:cross,39:cross,43:cross  # Single Player, Liu Kang: the opening cutscene at 48-60 s, in play at about 64 s
+tutorial_band = @new_game,62:start,66:lright:1.7,67.8:ldown:0.5,68.4:lright:0.6,69.2:ldown:0.4,69.8:lleft:0.6  # the blue dragon coin of Wu Shi Map 01: Raiden's first band at about 83 s (prompt icons)
+fe_options = @main_menu,26:down,26.6:down,27.2:down,27.8:down,28.4:down,30:cross  # the main menu's Options page
+fe_pc_settings = @fe_options,34:down,34.6:down,35.2:down,36.5:cross  # its PC Settings page at about 38 s (Up wraps to the last row)
