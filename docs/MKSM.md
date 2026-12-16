@@ -3871,3 +3871,24 @@ Verified (Linux, this session): the toolkit at `809e2e9` builds its test targets
 Not verified: anything on Windows (the paraLLEl-GS build with the renamed hook variable, the game build from the new
 submodule, a run). The 13 upstream fixes were not in the game's build before: a difference in the game after the switch
 may come from one of them.
+
+## 2026-12-17 (Windows): the switch to ps2x-toolkit validated and merged
+
+The branch `cloud/2026-12-16-toolkit-submodule` (toolkit `809e2e9`) built and run in a worktree of its own before the
+merge, against the old build (`PS2Recomp` plus `patches/`) where a comparison was needed:
+
+- `scripts\build.cmd -Reset -Tests`: `ps2x-toolkit at 809e2e9`, no patch applied, the C++ generated again; `ps2x_tests`
+  601/601, the IOP suites, the SPU2 frames 13/13, `vu1n_tests` 2172 checks, `vu1n_glue_tests` 18, `launcher_tests` 418,
+  all passed; the raylib line `stereo output kept in the front speakers`; paraLLEl-GS compiled with the renamed hook.
+- A run (HD textures, sound off): Load Game slot 2 into Wu Shi Map 06, the statue save written (`Sync cmd=6
+  result=198876`, as before), the save list back; 3D, HD textures, the HUD prompt icons right; 60 frames a second but
+  the room load. The save restored byte for byte after the run.
+- A run with sound and movies: no gaps, no missing frames, 60 frames a second after boot; the intro movie plays. The
+  in-game shots of a movie frame are 617x1080: the old build makes them the same (a quirk of `PS2X_SHOT_DIR` during
+  movies, not of the switch).
+- `tools/tests` pass, `tools/ee_disasm.py` disassembles, `tools/missing_targets.py` lists the same one target
+  (`0x46F700`) as the old build. The launcher's paths point at `ps2x-toolkit\out` (not started by hand).
+
+Not checked: the launcher started by hand, two players, a long play. The 13 upstream fixes caused no difference seen.
+Carried over from task 48: the game reads `PS2X_DEINTERLACE` (`MKSM_DEINTERLACE` aliased in `src/z_settings.cpp`).
+

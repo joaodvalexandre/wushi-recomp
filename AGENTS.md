@@ -187,7 +187,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    (`display.fullscreen`, `MKSM_FULLSCREEN=1`; `display.fullscreen_mode`, `MKSM_FULLSCREEN_MODE=borderless|exclusive`, neither kept on top of other windows).
    Function keys do nothing in a player's game (the user, 2026-12-14): only with `MKSM_DEBUG_KEYS=1` (`PS2X_DEBUG_KEYS`) F4 steps through the aspect ratios, F11 switches fullscreen (both saved) and F10 takes or gives back the
    mouse; F1, F2 and F3 need their own diagnostics (`PS2X_DEBUG_PANEL`, `MKSM_SETTINGS_MENU`, `MKSM_FRAME_INFO`).
-   `MKSM_FILTER=nearest` scales with nearest sampling, `MKSM_DEINTERLACE=0` shows the fields one by one.
+   `MKSM_FILTER=nearest` scales with nearest sampling, `PS2X_DEINTERLACE=0` (`MKSM_DEINTERLACE=0` still works) shows the fields one by one.
    `MKSM_MONITOR=<n>` opens the window on monitor n (1 the primary, 2 and up the others from left to right) with its
    console window beside it; `MKSM_VOLUME=<percent>` sets the sound volume (raylib's master volume).
    Keyboard (the default controls): WASD moves (the left stick), IJKL turns the camera (the right

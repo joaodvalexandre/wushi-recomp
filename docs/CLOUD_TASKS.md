@@ -2,7 +2,7 @@
 
 Work queue for the cloud scheduled task "MKSM cloud developer" (started by hand by the owner). The cloud agent has
 the repository but no game files, no Windows and no GPU: it cannot generate the game's code or run the game, only
-build and run PS2Recomp's tests on Linux. Its work is merged into `vu1-native` on Windows after a build and a run of
+build and run ps2x-toolkit's tests on Linux. Its work is merged into `vu1-native` on Windows after a build and a run of
 the game. The rules in `AGENTS.md` apply; this file adds the cloud-specific ones.
 
 ## Rules for a cloud run
@@ -13,18 +13,19 @@ the game. The rules in `AGENTS.md` apply; this file adds the cloud-specific ones
 - Each task on a branch of its own: start it from the latest `origin/vu1-native` (or the base branch the task names)
   as `cloud/<YYYY-MM-DD>-<short-topic>` (add `-2`, `-3` if the name exists). A task that needs an earlier task's work
   starts from that task's branch and says so. Never commit to or merge into `vu1-native`, `hd-textures`, `master`,
-  `pal-restart`, `sound` or `archive/*`. Push only the new branches. On the PS2Recomp fork (`joaodvalexandre/PS2Recomp`)
-  push only `cloud/<YYYY-MM-DD>-<short-topic>` branches, made from the latest `origin/wushi` plus one commit per new or
-  changed patch (`git apply --ignore-whitespace`, named `MKSM patch NNNN-topic: <summary>`), whose tree equals the
-  pinned commit with every patch of the game-repo branch applied (check with a diff of the two trees); say in
-  `docs/cloud-notes.md` which fork branch matches which game-repo branch. Never push to the fork's `main` or `wushi`,
-  never force-push, never open pull requests upstream: the owner fast-forwards `wushi` on Windows.
-- A change to PS2Recomp is a patch in `patches/` (next free number, `NNNN-topic.patch`; two tasks of the same session
-  take different numbers), as small as possible, marked `// MKSM:`, with a regression test in `ps2xTest` or
-  `ps2xIOP/tests`. Build it the way below and run every test: all must pass before the commit. Write the patch as
-  `git -C PS2Recomp diff` of only the files you changed, relative to the tree with all earlier patches applied; the
-  Windows build applies patches with `git apply --ignore-whitespace` and the PS2Recomp sources use CRLF line
-  endings: keep them.
+  `pal-restart`, `sound` or `archive/*`. Push only the new branches. Never force-push.
+- **The toolkit** (since 2026-12-17): the submodule `ps2x-toolkit/` is the owner's own repository
+  `joaodvalexandre/ps2x-toolkit` (private; GPLv3, started from PS2Recomp, see its `UPSTREAM.md`). There are no
+  `patches/` any more: a toolkit change is a normal commit in `ps2x-toolkit`, with a regression test in `ps2xTest`,
+  `ps2xIOP/tests` or the VU translator's tests, all tests passing. Push it there on a branch
+  `cloud/<YYYY-MM-DD>-<short-topic>` (never `master` or `main`), and on the game-repo branch move the submodule to that
+  commit (`git -C ps2x-toolkit checkout <commit>`, `git add ps2x-toolkit`); say in `docs/cloud-notes.md` which toolkit
+  branch goes with which game-repo branch. The owner merges the toolkit branch on Windows after a build and a run.
+  Keep the toolkit generic (any PS2 game): the game's addresses, names and behaviour belong in `src/` here. Keep its
+  sources' CRLF line endings. If the toolkit cannot be attached to the session, do game-repo-only tasks and mark the
+  toolkit ones `[!]` with that reason. Upstream PS2Recomp is not followed: a fix read there is ported by hand as a
+  toolkit commit "ported from upstream <hash>" and listed in `UPSTREAM.md`. The old fork `joaodvalexandre/PS2Recomp`
+  is an archive: never push to it.
 - What cannot be verified without the game stays off by default behind an `MKSM_*` (or `PS2X_*`) toggle, documented.
 - English only. Never add game files, generated code, captures, or GitHub Actions workflows (the owner removed CI
   on purpose: cost).
@@ -41,7 +42,8 @@ the game. The rules in `AGENTS.md` apply; this file adds the cloud-specific ones
 Established by task 1 (run on 2026-12-05, Ubuntu 24.04, g++ 13, 2 cores): **`scripts/linux-tests.sh [workdir]`** does
 all of it. No `apt` is needed (the cloud has no package mirror); what it does and why:
 
-1. Submodule at `$PS2RecompCommit`, `clean -fdq -e out`, all patches with `git apply --ignore-whitespace` (all apply).
+1. The submodule `ps2x-toolkit` at the commit the repository records (`git submodule update --init ps2x-toolkit`; until
+   2026-12-17 this step applied `patches/` on the PS2Recomp submodule).
 2. raylib 5.5 is fetched by the runtime's CMake and wants X11 development headers (RandR, Xinerama). The script clones
    raylib itself, turns its "cannot disable both Wayland and X11" error into a message, and passes
    `-DFETCHCONTENT_SOURCE_DIR_RAYLIB`, `-DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=OFF`: GLFW builds its null platform
@@ -54,7 +56,7 @@ all of it. No `apt` is needed (the cloud has no package mirror); what it does an
 5. Configure with `-DPS2X_GS_BACKEND=CPU -DPS2X_IOP_BUILD_TESTS=ON -DPS2X_BUILD_STUDIO=OFF -DPS2X_ENABLE_LTO=OFF`, build
    `ps2x_tests ps2_iop_emulator_tests ps2_iop_import_tests ps2_iop_spu2_tests`: configure 45 s, build about 2.5 minutes
    (254 objects, Release). Rebuilding after a patch change is incremental.
-6. Run the three IOP suites from anywhere (under a second each) and `ps2x_tests` **from the `PS2Recomp` directory**
+6. Run the three IOP suites from anywhere (under a second each) and `ps2x_tests` **from the `ps2x-toolkit` directory**
    (the test "VU0 macro mappings cover all S1/S2 enums" reads `instructions.h` by a relative path, and fails elsewhere).
    `ps2_iop_compatibility_tests` exists in `ps2xIOP/CMakeLists.txt` but is not built by the script (not in the
    Windows build either).
@@ -564,7 +566,8 @@ loads, `PS2X_LOAD_TURBO`) and `0128` (`PS2X_MC_DELAY`, slows every memory card c
 `src/mksm_overrides.cpp`. The fork's branch `wushi` is the pinned upstream commit plus one commit per patch through
 `0128` (made on Windows). Patch numbers: `0129` and up are free.
 
-48. [ ] **PS2Recomp as a generic PS2 toolkit (the owner's choice, 2026-12-16).** The fork (`joaodvalexandre/PS2Recomp`,
+48. [x] (done 2026-12-16 by cloud runs and superseded by the switch to `ps2x-toolkit`, merged 2026-12-17; the
+   `PS2X_DEINTERLACE` alias carried over to `src/`) **PS2Recomp as a generic PS2 toolkit (the owner's choice, 2026-12-16).** The fork (`joaodvalexandre/PS2Recomp`,
    branch `wushi`, made from `patches/`) is to serve any PS2 game, the next recomp included, not only this one. The
    runtime is already nearly generic (no `MKSM_*` variable is read inside PS2Recomp); what is left is naming:
    about 627 lines in 71 files of the patched tree mention MKSM, nearly all the change marker `// MKSM:` (which
@@ -589,3 +592,9 @@ loads, `PS2X_LOAD_TURBO`) and `0128` (`PS2X_MC_DELAY`, slows every memory card c
       (`scripts\build.cmd -Reset -Tests`, then a run to the first level) and the fork branch to fast-forward `wushi`
       to (no force push).
    Starts from `vu1-native`.
+
+### State on 2026-12-17 (Windows)
+
+The game builds on `ps2x-toolkit` (submodule, `master` at `809e2e9`); `patches/` is gone. Validated on Windows before
+the merge: `scripts\build.cmd -Reset -Tests` (every suite passed), a load, a statue save, HD textures, sound with no
+gaps, the movies, the tool wrappers. New tasks below follow the toolkit rule above.

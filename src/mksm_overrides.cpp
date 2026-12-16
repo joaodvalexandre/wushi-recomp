@@ -1634,7 +1634,7 @@ namespace
             ps2_stubs::clearPadOverrideState();
     }
 
-    // MKSM_DEINTERLACE=0 shows the fields of the game's field rendering one by one instead of weaving them into the
+    // PS2X_DEINTERLACE=0 (MKSM_DEINTERLACE=0) shows the fields of the game's field rendering one by one instead of weaving them into the
     // full-height picture (patches/0017, 0019). MKSM_FILTER=nearest scales the picture to the window with nearest
     // sampling instead of bilinear filtering (patches/0019). MKSM_ASPECT=<w>:<h> or "window" sets the aspect the window
     // shows the picture at: 4:3, the TV's, by default (patches/0018); "window" follows the window's shape as it is
@@ -2075,11 +2075,11 @@ namespace
             ps2SetHostSmoothScaling(false);
             std::fprintf(stderr, "[mksm] nearest scaling (MKSM_FILTER=nearest)\n");
         }
-        const char *deinterlace = std::getenv("MKSM_DEINTERLACE");
+        const char *deinterlace = std::getenv("PS2X_DEINTERLACE");
         if (deinterlace && deinterlace[0] == '0')
         {
             runtime.gs().setFieldBlending(false);
-            std::fprintf(stderr, "[mksm] field blending off (MKSM_DEINTERLACE=0)\n");
+            std::fprintf(stderr, "[mksm] field blending off (PS2X_DEINTERLACE=0, MKSM_DEINTERLACE=0)\n");
         }
         const char *setting = std::getenv("MKSM_ASPECT");
         if (!setting || !*setting)
