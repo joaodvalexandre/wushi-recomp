@@ -1,3 +1,19 @@
+# Cloud notes - 2026-12-16, the toolkit's staging branch
+
+`ps2x-toolkit` (private) could not be attached to the cloud session, so its first commit is staged in the PS2Recomp fork:
+branch **`cloud/2026-12-16-toolkit-main`** of `joaodvalexandre/PS2Recomp`, one root commit (`7cd4e0e`, no history), the
+tree of `cloud/2026-12-16-standalone` plus `UPSTREAM.md` (GPLv3 kept, no `patches/`). It is the staging point: cloud runs
+can push further commits to it normally (`cloud/*` is the only name they may push), and the owner moves it to
+`ps2x-toolkit`'s `main` when the repository is attached or from his machine:
+
+    git fetch https://github.com/joaodvalexandre/PS2Recomp cloud/2026-12-16-toolkit-main
+    git push https://github.com/joaodvalexandre/ps2x-toolkit FETCH_HEAD:refs/heads/main
+
+(The same commit is also in `ps2x-toolkit-main.bundle`, sent to the owner.) Until the switch, new toolkit work goes on
+branches `cloud/<date>-<topic>` started from `cloud/2026-12-16-toolkit-main`, as commits of the toolkit itself (no
+patches); the game repository still builds from the submodule plus `patches/`, unchanged. Once `ps2x-toolkit` is
+attached to a session, the branch is pushed there and this staging branch stops being used.
+
 # Cloud notes - 2026-12-16, severing PS2Recomp (owner's request, after task 48)
 
 Fork branch `cloud/2026-12-16-standalone` (joaodvalexandre/PS2Recomp): task 48's commit, 13 upstream commits cherry-picked
