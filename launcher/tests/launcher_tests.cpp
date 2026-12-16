@@ -363,12 +363,12 @@ namespace
 
     void testPaths(const std::filesystem::path &scratch)
     {
-        // a repository: the launcher under PS2Recomp\out\build-launcher, the root up the tree
+        // a repository: the launcher under ps2x-toolkit\out\build-launcher, the root up the tree
         const std::filesystem::path root = scratch / "repo";
         std::filesystem::create_directories(root / "scripts");
-        std::filesystem::create_directories(root / "PS2Recomp" / "out" / "build-launcher");
+        std::filesystem::create_directories(root / "ps2x-toolkit" / "out" / "build-launcher");
         std::ofstream(root / "scripts" / "build.cmd") << "rem";
-        const launcher::Paths paths = launcher::findPaths(root / "PS2Recomp" / "out" / "build-launcher");
+        const launcher::Paths paths = launcher::findPaths(root / "ps2x-toolkit" / "out" / "build-launcher");
         CHECK(paths.root == root);
         CHECK(paths.game == root / "game");
         CHECK(paths.settings == root / "settings.ini");

@@ -1,5 +1,5 @@
 // The game's table of settings (docs/QOL.md, section 1), shared by the game (z_settings.cpp) and the launcher
-// (launcher/). The format (parse, render) and the file handling are PS2Recomp's runtime/ps2_settings_ini.h and
+// (launcher/). The format (parse, render) and the file handling are ps2x-toolkit's runtime/ps2_settings_ini.h and
 // ps2_settings.h (patches/0117); this holds only what is MKSM's. No Windows dependencies: tested by launcher/tests.
 #pragma once
 

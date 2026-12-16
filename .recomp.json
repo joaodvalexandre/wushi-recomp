@@ -11,8 +11,8 @@
   "project": "Wu Shi Recomp - MKSM (PAL), PS2 static recompilation",
   "status": "released",
   "targets": ["Windows"],
-  "toolchain": "PS2Recomp",
-  "approach": "Static recompilation of the MIPS R5900 executable to C++20 with upstream PS2Recomp (pinned submodule plus small recompiler and runtime patches), game-specific overrides on top of its runtime; the VU0 and VU1 microprograms translated ahead of time to C++; the GS drawn on the GPU by paraLLEl-GS (Vulkan).",
+  "toolchain": "ps2x-toolkit",
+  "approach": "Static recompilation of the MIPS R5900 executable to C++20 with ps2x-toolkit, the project's own recompiler and runtime (submodule), game-specific overrides on top of its runtime; the VU0 and VU1 microprograms translated ahead of time to C++; the GS drawn on the GPU by paraLLEl-GS (Vulkan).",
   "maintainers": [
     {
       "name": "joaodvalexandre",
@@ -30,5 +30,5 @@
     }
   ],
   "tags": ["PAL", "PS2", "MKSM", "Vulkan", "Launcher", "Widescreen", "HD textures"],
-  "notes": "Public Windows builds since v0.1.0 (2026-12-11): a single launcher (WuShiLauncher.exe) installs the game from the player's own PAL disc image, downloads the port's files and updates only what changed. The game runs at 60 frames a second with sound and movies, a wider 3D view (16:9 and other shapes, the menus kept 4:3), super-sampling, HD texture packs, PC settings, Add to Steam, Classic mode and text in five languages. Restarted on 2026-11-03 on upstream PS2Recomp for the PAL release; the earlier NTSC attempt on a patched runtime is kept in the archive/ntsc-waffle-runtime branch."
+  "notes": "Public Windows builds since v0.1.0 (2026-12-11): a single launcher (WuShiLauncher.exe) installs the game from the player's own PAL disc image, downloads the port's files and updates only what changed. The game runs at 60 frames a second with sound and movies, a wider 3D view (16:9 and other shapes, the menus kept 4:3), super-sampling, HD texture packs, PC settings, Add to Steam, Classic mode and text in five languages. Restarted on 2026-11-03 on a clean recompiler base for the PAL release; the earlier NTSC attempt on a patched runtime is kept in the archive/ntsc-waffle-runtime branch."
 }

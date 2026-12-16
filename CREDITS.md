@@ -4,7 +4,7 @@ Wu Shi Recomp (`wushi-recomp`), the PS2 static recompilation of MKSM (PAL `SLES-
 work of these people and projects. Thank you.
 
 - [ran-j](https://github.com/ran-j) and the contributors of [PS2Recomp](https://github.com/ran-j/PS2Recomp), the
-  recompiler and runtime this port is built on.
+  recompiler and runtime the project's toolkit, ps2x-toolkit, is derived from.
 - [ermaccer](https://github.com/ermaccer), for [MKSMHook](https://github.com/ermaccer/MKSMHook). The way into the
   game's own debug menu (rewriting the pause menu's Continue entry) comes from it; the PAL addresses were worked out
   from its US ones, and `MKSM_DEBUG_MENU=1` uses that menu's Map Select to test the game room by room. The port's hook
@@ -20,4 +20,4 @@ work of these people and projects. Thank you.
   its licence): the launcher compresses the HD pack's pictures to BC7 with it.
 - An HD texture pack (2886 textures at 4x), used for testing purposes only; it is not part of this repository.
 
-Wu Shi Recomp is licensed under the GPL, see [LICENSE](LICENSE); PS2Recomp has its own license in the submodule.
+Wu Shi Recomp is licensed under the GPL, see [LICENSE](LICENSE); ps2x-toolkit has its own license (GPLv3) in the submodule.

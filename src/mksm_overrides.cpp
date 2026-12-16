@@ -1,5 +1,5 @@
 // Game override module for MKSM (PAL, SLES-53524), compiled into ps2EntryRunner next to the
-// generated code (scripts\build.ps1 copies src\*.cpp into PS2Recomp\ps2xRuntime\src\runner).
+// generated code (scripts\build.ps1 copies src\*.cpp into ps2x-toolkit\ps2xRuntime\src\runner).
 //
 // The runtime applies it when the booted ELF is named SLES_535.24 and its entry point is 0x0011C038. Everything
 // specific to this game (address bindings, replacements, diagnostics) goes here; the runtime itself stays generic.
