@@ -2177,6 +2177,7 @@ namespace
     GuestHook g_optionDescriptionHook{0x001A9048u, 0x001A91F0u, 0x27BDFF70u, "the Game Options description", nullptr,
                                       0u};
     GuestHook g_listDrawHook{0x001981A8u, 0x001985C0u, 0x27BDFF40u, "the menu list drawing", nullptr, 0u};
+    bool g_inPlayListDraw = false; // inside it (the mouse's rows of play)
     constexpr uint32_t kOptionVisibleRows = 6u; // as many as the game's list, which its box fits
     uint32_t g_windowTable = 0;   // the rows of the window, in guest memory
     uint32_t g_windowStart = 0;   // the first row of the window
@@ -2499,6 +2500,7 @@ namespace
     void listDrawBefore(uint8_t *rdram, R5900Context *ctx)
     {
         markMenuOpen("list");
+        g_inPlayListDraw = true;
         const uint32_t descriptor = getRegU32(ctx, 5) & 0x1FFFFFFFu;
         if (descriptor == kPauseListDescriptor)
         {
@@ -2537,6 +2539,7 @@ namespace
 
     void listDrawAfter(uint8_t *rdram, R5900Context *)
     {
+        g_inPlayListDraw = false;
         if (g_windowDrawn)
         {
             writeU32(rdram, kOptionListRows, g_pcRowTable);
@@ -2783,6 +2786,45 @@ namespace
     };
     FontLines g_fontLines, g_fontLinesLast;
 
+    // The lists of play: the menu list drawing 0x1981A8 (the pause menu, Game Options and its PC page, any descriptor)
+    // queues each row from 0x198590, centred on 320, 26 lines apart; the statue's Save Game draws each slot with
+    // 0x1A4730, its first column at x 145, 30 lines apart. Their highlighted row is drawn in a colour of its own (the
+    // font command's +0x30: the pause menu's yellow, the statue's white among grey), so it is the odd colour out.
+    // Recorded a frame at a time between the menu updates of play (playMenuBefore).
+    GuestHook g_saveSlotDrawHook{0x001A4730u, 0x001A4A58u, 0x27BDFF00u, "the statue's save slot drawing", nullptr, 0u};
+    constexpr uint32_t kListRowCall = 0x00198590u; // the return address of the list drawing's row strings
+    bool g_inSaveSlotDraw = false;
+    struct PlayLine
+    {
+        float x, y;
+        uint32_t colour;
+    };
+    std::vector<PlayLine> g_playLines, g_playLinesLast;
+
+    void saveSlotDrawBefore(uint8_t *, R5900Context *) { g_inSaveSlotDraw = true; }
+    void saveSlotDrawAfter(uint8_t *, R5900Context *) { g_inSaveSlotDraw = false; }
+
+    bool stackHolds(const uint8_t *rdram, const R5900Context *ctx, uint32_t word)
+    {
+        const uint32_t sp = getRegU32(ctx, 29);
+        for (uint32_t at = sp; at < sp + 0x800u && at + 4u <= PS2_RAM_SIZE; at += 4u) // four callers deep and more
+            if (readU32(rdram, at) == word)
+                return true;
+        return false;
+    }
+
+    void notePlayLine(const uint8_t *rdram, const R5900Context *ctx, uint32_t cmd, float x, float y)
+    {
+        const bool row = (g_inPlayListDraw && stackHolds(rdram, ctx, kListRowCall)) ||
+                         (g_inSaveSlotDraw && x < 160.0f && y > 70.0f && y < 390.0f);
+        if (!row || g_playLines.size() >= 24u)
+            return;
+        for (const PlayLine &l : g_playLines)
+            if (std::fabs(l.y - y) < 4.0f)
+                return; // a shadow, or a second column
+        g_playLines.push_back(PlayLine{x, y, readU32(rdram, cmd + 0x30u)});
+    }
+
     void loadGameDrawBefore(uint8_t *, R5900Context *) { g_inLoadGameDraw = true; }
     void loadGameDrawAfter(uint8_t *, R5900Context *) { g_inLoadGameDraw = false; }
     void dialogDrawBefore(uint8_t *, R5900Context *ctx) { g_dialogDrawing = getRegU32(ctx, 4); }
@@ -2810,7 +2852,7 @@ namespace
 
     // one driver for the front end and play: the front end's backdrop is drawn in play too, and an event is used once
     menu_mouse::Driver g_menuMouse;
-    menu_mouse::Stability g_feMouseStable;
+    menu_mouse::Stability g_feMouseStable, g_playMouseStable;
     int64_t g_playMouseAt = -1000000; // when a menu or a box of play last stepped the mouse (the front end then stands aside)
 
     float menuMouseScale(const uint8_t *rdram)
@@ -2914,10 +2956,32 @@ namespace
             return;
         g_playMouseAt = PSPadBackend::clockMs();
         menu_mouse::Frame f;
-        f.open = f.stable = true;
+        f.open = true;
         f.clickAnywhere = clickAnywhere;
+        std::vector<std::string> names;
+        if (!clickAnywhere && !g_playLinesLast.empty())
+        {
+            // left-aligned (the statue's slots) or centred on 320 (the lists): as wide as the widest row can be
+            std::vector<float> centres;
+            std::vector<uint32_t> colours;
+            float left = g_playLinesLast[0].x, right = left;
+            for (const PlayLine &l : g_playLinesLast)
+            {
+                centres.push_back(l.y + 10.0f);
+                colours.push_back(l.colour);
+                left = std::min(left, l.x);
+                right = std::max(right, l.x);
+                names.push_back("row " + std::to_string(names.size()));
+            }
+            const bool aligned = right - left < 1.0f;
+            const float spacing = centres.size() > 1u ? std::fabs(centres[1] - centres[0]) : 26.0f;
+            f.rows = menu_mouse::lineRows(centres, left - 20.0f, aligned ? 600.0f : 660.0f - left,
+                                          std::max(10.0f, spacing * 0.5f));
+            f.highlight = menu_mouse::oddColour(colours);
+        }
+        f.stable = clickAnywhere || g_playMouseStable.step(f.rows);
         menu_mouse::canvasPoint(p.u, p.v, menuMouseScale(rdram), f.x, f.y);
-        menuMouseStep(g_menuMouse, p, f, clickAnywhere ? "message" : "play menu", nullptr);
+        menuMouseStep(g_menuMouse, p, f, clickAnywhere ? "message" : "play menu", &names);
     }
 
     void backdropBefore(uint8_t *rdram, R5900Context *)
@@ -5090,6 +5154,7 @@ namespace
         std::memcpy(&x, rdram + cmd, sizeof(x));
         std::memcpy(&y, rdram + cmd + 4u, sizeof(y));
         noteFontLine(rdram, ctx, x, y);
+        notePlayLine(rdram, ctx, cmd, x, y);
         const uint64_t key = (static_cast<uint64_t>(font) << 32) | index;
         // the message manager's: the bottom right corner keeps the right edge; with the band up, its text (left-aligned
         // at the bottom left, 15, 366) keeps the left edge as the band does
@@ -5625,6 +5690,7 @@ namespace
         installGuestHook(runtime, g_fontQueueHook, fontQueueBefore, fontQueueAfter);
         installGuestHook(runtime, g_loadGameDrawHook, loadGameDrawBefore, loadGameDrawAfter);
         installGuestHook(runtime, g_dialogDrawHook, dialogDrawBefore, dialogDrawAfter);
+        installGuestHook(runtime, g_saveSlotDrawHook, saveSlotDrawBefore, saveSlotDrawAfter);
     }
 
     void installWide2d(PS2Runtime &runtime)
@@ -6086,6 +6152,8 @@ namespace
     void playMenuBefore(uint8_t *rdram, R5900Context *)
     {
         markMenuOpen("play menu");
+        g_playLinesLast = std::move(g_playLines); // the rows drawn since the last update
+        g_playLines.clear();
         menuMousePlay(rdram, false);
     }
     void playMenuAfter(uint8_t *, R5900Context *) {}

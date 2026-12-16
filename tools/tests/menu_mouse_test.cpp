@@ -105,6 +105,14 @@ int main()
         CHECK(lineRows({}, 0.0f, 1.0f, 1.0f).empty());
     }
 
+    // the highlight by colour
+    CHECK(oddColour({0x807F7F7Fu, 0x80505050u, 0x80505050u, 0x80505050u}) == 0); // the statue's slots
+    CHECK(oddColour({0x807F7F7Fu, 0x80006464u, 0x807F7F7Fu, 0x807F7F7Fu}) == 1); // the pause menu
+    CHECK(oddColour({0x807F7F7Fu, 0x807F7F7Fu, 0x80505050u, 0x80505050u}) == -1); // a change under way
+    CHECK(oddColour({0x807F7F7Fu, 0x807F7F7Fu, 0x807F7F7Fu}) == -1);
+    CHECK(oddColour({0x807F7F7Fu, 0x80006464u}) == 1 && oddColour({0x80505050u, 0x807F7F7Fu}) == 1);
+    CHECK(oddColour({0x807F7F7Fu}) == -1 && oddColour({}) == -1);
+
     // stability
     {
         Stability s;

@@ -3960,3 +3960,20 @@ and back up to the second, a click opened the dialog, the pointer on Yes and on 
 43 s), a right click closed it, a click on the row again and a click on Yes loaded the saved game (Wu Shi - Map 06).
 The driver now forgets the row under the pointer while the rows change, so the same index on the next screen is a new
 row (the dialog's option 1 after Load Game's row 1 was not taken as a move before).
+
+### Kontent and the lists of play (2026-12-17)
+
+Kontent's rows (Kredits, Photos, Movies, Concept Art, Arenas) are label text, so the front end's label rows already
+cover them. The lists of play are font text: the menu list drawing `0x1981A8` (any descriptor: the pause menu, Game
+Options, its PC page) queues each row from `0x198590`, centred on 320, 26 lines apart, and the statue's Save Game draws
+each slot with `0x1A4730` (first column at x 145, 30 lines apart). Their highlighted row is drawn in a colour of its own,
+read from the font command's +0x30 (a dump of the commands, `MKSM_TRACE_FONT_QUEUE` words, removed after): the pause
+menu's highlight `0x80006464` (yellow) among `0x807F7F7F`, the statue's `0x807F7F7F` among `0x80505050`; the odd colour
+out is the highlight (of two rows, the more saturated, else the brighter), so these menus need no cursor address. The rows
+are kept a frame at a time between the menu updates of play (`0x190AC0`). The list row's call is four callers deep: the
+stack is searched 0x800 bytes up (0x200 found nothing in the first run).
+Verified at 16:9 with the window maximized (scripted pointer): Kontent opened by a click on its row, hover over its
+rows, a right click back; Load Game, a saved game and Yes with the mouse alone (the level loaded); the statue's slots
+(hover down to the fourth row and back to the second, a right click out); the pause menu (hover, a click on Options),
+Game Options (hover down to Brightness and back up), the PC Settings page opened by a click (hover, the wheel stepping
+and wrapping from Screen Resolution to Aspect Ratio), shots at each step.

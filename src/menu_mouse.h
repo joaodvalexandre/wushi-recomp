@@ -146,6 +146,33 @@ namespace menu_mouse
         return rows;
     }
 
+    // the highlighted line of a list whose highlight is drawn in a colour of its own (the font's colour word 0xAABBGGRR):
+    // the one line whose colour no other line has, the others sharing one; of two lines, the more saturated (the
+    // pause menu's yellow against white), else the brighter (the statue's white against grey). -1 when none stands out.
+    inline int oddColour(const std::vector<uint32_t> &colours)
+    {
+        const auto count = [&](uint32_t c) { return std::count(colours.begin(), colours.end(), c); };
+        int odd = -1;
+        for (size_t i = 0; i < colours.size(); ++i)
+            if (count(colours[i]) == 1)
+            {
+                if (odd >= 0 && colours.size() > 2u)
+                    return -1; // two lines stand out: a change under way
+                if (odd < 0)
+                    odd = static_cast<int>(i);
+            }
+        if (odd < 0 || colours.size() < 2u)
+            return -1;
+        if (colours.size() > 2u)
+            return static_cast<size_t>(count(colours[odd == 0 ? 1 : 0])) == colours.size() - 1u ? odd : -1;
+        const auto score = [](uint32_t c) {
+            const int r = c & 0xFF, g = (c >> 8) & 0xFF, b = (c >> 16) & 0xFF;
+            const int hi = std::max({r, g, b}), lo = std::min({r, g, b});
+            return std::pair<int, int>{hi - lo, r + g + b};
+        };
+        return score(colours[0]) > score(colours[1]) ? 0 : score(colours[1]) > score(colours[0]) ? 1 : -1;
+    }
+
     // rows are stable once they keep their places for kStableFrames frames (a screen change slides them)
     constexpr int kStableFrames = 3;
 
