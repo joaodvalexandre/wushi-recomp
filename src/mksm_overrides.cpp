@@ -6402,6 +6402,9 @@ namespace
     };
     constexpr PromptPage kPromptPages[] = {
         {0xb643c293854b83a2ull, 0x942c949cc21bab48ull, 0x006CC350u, 0x0052D910u, "large font"},
+        // the normal font's page (128x128 T8 at GS 0x3EE8 in play; its name found with PS2X_HD_TRACE=2): the Start
+        // menu's lists of moves, the descriptions
+        {0x575ba8aa7bf78534ull, 0x7820ec72ebbbb96eull, 0x006DD130u, 0x0052D810u, "normal font"},
         {0x35e49bbfbce8a47bull, 0x605e6cb56f0cfc97ull, 0u, 0u, "HUD atlas"},
     };
     struct AtlasCell

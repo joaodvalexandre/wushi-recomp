@@ -4003,6 +4003,18 @@ Moves R1 again, a right click left the menu. Not verified: the other questions (
 upgrade purchase rows, the real mouse. Seen in the shots, not from this change: at 16:9 the Moves page's frame is drawn
 across the whole width while its text and tabs stay in the 4:3 box (fixed below).
 
+### The prompt icons on the normal font (2026-12-17)
+
+The normal font's prompts (the Start menu's Specials list: "= SPECIAL", "~ SPECIAL", ...) kept the PS2 glyphs: only
+the large font and the HUD atlas had overlays. A GS dump of the Specials list (`MKSM_GS_DUMP`) showed the normal font
+page drawn from GS 0x3EE8 (128x128 T8; the large font 0x3DE4, the HUD atlas 0x3288). Its pack name was found with a
+new diagnostic of the toolkit, `PS2X_HD_TRACE=2` (each texture named, once, with its GS address; ps2x-toolkit
+62c3b50): `575ba8aa7bf78534-7820ec72ebbbb96e`, which the HD pack has (the note of 2026-12-13 said it had not: the
+pack has it now). It is a third prompt page (font struct 0x6DD130, map 0x52D810). Checked with `MKSM_PROMPTS=xbox` and
+the paraLLEl-GS renderer: the Specials list shows the X, Y, B and RT icons (shot); `[mksm-prompts] normal font: 8 icon
+cells`. RT is squeezed into the R2 glyph's narrow cell, as on the large font. The native renderer has no overlays yet
+(`AGENTS.md`: not done), so the icons need paraLLEl-GS.
+
 ### The Start screen in the 4:3 box (2026-12-17)
 
 The Start screen's stretched layout of 2026-12-11 (`startScreenX`, `startFrameBox`: the frame stretched to fit, made
