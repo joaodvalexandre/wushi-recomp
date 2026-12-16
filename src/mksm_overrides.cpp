@@ -5466,9 +5466,12 @@ namespace
             const float y = static_cast<float>(static_cast<int32_t>(readU32(v, (3u * i + 2u) * 16u + 4u))) / 16.0f;
             top = std::min(top, y), bottom = std::max(bottom, y);
         }
-        if (isStartScreenList(g_spriteList))
+        if (!g_wideCenter && isStartScreenList(g_spriteList))
         {
-            // the Start screen's frame and panels are stretched to fit; its tabs (the top row) keep the frame's corner
+            // the Start screen's frame and panels are stretched to fit; its tabs (the top row) keep the frame's corner.
+            // MKSM_WIDE_2D=anchor only, as its text (startScreenOpen): in the box layout (the default) the screen is in
+            // the 4:3 box with the rest of the 2D (the frame stretched while its text stayed in the box: the Moves page
+            // at 16:9, whose lists still had the addresses told here; the map page's had moved on)
             const float k = wideAnchor(rdram, 0.0f, 1.0f).first;
             const uint32_t list = g_spriteList & ~1u;
             // each page draws its frame through two lists: the map page 0x669200 and 0x669110, the Moves page

@@ -4001,4 +4001,19 @@ click on Moves pressed R1, hovering Specials stepped down, a click on Platform s
 (shot), a right click went back to the categories, the wheel stepped down, a click on Main pressed L1 (shot) and one on
 Moves R1 again, a right click left the menu. Not verified: the other questions (Load Game, Exit Game?, Upgrade), the
 upgrade purchase rows, the real mouse. Seen in the shots, not from this change: at 16:9 the Moves page's frame is drawn
-across the whole width while its text and tabs stay in the 4:3 box.
+across the whole width while its text and tabs stay in the 4:3 box (fixed below).
+
+### The Start screen in the 4:3 box (2026-12-17)
+
+The Start screen's stretched layout of 2026-12-11 (`startScreenX`, `startFrameBox`: the frame stretched to fit, made
+for `MKSM_WIDE_2D=anchor`) still ran in the box layout, the default since that day, while its text was boxed (the text
+follows it only with `startScreenOpen()`, anchor mode). It applies while the sprite lists have the addresses it tells
+(`0x669200`.. for the map, `0x669068`/`0x669050` for Moves), and those rotate as pages open, so at 16:9 the Moves page
+came out with its frame across the picture and its text and tabs in the box, while the map page was boxed. OpenShao
+(the Xbox recomp, `src/aspect_hooks.inl`, `campaign_moves.cpp`; `docs/research/2026-12-13-openshao-aspect-map.md`)
+has no layout of its own for this screen: its model fits every 2D piece in the 4:3 canvas, with exceptions only for
+what must fill the picture (fills, veils, backdrops) and the HUD's corner anchors; its moves code only fits the text of
+translations. So the stretched layout is now anchor mode only, as its text: in the box layout the whole Start screen is
+in the box, like the rest of play's 2D. The character of the Moves page is 3D, drawn with the wide view's projection,
+whose x scale is the box's, so it stays in its panel. Checked at 16:9 with the window maximized: the Moves page (the
+categories, the Specials list, back, Main, Moves again), frame, tabs, text and character in the box (shots).
