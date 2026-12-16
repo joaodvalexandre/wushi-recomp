@@ -5022,6 +5022,13 @@ namespace
     GuestHook g_centreSpriteHook{0x0022E6B8u, 0x0022E988u, 0x27BDFF50u, "the immediate sprite drawing", nullptr, 0u};
     GuestHook g_boxRectHook{0x002FA260u, 0x002FA428u, 0x27BDFFA0u, "the message box rectangle drawing", nullptr, 0u};
     uint32_t g_spritePacket = 0, g_spriteCount = 0, g_spriteObj = 0;
+    // The cinematic bars (enhancements.cinematic_bars, MKSM_CINEMATIC_BARS): the black bars of the in-game cutscenes are
+    // two sprites 640 wide made by 0x323170 (pointers at 0x6FB778 and 0x6FB77C, their height at 0x6FB788, the callback
+    // 0x323398 sliding them in and out), drawn over a 3D picture of the full height, as on the Xbox (OpenShao's cinematic
+    // bars). Off (the default, 0): their quads are collapsed when drawn, and the scene fills the picture. Classic mode
+    // keeps them.
+    constexpr uint32_t kCinematicBarsAddress = 0x006FB778u;
+    bool g_cinematicBars = true; // read in installWide2d, once settings.ini is in the environment
     // the game's two fade and wipe sprites (callbacks 0x2F77C8 and 0x2F7E28): pointers at 0x51354C and 0x513550
     constexpr uint32_t kFadeSpriteAddress = 0x0051354Cu;
     // the sprite list being drawn (0x266B10: a1 its nodes; 0x266FD0: a1 the layer): a narrow list in the middle (a
@@ -5431,6 +5438,15 @@ namespace
         uint8_t *v = wideGuestBytes(readU32(packet, 0u) + (count - 12u) * 16u, 12u * 16u);
         if (!v)
             return;
+        if (!g_cinematicBars && g_spriteObj != 0u &&
+            (g_spriteObj == readU32(rdram, kCinematicBarsAddress) || g_spriteObj == readU32(rdram, kCinematicBarsAddress + 4u)))
+        {
+            uint32_t x = 0;
+            std::memcpy(&x, v + 2u * 16u, sizeof(x)); // every vertex at the first one's x: nothing drawn
+            for (uint32_t i = 1; i < 4; ++i)
+                std::memcpy(v + (3u * i + 2u) * 16u, &x, sizeof(x));
+            return;
+        }
         const float width = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress)));
         const float origin = 2048.0f - width * 0.5f; // GS x of the frame's left edge
         float left = INFINITY, right = -INFINITY;
@@ -5811,8 +5827,16 @@ namespace
 
     void installWide2d(PS2Runtime &runtime)
     {
+        const char *bars = std::getenv("MKSM_CINEMATIC_BARS");
+        g_cinematicBars = bars && *bars == '1'; // unset: the default, 0 (settings.ini sets only what differs)
+        if (!g_cinematicBars)
+            std::fprintf(stderr, "[mksm] the cutscenes without their cinematic bars\n");
         if (!g_wide2d)
+        {
+            if (!g_cinematicBars) // the bars are skipped in the sprite drawing
+                installGuestHook(runtime, g_spriteHook, spriteBefore, spriteAfter);
             return;
+        }
         installGuestHook(runtime, g_glyphHook, glyphBefore, glyphAfter);
         installGuestHook(runtime, g_fontFlushHook, fontFlushBefore, fontFlushAfter);
         installGuestHook(runtime, g_fontEntryHook, fontEntryBefore, fontEntryAfter);

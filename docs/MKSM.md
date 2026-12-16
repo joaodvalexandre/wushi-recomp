@@ -4015,6 +4015,20 @@ the paraLLEl-GS renderer: the Specials list shows the X, Y, B and RT icons (shot
 cells`. RT is squeezed into the R2 glyph's narrow cell, as on the large font. The native renderer has no overlays yet
 (`AGENTS.md`: not done), so the icons need paraLLEl-GS.
 
+### The cutscenes without their bars (2026-12-17)
+
+QOL "Cutscenes without the letterbox". `MKSM_TRACE_WIDE=1` in a new game's opening cutscene logged a sprite 640 wide with
+the callback `0x323398` at the bottom 35 field lines (the top one the same, hidden by the trace's dedupe). Its maker,
+`0x323170`, builds two sprites (`0x30F948`, `0x30FDD0`), 640 wide, their height from `0x6FB788`, keeps them at
+`0x6FB778` and `0x6FB77C`, and gives both the callback `0x323398`, which slides each one's y (`+0xC4`) by `+0xD4` toward
+its rest place `+0x84` and writes "bars shown" to `0x51AE9C`: the same pair of global letterbox sprites as on the Xbox
+(OpenShao's cinematic bars, `0x6CE8A0`/`0x6CE8A4` there). The 3D is drawn at the full height under them (the flicker
+of 2026-12-14 showed it). The setting `enhancements.cinematic_bars` (`MKSM_CINEMATIC_BARS`; 0 by default, as OpenShao's;
+Classic mode sets 1; the launcher's new Enhancements group, "Cinematic Bars") collapses the two sprites' quads in the
+sprite drawing's hook (`spriteAfter`, all four vertices at the first one's x), installed for it even when the wide 2D is
+off. Checked at 16:9 with the window maximized: the opening cutscene full height, no bars from its start (shots at 50,
+54 s; with the bars before, 54 s). The movies are not touched. Left: the row in the PC Settings page of the game's menus.
+
 ### Nintendo's prompts (2026-12-17)
 
 A fourth prompt style: a gamepad whose name has "nintendo", "switch", "joy-con", "joycon" or "pro controller" (checked

@@ -470,11 +470,18 @@ namespace
                                "the load takes a second or two instead of four to six.",
                  !classicOn());
         ImGui::Spacing();
+        heading("Enhancements");
+        onOffRow("Cinematic Bars", "enhancements.cinematic_bars",
+                 classicOn() ? kClassicHelp
+                             : "The black bars above and below the game's cutscenes. Off: the scene fills the picture "
+                               "(the whole width with a wide aspect). The movies are not changed.",
+                 !classicOn());
+        ImGui::Spacing();
         heading("Classic mode");
         onOffRow("Classic mode", "game.classic",
                  "The game as it was made, without the port's enhancements: a 4:3 picture, the game's own textures, the "
                  "PlayStation button prompts, and none of the changes to its menus and text (Continue and Quit Game, the PC "
-                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads or the hook menu. The "
+                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads, the cutscenes without their bars or the hook menu. The "
                  "resolution and the window's settings stay as chosen.");
         ImGui::Spacing();
         heading("Launcher");

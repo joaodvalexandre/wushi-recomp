@@ -34,6 +34,7 @@ namespace mksm_settings
         {"game.language", "MKSM_LANGUAGE", "en", "en, fr, it, de, es, or the name of a text pack in Packs/lang (docs/TRANSLATING.md)"},
         {"game.classic", "MKSM_CLASSIC", "0", "1: Classic mode, the game as it was made, without the port's changes to its menus and text (no Continue or Quit Game rows, no PC settings rows, the original wording, label pictures and boot messages)"},
         {"game.scorpion_unfiltered", "MKSM_SCORPION_UNFILTERED", "0", "1: Scorpion's two rare explicit combat lines are heard most of the time (5 / 5 / 50 / 40 % among his four takes)"},
+        {"enhancements.cinematic_bars", "MKSM_CINEMATIC_BARS", "0", "1 keeps the black bars of the in-game cutscenes (the game's look); 0 removes them, the scene fills the picture (Classic mode sets 1)"},
         {"game.load_turbo", "PS2X_LOAD_TURBO", "1", "1: faster loads: while the picture stands still (a room loading), the game's frames run up to 16 times faster (0: the game's own pace, as on the console; Classic mode sets 0)"},
         {"game.iso", "MKSM_ISO", "", "the disc image the game files were installed from (not needed once the launcher wrote game\\disc.map)"},
         {"controls.move_forward", "PS2X_PAD_LSTICK_UP", "W", "the keys and gamepad buttons that move forward (they push the left stick up; in play only) (key names as raylib's KEY_ names, X, SPACE, LEFT_SHIFT, KP_0; gamepad buttons by position, PAD_SOUTH, PAD_EAST, PAD_WEST, PAD_NORTH, PAD_UP/DOWN/LEFT/RIGHT, PAD_L1/R1/L2/R2/L3/R3, PAD_SELECT, PAD_START; none for nothing)"},
