@@ -3892,3 +3892,22 @@ merge, against the old build (`PS2Recomp` plus `patches/`) where a comparison wa
 Not checked: the launcher started by hand, two players, a long play. The 13 upstream fixes caused no difference seen.
 Carried over from task 48: the game reads `PS2X_DEINTERLACE` (`MKSM_DEINTERLACE` aliased in `src/z_settings.cpp`).
 
+## 2026-12-17 (Windows): the paused scene behind the save box
+
+The user asked for the 3D scene behind the "Saving data" box instead of the #0F0F0F fill of 2026-12-16. A GS dump over
+the slowed statue save (`PS2X_MC_DELAY=200`, `PS2X_LOAD_TURBO=0`, ticks 5300-5440) shows why the void came: the Save
+Game list and the overwrite question draw the paused world every frame (600 to 700 batches), the frames of the write
+about 28. Their first batch only writes depth (alpha test never, fail to Z), so the colour buffer keeps the last
+picture, and the end-of-frame glow (picture shrunk into `0x08C`, blurred with 15 offset copies) adds a quarter of it
+back each frame: the picture brightens on itself to white and blue. A temporary trace of the frame renderer `0x2416A0`
+found who draws the write's frames: the message box `0x2F8F98` (called by `0x216B70` before each poll) runs
+`0x2416A0`, the box's 2D callback, then the packet `0x24C510`; the list's frames come from `0x2F4900`, which runs
+`0x2416A0`, then `0x227180`, actor 0 (`0x5E3A80`) and the visible actors 1..14 (`0x33C0` apart) through `0x236A48` (or
+`0x225ED0` for those flagged at `+0x74`), then `0x30FC40`, then the packet, with `*0x6CC340` set around it.
+
+Now, while the card write `0x2196C8` runs, the same world steps run after the box frame's `0x2416A0` call (the hook
+sees it return to `0x2F9754`); the grey fill is gone. With `PS2X_MC_DELAY=200` the box stands over the paused scene in
+every shot of the write (89.8-90.8 s), on the native renderer (run sv_c) and on paraLLEl-GS (sv_d); the list comes back
+after it. The scene is at full brightness during the write while the overwrite question just before shows it darkened
+(the question's fade). Without the delay (sv_e) the save writes the whole file (`Sync cmd=6 result=198876`) at 60
+frames a second and no box frame is drawn. `MKSM_SAVE_BACKDROP=0` leaves the frames as the game draws them.

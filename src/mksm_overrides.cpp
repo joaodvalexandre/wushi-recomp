@@ -3596,63 +3596,65 @@ namespace
         }
     }
 
-    // The save's backdrop (the user's request, 2026-12-15): while the card is written (0x2196C8: open, write, flush,
-    // close, each polled with sceMcSync in no-wait mode and the "Saving data" box built again, 0x216B70), the game
-    // draws frames with no 3D. Its end-of-frame glow works in 0x08C, the depth buffer's memory (shrink the picture
-    // into it, scale it, add 15 offset copies of itself, add it to the picture): in play, the scene's depth writes
-    // reset it every frame; without them it feeds on itself and the picture turns white and blue behind the box
-    // within a few frames (seen with PS2X_MC_DELAY, docs/MKSM.md). The box itself is the one clip the screen manager
-    // draws in those frames (0x378440 -> 0x373DD0, after the glow): before it, a dark grey rectangle over the whole
-    // screen hides the void, drawn as the clips draw their solid backgrounds (0x22FF50, two triangles, into the same
-    // packet as the box: the rectangles 0x24BC60 and 0x2FA260 write elsewhere, not sent in these frames).
-    // MKSM_SAVE_BACKDROP=0 leaves it.
-    constexpr uint32_t kCardWrite = 0x002196C8u, kSolidShape = 0x0022FF50u;
+    // The scene behind the save box (the user's request, 2026-12-15/17): while the card is written (0x2196C8: open,
+    // write, flush, close, each polled with sceMcSync in no-wait mode), every frame is drawn by the message box itself
+    // (0x216B70 -> 0x2F8F98: the frame renderer 0x2416A0, the box's 2D callback, the packet 0x24C510), with no world
+    // in it. Its colour buffer is not cleared (only the depth is), and the end-of-frame glow adds a quarter of the
+    // blurred picture to it every frame: the frozen picture turns white and blue behind the box within a few frames
+    // (seen with PS2X_MC_DELAY, docs/MKSM.md). The Save Game list just before draws its paused world each frame with
+    // 0x2F4900 (the frame renderer, then 0x227180, actor 0 and the visible actors 1..14 through 0x236A48 or
+    // 0x225ED0, then 0x30FC40, then the packet). Here the same world steps run after the box frame's renderer call
+    // (0x2416A0 returning to 0x2F9754), so the box stands over the paused scene as the game's menus do, and the
+    // world's drawing covers the picture again each frame. MKSM_SAVE_BACKDROP=0 leaves the frames as the game draws
+    // them.
+    constexpr uint32_t kCardWrite = 0x002196C8u;
+    constexpr uint32_t kBoxFrameReturn = 0x002F9754u; // 0x2F8F98's call of the frame renderer returns here
     GuestHook g_cardWriteHook{kCardWrite, 0x002198D0u, 0x27BDFF80u, "the save file's card write", nullptr, 0u};
-    GuestHook g_screenClipHook{0x00378440u, 0x003784D0u, 0x27BDFFC0u, "the screen manager's clip render", nullptr, 0u};
+    GuestHook g_frameRendererHook{0x002416A0u, 0x00242030u, 0x27BDFF50u, "the frame renderer", nullptr, 0u};
     std::atomic<int> g_cardWriting{0};
-    bool g_saveBackdropLogged = false;
+    bool g_saveWorldPending = false;
+    bool g_saveWorldLogged = false;
 
     void cardWriteBefore(uint8_t *, R5900Context *) { ++g_cardWriting; }
     void cardWriteAfter(uint8_t *, R5900Context *) { --g_cardWriting; }
 
-    void drawSaveBackdrop(uint8_t *rdram, R5900Context *ctx)
+    void frameRendererBefore(uint8_t *, R5900Context *ctx)
     {
-        if (g_cardWriting.load() <= 0 || !g_displayRuntime)
+        g_saveWorldPending = g_cardWriting.load() > 0 && getRegU32(ctx, 31) == kBoxFrameReturn;
+    }
+
+    void frameRendererAfter(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (!g_saveWorldPending || !g_displayRuntime)
             return;
-        // the shape's points (int x, y in 1/20 pixel, two triangles over the whole screen) and its colour (r, g, b,
-        // a), below the stack: out of the drawing's own frames
-        const uint32_t points = ((getRegU32(ctx, 29) - 0x800u) & ~0xFu) & 0x1FFFFFFFu;
-        const uint32_t colour = points + 0x40u;
-        if (points < 0x00100000u || colour + 4u > PS2_RAM_SIZE)
-            return;
-        const int32_t width = static_cast<int32_t>(readU32(rdram, kScreenWidthAddress));
-        const int32_t x0 = -40 * 20, x1 = ((width > 0 ? width : 640) + 40) * 20, y0 = -80 * 20, y1 = 560 * 20;
-        const int32_t corners[6][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y0}, {x1, y1}, {x0, y1}};
-        for (uint32_t i = 0; i < 6u; ++i)
+        g_saveWorldPending = false;
+        // 0x2F4900's world steps, with its flags: *0x6CC340 (the frozen-update marker) around them, *0x6BF12C set
+        constexpr uint32_t kFrozenUpdate = 0x006CC340u, kFrozenWorld = 0x006BF12Cu;
+        constexpr uint32_t kActors = 0x005E3A80u, kActorSize = 0x33C0u, kActorCount = 15u;
+        writeU32(rdram, kFrozenUpdate, 1u);
+        writeU32(rdram, kFrozenWorld, 1u);
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00227180u, {});
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00236A48u, {kActors});
+        if (readU32(rdram, 0x006CC2FCu) == 0u)
+            for (uint32_t i = 1; i < kActorCount; ++i)
+            {
+                const uint32_t actor = kActors + i * kActorSize;
+                const uint32_t flags = readU32(rdram, actor + 0x70u);   // bytes +0x70 .. +0x73
+                const uint32_t flags2 = readU32(rdram, actor + 0x74u);  // byte +0x74
+                const bool asSkeleton = (flags2 & 0xFFu) != 0u;
+                if (asSkeleton)
+                    callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00225ED0u, {actor, 0x0062EB40u, 0u, 0u, 0u, 0u, 1u});
+                const bool hidden = (readU32(rdram, actor + 0x7Cu) & 1u) != 0u; // bit 32 of the double word at +0x78
+                const uint32_t model = readU32(rdram, actor + 0x1E0Cu) >> 16;  // the half word at +0x1E0E
+                if ((flags & 0xFFu) == 0u && !asSkeleton && !hidden && model != 0xFFFFu)
+                    callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00236A48u, {actor});
+            }
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x0030FC40u, {});
+        writeU32(rdram, kFrozenUpdate, 0u);
+        if (!g_saveWorldLogged)
         {
-            writeU32(rdram, points + i * 8u, static_cast<uint32_t>(corners[i][0]));
-            writeU32(rdram, points + i * 8u + 4u, static_cast<uint32_t>(corners[i][1]));
-        }
-        writeU32(rdram, colour, 0x800F0F0Fu); // r, g, b = 0x0F (#0F0F0F, the user's choice), a = 0x80 (opaque)
-        // the clips' 2D state: the matrix (6 floats at 0x4F45D0) and the colour factors (multiply, add per channel,
-        // 8 floats after it), kept and set to none around the shape
-        constexpr uint32_t kShapeState = 0x004F45D0u, kShapeStateWords = 14u;
-        uint32_t saved[kShapeStateWords];
-        for (uint32_t i = 0; i < kShapeStateWords; ++i)
-            saved[i] = readU32(rdram, kShapeState + i * 4u);
-        constexpr uint32_t kOne = 0x3F800000u;
-        const uint32_t identity[kShapeStateWords] = {kOne, 0u, 0u, 0u, kOne, 0u, kOne, 0u, kOne, 0u, kOne, 0u, kOne, 0u};
-        for (uint32_t i = 0; i < kShapeStateWords; ++i)
-            writeU32(rdram, kShapeState + i * 4u, identity[i]);
-        const bool pal = readU32(rdram, 0x004E5CACu) != 0u;
-        callGameFunctionF(rdram, ctx, g_displayRuntime, kSetScissor, {0u, 0u, 0x280u, pal ? 0x100u : 0xE0u});
-        callGameFunctionF(rdram, ctx, g_displayRuntime, kSolidShape, {points, colour, 2u, 1u});
-        for (uint32_t i = 0; i < kShapeStateWords; ++i)
-            writeU32(rdram, kShapeState + i * 4u, saved[i]);
-        if (!g_saveBackdropLogged)
-        {
-            g_saveBackdropLogged = true;
-            std::fprintf(stderr, "[mksm] saving: a dark grey backdrop behind the box\n");
+            g_saveWorldLogged = true;
+            std::fprintf(stderr, "[mksm] saving: the paused scene drawn behind the box\n");
         }
     }
 
@@ -3662,7 +3664,7 @@ namespace
         if (keep && std::strcmp(keep, "0") == 0)
             return;
         if (installGuestHook(runtime, g_cardWriteHook, cardWriteBefore, cardWriteAfter))
-            installGuestHook(runtime, g_screenClipHook, drawSaveBackdrop, [](uint8_t *, R5900Context *) {});
+            installGuestHook(runtime, g_frameRendererHook, frameRendererBefore, frameRendererAfter);
     }
 
     void screenRenderBefore(uint8_t *rdram, R5900Context *ctx)

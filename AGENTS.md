@@ -115,8 +115,9 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `PS2X_LOAD_TURBO=0|1|<speed>`): while the picture stands still the vertical blanks come up to 16 times
    sooner, so a room loads in 2.5-4 s instead of 4-6 s (`[ps2x-turbo]` lines).
    `PS2X_MC_DELAY=<ms>` makes every memory card command take that long, as a real card does (a diagnostic:
-   Continue fails with it, use Load Game). While the save file is written, a dark grey fills the screen behind the
-   "Saving data" box: without it a slow save showed a white void there (`MKSM_SAVE_BACKDROP=0` leaves it, `docs/MKSM.md`).
+   Continue fails with it, use Load Game). While the save file is written, the paused scene is drawn behind the
+   "Saving data" box, as the game's menus draw it: without it a slow save showed a white void there
+   (`MKSM_SAVE_BACKDROP=0` leaves it, `docs/MKSM.md`).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at
