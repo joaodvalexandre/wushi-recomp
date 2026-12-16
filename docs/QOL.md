@@ -84,6 +84,12 @@ keeps the choices; the environment variables stay as overrides for testing.
   in-level Start screen (map, stats, moves) is stretched to fit with its corners in shape and its tabs at the left,
   its frame pieces meeting at their edges. Still open: the Moves page's middle joints (`docs/MKSM.md`, 2026-12-10/11).
 
+- [ ] **The scene behind the save box** (asked 2026-12-16): while the save file is written the game draws no 3D, so
+  the "Saving data" box now stands on #0F0F0F (the void it showed is hidden, `docs/MKSM.md`, 2026-12-15/16). Keep
+  the last picture before the save instead: copy it into a texture when the card write starts (`0x2196C8`) and draw
+  it behind the box in place of the fill; needs both renderers (native and paraLLEl-GS). See it with
+  `PS2X_MC_DELAY=200` (the save is too quick to see otherwise).
+
 ## 2. Frame rate
 
 Tools for this phase (2026-12-10): `MKSM_FRAME_INFO=1` draws a frame panel (game flips and window presents, timed on
