@@ -25,6 +25,7 @@
 #include "ps2_host_aspect.h"
 #include "ps2_frame_counter.h"
 #include "ps2_host_pacing.h"
+#include "menu_mouse.h"
 #include "text_pack.h"
 #include "settings_live.h"
 #include "settings_file.h"
@@ -2672,6 +2673,7 @@ namespace
         std::string text;
         float left, centre, height;
         unsigned alpha;
+        float right; // the text's right edge (for the mouse's rows)
     };
     std::vector<LabelMark> g_labelMarks, g_labelMarksLast;
     std::vector<std::string> g_labelLeads; // the texts of the labels more opaque than the others of their frame, latest first
@@ -2759,10 +2761,97 @@ namespace
                 return true;
         return false;
     }
-    void backdropBefore(uint8_t *, R5900Context *)
+    // The mouse in the front end's menus (menu_mouse.h; docs/research/2026-12-16-mouse-menus.md): the label rows of
+    // the last frame are the rows, the most opaque one the highlighted row. The pointer presses pad buttons for the
+    // game; on screens without label rows its right click (Triangle, Back) and wheel (Up, Down) still work.
+    // MKSM_TRACE_MOUSE=1 logs each event with the pointer in the canvas and the rows ([mksm-mouse]).
+    bool menuOpen();
+    const bool g_traceMouse = [] { const char *t = std::getenv("MKSM_TRACE_MOUSE"); return t && std::atoi(t) != 0; }();
+    // one driver for the front end and play: the front end's backdrop is drawn in play too, and an event is used once
+    menu_mouse::Driver g_menuMouse;
+    menu_mouse::Stability g_feMouseStable;
+    int64_t g_playMouseAt = -1000000; // when a menu or a box of play last stepped the mouse (the front end then stands aside)
+
+    float menuMouseScale(const uint8_t *rdram)
+    {
+        float k = 1.0f;
+        std::memcpy(&k, rdram + kAspectScaleAddress, sizeof(k));
+        return g_wide2d && k > 0.05f && k < 0.999f ? k : 1.0f; // the 2D pieces squeezed into the 4:3 box, or not
+    }
+
+    void menuMouseStep(menu_mouse::Driver &driver, const Ps2HostPointer &p, menu_mouse::Frame &f, const char *where,
+                       const std::vector<std::string> *texts)
+    {
+        f.now = PSPadBackend::clockMs();
+        f.lastInputMs = PSPadBackend::lastHostInputMs();
+        f.pulsesIdle = PSPadBackend::pulsesIdle();
+        static uint32_t tracedMove = 0, tracedClicks = 0;
+        const int before = driver.target();
+        const std::vector<uint16_t> out = driver.step(p, f);
+        for (uint16_t buttons : out)
+            PSPadBackend::pulse(buttons);
+        if (!g_traceMouse || !p.active)
+            return;
+        const uint32_t clicks = p.clickSeq[0] + p.clickSeq[1] * 65536u;
+        if (out.empty() && before == driver.target() && tracedMove == p.moveSeq && tracedClicks == clicks)
+            return;
+        tracedMove = p.moveSeq;
+        tracedClicks = clicks;
+        const int hovered = menu_mouse::hitRow(f.rows, f.x, f.y);
+        std::string pressed;
+        for (uint16_t buttons : out)
+            pressed += buttons == menu_mouse::kUp ? " up" : buttons == menu_mouse::kDown ? " down"
+                     : buttons == menu_mouse::kCross ? " cross" : buttons == menu_mouse::kTriangle ? " triangle" : " ?";
+        const auto name = [&](int row) {
+            return texts && row >= 0 && row < static_cast<int>(texts->size()) ? (*texts)[static_cast<size_t>(row)]
+                                                                                : std::string("-");
+        };
+        std::fprintf(stderr,
+                     "[mksm-mouse] %lld %s: (%.3f, %.3f) -> (%.1f, %.1f)%s, %zu rows%s, over %d \"%s\", highlight %d \"%s\", "
+                     "target %d, pressed%s\n",
+                     static_cast<long long>(f.now % 100000), where, p.u, p.v, f.x, f.y, p.inside ? "" : " outside", f.rows.size(), f.stable ? "" : " moving",
+                     hovered, name(hovered).c_str(), f.highlight, name(f.highlight).c_str(), driver.target(),
+                     pressed.empty() ? " nothing" : pressed.c_str());
+    }
+
+    void menuMouseFrontEnd(uint8_t *rdram)
+    {
+        const Ps2HostPointer p = PSPadBackend::menuPointer();
+        if (!p.enabled || PSPadBackend::clockMs() - g_playMouseAt < 250)
+            return;
+        std::vector<menu_mouse::Label> labels;
+        labels.reserve(g_labelMarksLast.size());
+        for (const LabelMark &m : g_labelMarksLast)
+            labels.push_back(menu_mouse::Label{m.text, m.left, m.right, m.centre, m.height, m.alpha});
+        const menu_mouse::LabelRows rows = menu_mouse::labelRows(labels);
+        menu_mouse::Frame f;
+        f.open = menuOpen();
+        f.stable = g_feMouseStable.step(rows.rows);
+        f.rows = rows.rows;
+        f.highlight = rows.lead;
+        menu_mouse::canvasPoint(p.u, p.v, menuMouseScale(rdram), f.x, f.y);
+        menuMouseStep(g_menuMouse, p, f, "front end", &rows.text);
+    }
+
+    // in play: the menus' right click and wheel, and a click anywhere answers a box waiting for Cross
+    void menuMousePlay(const uint8_t *rdram, bool clickAnywhere)
+    {
+        const Ps2HostPointer p = PSPadBackend::menuPointer();
+        if (!p.enabled)
+            return;
+        g_playMouseAt = PSPadBackend::clockMs();
+        menu_mouse::Frame f;
+        f.open = f.stable = true;
+        f.clickAnywhere = clickAnywhere;
+        menu_mouse::canvasPoint(p.u, p.v, menuMouseScale(rdram), f.x, f.y);
+        menuMouseStep(g_menuMouse, p, f, clickAnywhere ? "message" : "play menu", nullptr);
+    }
+
+    void backdropBefore(uint8_t *rdram, R5900Context *)
     {
         g_inBackdrop = true;
         labelFrame();
+        menuMouseFrontEnd(rdram);
     }
     void backdropAfter(uint8_t *, R5900Context *) { g_inBackdrop = false; }
 
@@ -3039,6 +3128,7 @@ namespace
     }
 
     // One string in the font at (left, top) in frame pixels: the font centres on x, so x is moved by half the width.
+    float g_fontTextRight = 0.0f; // the right edge of the last string drawn
     void fontText(uint8_t *rdram, R5900Context *ctx, const std::string &text, float left, float top, float scale,
                   uint32_t rgb, unsigned alpha)
     {
@@ -3049,6 +3139,7 @@ namespace
             return;
         const uint32_t width = callGameFunctionF(rdram, ctx, g_displayRuntime, kFontMeasure, {string, kFontFlags});
         const float centre = left + static_cast<float>(static_cast<int32_t>(width)) * scale * 0.5f;
+        g_fontTextRight = left + static_cast<float>(static_cast<int32_t>(width)) * scale;
         noteWidePortText(centre, top);
         const uint32_t colour = (std::min(alpha, 128u) << 24) | (rgb & 0xFFFFFFu);
         callGameFunctionF(rdram, ctx, g_displayRuntime, kFontDraw,
@@ -3073,7 +3164,9 @@ namespace
             // the capitals: 20 px high from 8 px down a 60 px picture
             if (g_labelMarks.size() >= 256u) // labels drawn outside the front end's render: no frames to compare
                 g_labelMarks.clear();
-            const LabelMark mark{text, boxLeft, boxTop + 18.0f * k, 20.0f * k, alpha};
+            // the right edge until the text is measured below: about 0.6 capital heights a letter
+            const LabelMark mark{text, boxLeft, boxTop + 18.0f * k, 20.0f * k, alpha,
+                                 left + 12.0f * k * static_cast<float>(text.size())};
             const float visible = labelVisibility(mark);
             g_labelMarks.push_back(mark);
             static const bool traceAll = [] { const char *t = std::getenv("MKSM_TRACE_LABELS"); return t && std::atoi(t) >= 3; }();
@@ -3095,7 +3188,10 @@ namespace
                                    std::pair{0.0f, 1.0f}})
             fontText(rdram, ctx, text, left + offset.first * k, top + offset.second * k, scale, 0x2A1814u,
                      a * 45u / 100u);
+        g_fontTextRight = 0.0f;
         fontText(rdram, ctx, text, left, top, scale, title ? 0x766624u : 0x7C7C7Du, a * 9u / 10u);
+        if (!title && g_fontTextRight > left && !g_labelMarks.empty() && g_labelMarks.back().text == text)
+            g_labelMarks.back().right = g_fontTextRight;
     }
 
     std::string menuLabelText(uint8_t *rdram, const MenuLabel &label)
@@ -5890,7 +5986,10 @@ namespace
     {
         if (readU32(rdram, kMessageSlotActive) == 1u && readU32(rdram, kMessageSlotWaits) == 1u &&
             readU32(rdram, kMessageFade) != 2u)
+        {
             markMenuOpen("message");
+            menuMousePlay(rdram, true);
+        }
     }
 
     void messageUpdateAfter(uint8_t *, R5900Context *) {}
@@ -5901,7 +6000,11 @@ namespace
     // part C). Marked as a menu while it runs.
     GuestHook g_playMenuHook{0x00190AC0u, 0x00190CF8u, 0x27BDFFB0u, "the menu update of play", nullptr, 0u};
 
-    void playMenuBefore(uint8_t *, R5900Context *) { markMenuOpen("play menu"); }
+    void playMenuBefore(uint8_t *rdram, R5900Context *)
+    {
+        markMenuOpen("play menu");
+        menuMousePlay(rdram, false);
+    }
     void playMenuAfter(uint8_t *, R5900Context *) {}
 
     // Button prompts that follow the player's controls (controls.prompts, MKSM_PROMPTS = auto, playstation, xbox or

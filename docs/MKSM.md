@@ -3916,3 +3916,32 @@ the sky; the box's vertices are at `0xFFFFFF` (GS dump) and test greater or equa
 Now the write's frames measure as the question's (native, sv_g: the floor 16/21/23 before and during; paraLLEl-GS,
 sv_h, the same). Without the delay (sv_e) the save writes the whole file (`Sync cmd=6 result=198876`) at 60
 frames a second and no box frame is drawn. `MKSM_SAVE_BACKDROP=0` leaves the frames as the game draws them.
+
+## 2026-12-17 (Windows): the mouse in the game's menus
+
+Built from the design of `docs/research/2026-12-16-mouse-menus.md`. The runtime (ps2x-toolkit): `ps2_host_pointer.h`
+(the pointer on the picture, the move threshold that ignores the jump of `EnableCursor`, the cursor's rest, the pad
+pulses: a press held two reads and 30 ms, released as long), `PSPadBackend::menuPointer`, `pulse`, `lastHostInputMs`,
+the cursor hidden in menus until the mouse moves, the mouse's bound buttons kept out of menus, and the test tool
+`PS2X_POINTER_SCRIPT` (`ps2_pointer_script.h`); tests in `ps2xTest` (602 passed). The game: `src/menu_mouse.h` (the canvas
+point `x = (640 u - 320 (1 - k)) / k`, `y = 16 + 448 v`; label rows, merged by line, reaching half way to their
+neighbours and as wide as the widest; the driver), `tools/tests/menu_mouse_test.cpp` (145 checks), the glue in
+`mksm_overrides.cpp` (the front end's backdrop hook, the menu update of play, the message manager), the setting
+`controls.menu_mouse` with its launcher row, off in Classic mode (the user's choice of defaults was left to me: on by
+default, off in Classic mode).
+
+Verified in runs with a scripted pointer (`PS2X_POINTER_SCRIPT`, `MKSM_TRACE_MOUSE=1`, sound off):
+- The y mapping: the highlighted Options row measured at canvas lines 325-340 in a shot, its mark's centre 334.9.
+- Hover on the main menu: every row from Continue to Kontent and Quit Game, at 4:3 and at 16:9 (u 0.13 falls in the
+  side bar, u 0.25 on the rows), the window maximized for the 16:9 run (the user's request).
+- Multi-row moves: the highlight (the most opaque row) changes half way through the menu's step and the menu drops a
+  press until the step ends, so the first build took one step and gave up; with a retry after 300 ms it took 300 ms a
+  row, with a 150 ms settle after each change 235 ms a row and no retries (Continue to Options, five rows, 1.2 s).
+- A left click on Options opened the Options page; on it hover and a click on Brightness opened the brightness screen
+  (shot); a right click came back to Options (shot); the wheel moved the main menu's highlight a row a notch.
+- The pause menu in Wu Shi Map 06 (Load Game slot 2): wheel down, down, up moved Continue, Options, PC Settings,
+  Options, and a right click closed it (shots). The front end's backdrop is drawn in play too: its hook pressed every
+  notch a second time until the front end and play shared one driver and the front end stood aside while a menu of
+  play steps.
+- Not verified: a click on a waiting message box of play (no box in the runs), the real mouse (only the scripted
+  pointer, which takes the same path from the picture's u and v), the cursor's hiding.

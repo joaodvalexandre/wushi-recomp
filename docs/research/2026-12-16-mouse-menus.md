@@ -168,3 +168,11 @@ Risks:
   START") must not take a port-0 press as player 2's.
 - Classic mode: the label pictures are not text (`MKSM_FONT_LABELS=0`), so there are no marks. Either record marks
   for the known label pictures in the shape hook too, or leave the menu mouse off in Classic mode [open].
+
+## 5. Built (2026-12-17)
+
+Decided: `controls.menu_mouse` on by default, off in Classic mode (no marks for the label pictures). Phase 1 and part of
+phase 3 are built (`docs/MKSM.md`, "the mouse in the game's menus"); the toolkit part is a commit of ps2x-toolkit, not a
+patch. Found in the runs: the rows are 1.4 capital heights apart (not 1.15), the highlight changes half way through a
+step (a 150 ms settle after it), the front end's backdrop is drawn in play too (one driver for both). Left: the font
+lists of phase 2 (Load Game, the No/Yes dialogs, Kontent), the hover of play's lists, phase 4.

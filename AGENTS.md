@@ -24,6 +24,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
 | `config/save_format.json` | the layout of the save file `BESLES-53524` (sizes, offsets, parts): the one description `tools/save_tool.py` reads and `launcher/src/save_format.h` (`kMksmSaveFormat`, through `GameProfile::saveFormat`) repeats; `tools/tests/test_save_tool.py` compares the two (a game without a `saveFormat` has no Saves and Sound pages in the launcher) |
 | `tools/save_tool.py` | inspects and repairs the save file `BESLES-53524`: `info`, `verify`, `fix-crc`, `delete <n>`, `copy-slot`, `export-slot <save> <n> <file>` and `import-slot <save> <file> <n>` (the launcher's `.mksmslot` files, byte for byte), `backup` (every write makes a `.bak-<time>` copy first, in `saves/backups/`: a file beside the save makes the game call it corrupt); tests in `tools/tests/` (`python -m unittest discover -s tools/tests`) |
 | `tools/text_pack.py` | checks a text pack (`check <pack> [--base <template>]`) and lists changed ids between two templates (`diff`); tests in `tools/tests/` (`python -m unittest discover -s tools/tests`) |
+| `src/menu_mouse.h` | the mouse in the menus: the pointer in the game's canvas, the label rows, the driver that turns hovers, clicks and the wheel into pad presses; no Windows dependencies; included by `mksm_overrides.cpp`; tested by `tools/tests/menu_mouse_test.cpp` (`g++ -std=c++17 -I src -I ps2x-toolkit/ps2xRuntime/include tools/tests/menu_mouse_test.cpp`) |
 | `src/text_pack.h` | the text pack parser (decode/encode of a value, `parseTextPack`), no Windows dependencies; included by `mksm_overrides.cpp`; tested on Linux by `tools/tests/text_pack_test.cpp` (`g++ -std=c++17 -I src tools/tests/text_pack_test.cpp`) |
 | `tools/hd_pack.py` | statistics of a texture replacement pack in PCSX2's format (a folder or a `.zip`, names only): `stats <pack>` counts the textures per format, with and without palette, regions, duplicates and the names that do not parse; tests in `tools/tests/`; the C++ side is `gs_texture_pack_index.h` |
 | `tools/menu_labels.py` | builds menu label pictures in the game's lettering for any text (translations, new menu entries): letters cut from an HD pack's labels (`Packs/replacements`), a fallback font for the missing ones (`Packs/fonts/Cinzel.ttf`); `glyphs`, `render`, `compare`, `sheet`; the output is game art, kept in `Packs/` (see `docs/research/2026-12-10-menu-labels-and-font.md`) |
@@ -136,7 +137,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_CLASSIC=1` (`game.classic`) is Classic mode: the game as it was made, none of the port's enhancements (it sets
    `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0`, `MKSM_BOOT_MESSAGES=1`,
    `MKSM_PROMPTS=playstation`, `MKSM_PROMPT_ICONS=0`, `MKSM_SCORPION_UNFILTERED=0`, `MKSM_TEXTURES=classic` and
-   `MKSM_HOOK=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
+   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
    games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence. Diagnostics from the cloud
@@ -209,6 +210,17 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    its buttons and wheel bind like keys (`MOUSE_LEFT`, `MOUSE_RIGHT`, `MOUSE_MIDDLE`, `MOUSE_BACK`, `MOUSE_FORWARD`,
    `WHEEL_UP`, `WHEEL_DOWN`); `controls.mouse_camera` (`PS2X_MOUSE_CAMERA=0` off), `controls.mouse_sensitivity`
    (`PS2X_MOUSE_SENSITIVITY`, 0.1 to 10), `controls.mouse_invert_y` (`PS2X_MOUSE_INVERT_Y=1`).
+   In the game's menus the mouse points (`controls.menu_mouse`, `PS2X_MENU_MOUSE=0` off, off in Classic mode; `src/menu_mouse.h`,
+   the runtime's `ps2_host_pointer.h`): hovering a row of the front end's menus moves the cursor to it, a left click on a row
+   accepts it, a right click goes back (Triangle), the wheel moves up and down (in the menus of play too), a left click
+   answers a box of play waiting for Cross; the mouse presses pad buttons for the game, one step at a time, so the menus
+   move with their own sounds, and a key or gamepad press wins over it. The pointer shows in menus only while it moves
+   (hidden after 2 s, `PS2X_MENU_POINTER_IDLE_MS`, or at a key press); the actions bound to mouse buttons do not press in
+   menus. Not yet pointed at: the rows of Load Game, the No/Yes dialogs, the lists of play (the wheel and right click work
+   there). `MKSM_TRACE_MOUSE=1` logs each event (`[mksm-mouse]`: the pointer in the canvas, the row under it, the
+   highlight, the presses); the test tool `PS2X_POINTER_SCRIPT=<seconds>:<u>:<v>[:left|right|up|down],...` moves a
+   pointer of its own over the picture (u, v from 0 to 1) and leaves the real mouse alone (its presses need the host pad:
+   not with `MKSM_HOST_PAD=0`).
    The button prompts show icons of the controller in use or the bound key's keycap (Julio Cacko's Input Prompts, CC0,
    `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large font and the
    HUD's button pictures by the GS backend's texture overlays (`PS2X_TEXTURE_OVERLAYS=1`, set by

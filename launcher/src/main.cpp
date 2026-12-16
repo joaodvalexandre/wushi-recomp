@@ -759,6 +759,11 @@ namespace
                   "How fast the mouse turns the camera.", g_app.settings.get("controls.mouse_camera") != "0");
         choiceRow("Invert mouse", "controls.mouse_invert_y", {{"0", "Off"}, {"1", "Up looks down"}},
                   "Turns the camera down when the mouse goes up.", g_app.settings.get("controls.mouse_camera") != "0");
+        choiceRow("Mouse in menus", "controls.menu_mouse", {{"1", "On"}, {"0", "Off"}},
+                  classicOn() ? "Classic mode is on: the menus take the keyboard and the gamepad only."
+                              : "Point at a menu row to move to it, click to choose it, right click to go back, "
+                                "turn the wheel to move up and down.",
+                  !classicOn());
         if (restoreButton())
         {
             for (const control_actions::Action &action : control_actions::kActions)
@@ -768,6 +773,7 @@ namespace
             g_app.settings.set("controls.mouse_camera", "1");
             g_app.settings.set("controls.mouse_sensitivity", "1");
             g_app.settings.set("controls.mouse_invert_y", "0");
+            g_app.settings.set("controls.menu_mouse", "1");
             saveSettings();
             g_controls.capturing = -1;
         }
