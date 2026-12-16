@@ -4015,6 +4015,17 @@ the paraLLEl-GS renderer: the Specials list shows the X, Y, B and RT icons (shot
 cells`. RT is squeezed into the R2 glyph's narrow cell, as on the large font. The native renderer has no overlays yet
 (`AGENTS.md`: not done), so the icons need paraLLEl-GS.
 
+### Nintendo's prompts (2026-12-17)
+
+A fourth prompt style: a gamepad whose name has "nintendo", "switch", "joy-con", "joycon" or "pro controller" (checked
+before the PlayStation names), or `controls.prompts = nintendo` (the launcher's row "Nintendo buttons"). The game's
+buttons are shown by their place, as the bindings read the pad (by position: `PAD_SOUTH` is Cross): Cross the bottom
+button, B on a Nintendo pad; Circle the right one, A; Square the left one, Y; Triangle the top one, X; L1 L, R1 R, L2 ZL,
+R2 ZR. The icons are Input Prompts' "Default" Switch set (`assets/prompts/nintendo`, CC0, copied from the full pack in
+`Packs/Icons`); without a picture the names are written out (B, A, Y, X, L, R, ZL, ZR, LS, RS). Checked with
+`MKSM_PROMPTS=nintendo` in the Start menu: the Specials list Y, X, A, ZR; the footer B Select, X Exit; the tabs L, R
+(shot). Not checked: the name of a real Nintendo pad as GLFW reports it.
+
 ### The Start screen in the 4:3 box (2026-12-17)
 
 The Start screen's stretched layout of 2026-12-11 (`startScreenX`, `startFrameBox`: the frame stretched to fit, made

@@ -6289,7 +6289,7 @@ namespace
     // keeps the game's icons. A copy keeps its place (the game may hold the pointer) and is written again when the
     // style or the menu state changes.
     GuestHook g_textGetHook{0x001E7158u, 0x001E71B8u, 0x3C03004Du, "the game text fetch", nullptr, 0u};
-    enum class PromptStyle { PlayStation, Xbox, Keyboard };
+    enum class PromptStyle { PlayStation, Xbox, Keyboard, Nintendo };
     int g_promptSetting = -1; // -1 auto, else a PromptStyle
     constexpr uint32_t kPromptSlots = 128u, kPromptSlotSize = 224u;
     uint32_t g_promptBuffer = 0;
@@ -6315,6 +6315,10 @@ namespace
             std::string name = PSPadBackend::lastGamepadName();
             for (char &c : name)
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            // a Nintendo pad: its face buttons by position (the game's Cross is the bottom one, B on it)
+            for (const char *nintendo : {"nintendo", "switch", "joy-con", "joycon", "pro controller"})
+                if (name.find(nintendo) != std::string::npos)
+                    return PromptStyle::Nintendo;
             for (const char *sony : {"playstation", "dualshock", "dualsense", "ps3", "ps4", "ps5", "sony", "wireless controller"})
                 if (name.find(sony) != std::string::npos)
                     return PromptStyle::PlayStation;
@@ -6352,23 +6356,25 @@ namespace
     {
         using namespace PS2PadBindings;
         int button = -1, stick = -1;
-        const char *xbox = nullptr;
+        const char *xbox = nullptr, *nintendo = nullptr; // the buttons at the PlayStation pad's places
         switch (c)
         {
-        case '=': button = Cross, xbox = "A"; break;
-        case '|': button = Circle, xbox = "B"; break;
-        case '*': button = Square, xbox = "X"; break;
-        case '~': button = Triangle, xbox = "Y"; break;
-        case '@': button = L1, xbox = "LB"; break;
-        case '$': button = R1, xbox = "RB"; break;
-        case '#': button = L2, xbox = "LT"; break;
-        case '^': button = R2, xbox = "RT"; break;
-        case '`': stick = RightStickUp, xbox = "RS"; break;
-        case ']': stick = LeftStickUp, xbox = "LS"; break;
+        case '=': button = Cross, xbox = "A", nintendo = "B"; break;
+        case '|': button = Circle, xbox = "B", nintendo = "A"; break;
+        case '*': button = Square, xbox = "X", nintendo = "Y"; break;
+        case '~': button = Triangle, xbox = "Y", nintendo = "X"; break;
+        case '@': button = L1, xbox = "LB", nintendo = "L"; break;
+        case '$': button = R1, xbox = "RB", nintendo = "R"; break;
+        case '#': button = L2, xbox = "LT", nintendo = "ZL"; break;
+        case '^': button = R2, xbox = "RT", nintendo = "ZR"; break;
+        case '`': stick = RightStickUp, xbox = "RS", nintendo = "RS"; break;
+        case ']': stick = LeftStickUp, xbox = "LS", nintendo = "LS"; break;
         default: return {};
         }
         if (style == PromptStyle::Xbox)
             return xbox;
+        if (style == PromptStyle::Nintendo)
+            return nintendo;
         const Map &map = menu ? g_promptMenu : g_promptPlay;
         if (button >= 0)
             return map.buttons[button].keys.empty() ? std::string() : promptKeyName(map.buttons[button].keys[0]);
@@ -6503,19 +6509,19 @@ namespace
             return {};
         using namespace PS2PadBindings;
         int button = -1;
-        const char *ps = nullptr, *xbox = nullptr;
+        const char *ps = nullptr, *xbox = nullptr, *nintendo = nullptr; // Nintendo: the button at the same place
         switch (c)
         {
-        case '=': button = Cross, ps = "T_P5_Cross_Color", xbox = "T_X_A_Color"; break;
-        case '|': button = Circle, ps = "T_P5_Circle_Color", xbox = "T_X_B_Color"; break;
-        case '*': button = Square, ps = "T_P5_Square_Color", xbox = "T_X_X_Color"; break;
-        case '~': button = Triangle, ps = "T_P5_Triangle_Color", xbox = "T_X_Y_Color"; break;
-        case '@': button = L1, ps = "T_P5_L1", xbox = "T_X_LB"; break;
-        case '$': button = R1, ps = "T_P5_R1", xbox = "T_X_RB"; break;
-        case '#': button = L2, ps = "T_P5_L2", xbox = "T_X_LT"; break;
-        case '^': button = R2, ps = "T_P5_R2", xbox = "T_X_RT"; break;
-        case '`': ps = "T_P5_R", xbox = "T_X_R"; break;
-        case ']': ps = "T_P5_L", xbox = "T_X_L"; break;
+        case '=': button = Cross, ps = "T_P5_Cross_Color", xbox = "T_X_A_Color", nintendo = "T_S_B"; break;
+        case '|': button = Circle, ps = "T_P5_Circle_Color", xbox = "T_X_B_Color", nintendo = "T_S_A"; break;
+        case '*': button = Square, ps = "T_P5_Square_Color", xbox = "T_X_X_Color", nintendo = "T_S_Y"; break;
+        case '~': button = Triangle, ps = "T_P5_Triangle_Color", xbox = "T_X_Y_Color", nintendo = "T_S_X"; break;
+        case '@': button = L1, ps = "T_P5_L1", xbox = "T_X_LB", nintendo = "T_S_LB"; break;
+        case '$': button = R1, ps = "T_P5_R1", xbox = "T_X_RB", nintendo = "T_S_RB"; break;
+        case '#': button = L2, ps = "T_P5_L2", xbox = "T_X_LT", nintendo = "T_S_LT"; break;
+        case '^': button = R2, ps = "T_P5_R2", xbox = "T_X_RT", nintendo = "T_S_RT"; break;
+        case '`': ps = "T_P5_R", xbox = "T_X_R", nintendo = "T_S_R"; break;
+        case ']': ps = "T_P5_L", xbox = "T_X_L", nintendo = "T_S_L"; break;
         default: return {};
         }
         if (style == PromptStyle::Keyboard)
@@ -6525,8 +6531,9 @@ namespace
             const Map &map = menu ? g_promptMenu : g_promptPlay;
             return map.buttons[button].keys.empty() ? std::string() : keycapFile(map.buttons[button].keys[0]);
         }
-        const std::string file = style == PromptStyle::Xbox ? std::string("xbox/") + xbox + ".png"
-                                                            : std::string("playstation/") + ps + ".png";
+        const std::string file = style == PromptStyle::Xbox       ? std::string("xbox/") + xbox + ".png"
+                                 : style == PromptStyle::Nintendo ? std::string("nintendo/") + nintendo + ".png"
+                                                                  : std::string("playstation/") + ps + ".png";
         return promptIconPicture(file) ? file : std::string();
     }
 
@@ -6577,7 +6584,8 @@ namespace
                         set->cells.push_back(promptCell(file, cell.u0, cell.v0, cell.u1, cell.v1));
                 }
             std::fprintf(stderr, "[mksm-prompts] %s: %zu icon cells (%s%s)\n", page.name, set->cells.size(),
-                         style == PromptStyle::Xbox ? "xbox" : style == PromptStyle::Keyboard ? "keyboard" : "playstation",
+                         style == PromptStyle::Xbox ? "xbox" : style == PromptStyle::Keyboard ? "keyboard"
+                         : style == PromptStyle::Nintendo ? "nintendo" : "playstation",
                          key & 0x10u ? ", menu" : "");
             GSTextureOverlay::set(page.tex, page.clut, std::move(set));
         }
@@ -6674,6 +6682,7 @@ namespace
         g_promptSetting = choice == "playstation" ? static_cast<int>(PromptStyle::PlayStation)
                         : choice == "xbox"        ? static_cast<int>(PromptStyle::Xbox)
                         : choice == "keyboard"    ? static_cast<int>(PromptStyle::Keyboard)
+                        : choice == "nintendo"    ? static_cast<int>(PromptStyle::Nintendo)
                                                   : -1;
         const char *icons = std::getenv("MKSM_PROMPT_ICONS");
         g_promptIcons = GSTextureOverlay::wanted() && !(icons && std::strcmp(icons, "0") == 0);

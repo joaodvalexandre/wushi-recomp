@@ -743,7 +743,7 @@ namespace
         ImGui::Spacing();
         choiceRow("Button prompts", "controls.prompts",
                   {{"auto", "Follow the device in use"}, {"playstation", "PlayStation icons"}, {"xbox", "Xbox buttons"},
-                   {"keyboard", "Keyboard keys"}},
+                   {"nintendo", "Nintendo buttons"}, {"keyboard", "Keyboard keys"}},
                   classicOn() ? "Classic mode is on: the PlayStation's buttons."
                               : "What the game's messages and menus show for a button: on the keyboard the bound key's name.",
                   !classicOn());

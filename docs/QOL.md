@@ -136,9 +136,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   gives: find each menu's entry rectangles (from the draw calls or the tables), move the cursor index on hover and
   inject cross/circle on click. Needs the window-to-game coordinate mapping (aspect, letterbox, `MKSM_ASPECT`), a
   visible pointer only while the mouse moves, and care that the mouse never fights the pad or keyboard.
-- [ ] **Controller prompts that follow the controller in use** (added 2026-12-09, the user's request) - part: done with the
-  item above (2026-12-13/14, `patches/0100`, `0101`: Xbox or PlayStation icons for the pad in use, keycaps for the keyboard);
-  left: the Nintendo layout and the sprite pictures below. The
+- [x] ~~**Controller prompts that follow the controller in use**~~ (added 2026-12-09, the user's request) - done with the
+  item above (2026-12-13/14, `patches/0100`, `0101`: Xbox or PlayStation icons for the pad in use, keycaps for the keyboard,
+  the HUD atlas's button pictures); 2026-12-17: the Nintendo layout (Switch icons by the buttons' places,
+  `controls.prompts = nintendo`, a pad named Nintendo, Switch, Joy-Con or Pro Controller), the normal font. The
   game draws PlayStation button icons (cross, circle, square, triangle, L1/R1...) in its HUD, menus and tutorials.
   Detect the active device (raylib/GLFW gamepad name or SDL mapping: DualShock/DualSense, Xbox, Nintendo Switch,
   generic, keyboard) and switch the icon set as the player changes device, as modern games do. Needs: the icons

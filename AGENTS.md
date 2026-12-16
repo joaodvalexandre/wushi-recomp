@@ -222,8 +222,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    highlight, the presses); the test tool `PS2X_POINTER_SCRIPT=<seconds>:<u>:<v>[:left|right|up|down],...` moves a
    pointer of its own over the picture (u, v from 0 to 1) and leaves the real mouse alone (its presses need the host pad:
    not with `MKSM_HOST_PAD=0`).
-   The button prompts show icons of the controller in use or the bound key's keycap (Julio Cacko's Input Prompts, CC0,
-   `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large font and the
+   The button prompts show icons of the controller in use (PlayStation, Xbox, or Nintendo's by the buttons' places: Cross is B) or the bound key's keycap (Julio Cacko's Input Prompts, CC0,
+   `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large and normal fonts and the
    HUD's button pictures by the GS backend's texture overlays (`PS2X_TEXTURE_OVERLAYS=1`, set by
    `z_settings.cpp`); `MKSM_PROMPT_ICONS=0` (and Classic mode) keeps the PS2 icons. `MKSM_TRACE_FONT=1` logs the prompt
    glyph cells (`[mksm-font]`); `[mksm-prompts]` lines name the cells registered.

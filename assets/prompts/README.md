@@ -7,6 +7,9 @@ required. We credit the author anyway.
 
 - `playstation/`: the "Default" PlayStation set, with the face buttons in colour (`T_P5_*`).
 - `xbox/`: the "Default" Xbox set, with the face buttons in colour (`T_X_*`).
+- `nintendo/`: the "Default" Nintendo Switch set (`T_S_*`): A, B, X, Y, L, R, ZL, ZR and the sticks. The game's
+  buttons are shown by their place: Cross is the bottom button (B on a Nintendo pad), Circle the right one (A),
+  Square the left one (Y), Triangle the top one (X).
 - `keyboard/`: the "Dark" keycaps (`T_<key>_Key_Dark`), and the mouse's left, right and middle buttons and wheel
   (`T_Mouse_*_Key_Dark`).
 

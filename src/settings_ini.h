@@ -66,7 +66,7 @@ namespace mksm_settings
         {"controls.menu_accept", "PS2X_PAD_MENU_CROSS", "X SPACE PAD_SOUTH", "the keys and gamepad buttons that accept in the menus"},
         {"controls.menu_back", "PS2X_PAD_MENU_TRIANGLE", "V KP_1 PAD_NORTH", "the keys and gamepad buttons that go back in the menus"},
         {"controls.menu_delete", "PS2X_PAD_MENU_SQUARE", "Z KP_0 PAD_WEST", "the keys and gamepad buttons that delete the highlighted saved game (Load Game)"},
-        {"controls.prompts", "MKSM_PROMPTS", "auto", "the button prompts in the game's text: auto (the device used last: the keys' names on the keyboard, Xbox names on a gamepad, the game's icons on a PlayStation pad), playstation, xbox or keyboard"},
+        {"controls.prompts", "MKSM_PROMPTS", "auto", "the button prompts in the game's text: auto (the device used last: the keys' names on the keyboard, Xbox names on a gamepad, Nintendo's on a Nintendo pad by the buttons' places, the game's icons on a PlayStation pad), playstation, xbox, nintendo or keyboard"},
         {"controls.mouse_camera", "PS2X_MOUSE_CAMERA", "1", "1: the mouse turns the camera (a click in play lets the game take the mouse; menus give it back); 0: never (the mouse's buttons bound to actions still press)"},
         {"controls.mouse_sensitivity", "PS2X_MOUSE_SENSITIVITY", "1", "how fast the mouse turns the camera, 0.1 to 10"},
         {"controls.mouse_invert_y", "PS2X_MOUSE_INVERT_Y", "0", "1: the mouse going up turns the camera down"},
