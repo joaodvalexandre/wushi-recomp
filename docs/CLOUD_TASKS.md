@@ -552,3 +552,37 @@ and up are free.
    from the recompiler's TOML, their tests (synthetic inputs only: a few instructions, a small GIF and VIF packet built
    in the test), and the copies here replaced by thin wrappers that call them with this game's names. Starts from
    `vu1-native`.
+
+### State on 2026-12-16 (Windows), for the tasks below
+
+Tasks 43 to 47 were merged on Windows (`patches/0123` to `0126`), built and run; since then `patches/0127` (faster
+loads, `PS2X_LOAD_TURBO`) and `0128` (`PS2X_MC_DELAY`, slows every memory card command), and the save's backdrop in
+`src/mksm_overrides.cpp`. The fork's branch `wushi` is the pinned upstream commit plus one commit per patch through
+`0128` (made on Windows). Patch numbers: `0129` and up are free.
+
+48. [ ] **PS2Recomp as a generic PS2 toolkit (the owner's choice, 2026-12-16).** The fork (`joaodvalexandre/PS2Recomp`,
+   branch `wushi`, made from `patches/`) is to serve any PS2 game, the next recomp included, not only this one. The
+   runtime is already nearly generic (no `MKSM_*` variable is read inside PS2Recomp); what is left is naming:
+   about 627 lines in 71 files of the patched tree mention MKSM, nearly all the change marker `// MKSM:`, plus
+   comments that name this game, its launcher ("WuShi") or `SLES_535.24` (`include/runtime/cd_disc_map.h`,
+   `ps2xVuTranslator/src/main.cpp`, the libgraph and CLUT comments), and one `MKSM_DEINTERLACE` in
+   `include/runtime/gs/gs_types.h` and its test in `ps2xTest/src/ps2_gs_tests.cpp`. Steps:
+   1. An audit first, `docs/research/<date>-generic-toolkit.md`: every game-specific thing still in the patched tree
+      (names, comments, defaults, hard-coded addresses or file names, game ids), each with the patch it comes from
+      and what it becomes. Code that is really this game's (if any) moves to `src/` here instead.
+   2. The change marker becomes `// PS2X:` (and `# PS2X:` in CMake and Python): rewrite it inside the patch files
+      themselves, the same replacement in every `patches/*.patch` (added and context lines alike), so the series
+      still applies in order from the pinned commit; no trailing patch that renames 627 lines. Comments that name this
+      game get neutral wording ("a game", "the launcher") in the same way; research notes in `docs/` keep their names.
+      `MKSM_DEINTERLACE` in the runtime and its test becomes `PS2X_DEINTERLACE`; `src/z_settings.cpp` copies
+      `MKSM_DEINTERLACE` to it when only the old name is set (as for the other aliases).
+   3. Update the rules that name the marker: `AGENTS.md` ("marked `// MKSM:`"), this file's rules, and any script
+      or test that looks for the marker.
+   4. Renderer: keep paraLLEl-GS the default GS backend (the native renderer is still in development, the owner's rule:
+      keep the toolkit's own until it is done); the native renderer stays an option (`PS2X_GS_BACKEND=native`). Do
+      not remove the Android and PS Vita ports (they stay, so upstream merges stay easy).
+   5. `scripts/linux-tests.sh` applies every patch from the pinned commit and every test passes. In
+      `docs/cloud-notes.md`: how to check on Windows (`scripts\build.cmd -Reset -Tests`, then a run to the first
+      level), and how to refresh the fork's `wushi` afterwards **without a force push**: one new commit on `wushi`
+      that brings its tree to the rewritten series (`git diff` of the two trees), named for task 48.
+   Starts from `vu1-native`.
