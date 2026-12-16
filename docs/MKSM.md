@@ -3853,3 +3853,21 @@ rectangles `0x24BC60` and `0x2FA260` did not work there: their packets are not s
 cursor at `0x65E600` did not move). With `PS2X_MC_DELAY=200` the box stands on the grey from 90.3 to 90.8 s (run
 mcd_o), then the Save Game list comes back. Without the delay the save is unchanged: no grey frame is seen, and the
 slot is written. `MKSM_SAVE_BACKDROP=0` leaves the frames as the game draws them.
+
+## 2026-12-16 (cloud): the game builds on ps2x-toolkit, no patches any more
+
+The submodule `PS2Recomp/` (the fork, pinned at upstream `e563698` plus `patches/0001` to `0128` applied by the build)
+is replaced by `ps2x-toolkit/`, the project's own toolkit (`joaodvalexandre/ps2x-toolkit`, `master` at `809e2e9`).
+Its tree is the same base with the 128 patches applied as one commit (`7cd4e0e`), 13 upstream fixes taken after it
+(listed in its `UPSTREAM.md`), the Android, PS Vita and Studio parts removed at the top level, the CI workflow removed,
+and every comment that named this game made neutral (the `// MKSM:` marker, `patch NNNN` and `patches/NNNN` pointers;
+the two strings other CMake code matches now say `PS2X:` on both sides; `mksmRect` in the paraLLEl-GS hook is
+`hookRect`). `patches/` is deleted; `scripts\build.ps1` checks out the toolkit commit the repository records for the
+submodule (`scripts/common.ps1` reads it from the index) instead of applying patches. The build folders move from
+`PS2Recomp\out\` to `ps2x-toolkit\out\` (the launcher and the tool wrappers follow).
+
+Verified (Linux, this session): the toolkit at `809e2e9` builds its test targets with the CPU GS backend and passes
+`ps2x_tests` 604/604, the three IOP suites, `vu1n_tests` and `vu1n_glue_tests`; the tool wrappers' Python tests pass.
+Not verified: anything on Windows (the paraLLEl-GS build with the renamed hook variable, the game build from the new
+submodule, a run). The 13 upstream fixes were not in the game's build before: a difference in the game after the switch
+may come from one of them.

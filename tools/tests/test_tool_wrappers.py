@@ -1,5 +1,5 @@
 """The wrappers in tools/ (missing_targets, return_targets, ee_disasm, gs_dump, vif1_dump) only add this game's names
-to PS2Recomp/tools (patches/0126). Run: python3 -I -m unittest discover -s tools/tests"""
+to ps2x-toolkit/tools. Run: python3 -I -m unittest discover -s tools/tests"""
 import importlib.util
 import os
 import subprocess
@@ -31,7 +31,7 @@ class WrapperArguments(unittest.TestCase):
 
     def test_return_targets_defaults_to_the_runner_folder(self):
         argv = load("return_targets").build_argv([])
-        self.assertTrue(argv[0].replace("\\", "/").endswith("PS2Recomp/ps2xRuntime/src/runner"))
+        self.assertTrue(argv[0].replace("\\", "/").endswith("ps2x-toolkit/ps2xRuntime/src/runner"))
         self.assertEqual(load("return_targets").build_argv(["x"]), ["x"])
 
     def test_ee_disasm_reads_the_recompiler_configuration_of_the_game(self):
@@ -45,8 +45,8 @@ class WrapperArguments(unittest.TestCase):
         self.assertEqual(load("vif1_dump").build_argv(["d", "--summary"]), ["d", "--summary"])
 
     def test_a_wrapper_runs_the_tool_in_the_patched_tree(self):
-        if not os.path.exists(os.path.join(ROOT, "PS2Recomp", "tools", "return_targets.py")):
-            self.skipTest("PS2Recomp/tools is made by patches/0126 (the build applies it)")
+        if not os.path.exists(os.path.join(ROOT, "ps2x-toolkit", "tools", "return_targets.py")):
+            self.skipTest("ps2x-toolkit/tools comes with the submodule (git submodule update --init ps2x-toolkit)")
         with tempfile.TemporaryDirectory() as folder:
             with open(os.path.join(folder, "sub_00100000.cpp"), "w") as handle:
                 handle.write("// Address: 0x100000 - 0x100010\nSET_GPR_U32(ctx, 31, 0x100008u);\n")

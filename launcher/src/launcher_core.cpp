@@ -57,8 +57,8 @@ namespace launcher
             root / "bin" / "ps2EntryRunner.exe",
             launcherFolder / "ps2EntryRunner.exe",
             root / "ps2EntryRunner.exe",
-            root / "PS2Recomp" / "out" / "build-quick" / "ps2xRuntime" / "ps2EntryRunner.exe",
-            root / "PS2Recomp" / "out" / "build-release" / "ps2xRuntime" / "ps2EntryRunner.exe",
+            root / "ps2x-toolkit" / "out" / "build-quick" / "ps2xRuntime" / "ps2EntryRunner.exe",
+            root / "ps2x-toolkit" / "out" / "build-release" / "ps2xRuntime" / "ps2EntryRunner.exe",
         };
         for (const std::filesystem::path &candidate : candidates)
             if (isFile(candidate))
@@ -74,7 +74,7 @@ namespace launcher
         else
         {
             // a release keeps everything beside the launcher; in the repository the launcher is built under
-            // PS2Recomp\out, so the folder is found up the tree (it holds game\ or the build scripts)
+            // ps2x-toolkit\out, so the folder is found up the tree (it holds game\ or the build scripts)
             for (std::filesystem::path at = launcherFolder; !at.empty(); at = at.parent_path())
             {
                 if (isFile(at / "ps2EntryRunner.exe") || isFile(at / "game" / "SYSTEM.CNF") || isFile(at / "scripts" / "build.cmd"))

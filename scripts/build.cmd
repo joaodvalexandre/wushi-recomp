@@ -1,5 +1,5 @@
 @echo off
-rem Full build: PS2Recomp (patched) + generated game code + ps2EntryRunner. Logs in logs\build.log.
+rem Full build: ps2x-toolkit + generated game code + ps2EntryRunner. Logs in logs\build.log.
 rem Arguments are passed to scripts\build.ps1 (-ToolsOnly, -NoGenerate, -Tests).
 setlocal
 cd /d "%~dp0.."

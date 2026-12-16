@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and runs PS2Recomp's tests on Linux (no game, no GPU, no X11 or OpenGL headers needed).
+# Builds and runs ps2x-toolkit's tests on Linux (no game, no GPU, no X11 or OpenGL headers needed).
 # Usage: scripts/linux-tests.sh [workdir]   (default /tmp/mksm-linux; first run about 12 minutes on 2 cores)
 # See docs/CLOUD_TASKS.md, "Building the tests on Linux". Needs: git, cmake >= 3.21, ninja, g++ (C++20), make, python3.
 set -euo pipefail
@@ -7,14 +7,10 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 work=${1:-/tmp/mksm-linux}
 jobs=${JOBS:-$(nproc)}
 mkdir -p "$work"
-rec=$repo/PS2Recomp
+rec=$repo/ps2x-toolkit
 
-# 1. the submodule at the pinned commit, with every patch applied (the same as scripts\build.ps1)
-pinned=$(sed -n "s/^\$PS2RecompCommit *= *'\([0-9a-f]*\)'.*/\1/p" "$repo/scripts/common.ps1")
-git -C "$repo" submodule update --init PS2Recomp
-git -C "$rec" checkout -qf "$pinned"
-git -C "$rec" clean -fdq -e out
-for p in "$repo"/patches/*.patch; do git -C "$rec" apply --ignore-whitespace "$p" || { echo "patch does not apply: $p" >&2; exit 1; }; done
+# 1. the submodule at the commit this repository records
+git -C "$repo" submodule update --init ps2x-toolkit
 
 # 2. raylib 5.5 without its X11 requirement: the tests open no window, GLFW's null platform is enough
 if [ ! -d "$work/raylib" ]; then
@@ -48,14 +44,14 @@ cmake -S "$rec" -B "$bld" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPS2X_BUILD_STUDI
   -DPS2X_VU1_IMAGES_FILE="$repo/config/vu1_images.txt" -DPS2X_VU0_IMAGES_FILE="$repo/config/vu0_images.txt"
 cmake --build "$bld" -j"$jobs" --target ps2x_tests ps2_iop_emulator_tests ps2_iop_import_tests ps2_iop_spu2_tests vu1n_glue_tests
 
-# 5b. the VU translator (PS2Recomp/ps2xVuTranslator, patches/0125) as a project of its own: the generator and its unit
+# 5b. the VU translator (ps2x-toolkit/ps2xVuTranslator) as a project of its own: the generator and its unit
 #     tests need nothing but a C++20 compiler (docs/research/2026-12-14-vu-translator-upstream.md); the game's images
 #     files add the tests of their contents
 cmake -S "$rec/ps2xVuTranslator" -B "$work/vu1gen" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DPS2X_VU1_IMAGES_FILE="$repo/config/vu1_images.txt" -DPS2X_VU0_IMAGES_FILE="$repo/config/vu0_images.txt" >/dev/null
 cmake --build "$work/vu1gen" -j"$jobs" >/dev/null
 
-# 6. run: ps2x_tests must run from the PS2Recomp directory (one test reads a header by relative path)
+# 6. run: ps2x_tests must run from the ps2x-toolkit directory (one test reads a header by relative path)
 status=0
 for t in ps2xIOP/ps2_iop_emulator_tests ps2xIOP/ps2_iop_import_tests ps2xIOP/ps2_iop_spu2_tests; do
   "$bld/$t" >"$work/$(basename "$t").log" 2>&1 && echo "PASS $t" || { echo "FAIL $t"; status=1; }

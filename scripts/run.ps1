@@ -1,6 +1,6 @@
 # Runs the port for a limited time and keeps its output in logs\run.log (stdout) and logs\run_err.log (stderr).
 #   -Seconds <n>  : stop the game after n seconds (default 60; 0 = no limit, close the window to stop)
-#   -Release      : run the release profile build (default: the quick profile, PS2Recomp\out\build-quick)
+#   -Release      : run the release profile build (default: the quick profile, ps2x-toolkit\out\build-quick)
 #   -Iso <path>   : the disc image for the sector reads outside the extracted files (also $env:MKSM_ISO)
 # The game files must be extracted into game\ (the runtime looks for the disc files next to the ELF).
 param(
@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
-$build = Join-Path $PS2RecompDir ('out\build-' + $(if ($Release) { 'release' } else { 'quick' }))
+$build = Join-Path $ToolkitDir ('out\build-' + $(if ($Release) { 'release' } else { 'quick' }))
 $exe = $null
 if (Test-Path -LiteralPath $build) {
     $exe = Get-ChildItem -LiteralPath $build -Recurse -Filter 'ps2EntryRunner.exe' | Select-Object -First 1

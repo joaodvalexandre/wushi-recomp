@@ -13,7 +13,7 @@ mc0/
 mc1/
 
 # Build output inside the submodule and local logs
-PS2Recomp/out/
+ps2x-toolkit/out/
 logs/
 *.log
 

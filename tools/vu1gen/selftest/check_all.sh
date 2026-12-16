@@ -6,20 +6,20 @@
 # --quick limits the passes over the captures to the first 1000 launches of each file.
 #
 # Environment (the defaults are the places of the main repository layout):
-#   MKSM_VU1_BUILD       the development build tree                      default <repository>/PS2Recomp/out/build-vu1
+#   MKSM_VU1_BUILD       the development build tree                      default <repository>/ps2x-toolkit/out/build-vu1
 #   MKSM_VU1_ELF         the game ELF                                    default <repository>/game/SLES_535.24
 #   MKSM_VU1_CAPTURES    the folder with launches_<hash>.bin             default <repository>/logs/vu1cap
-#   MKSM_VU1_GAME_BUILD  the game's quick build tree (compile flags)     default <repository>/PS2Recomp/out/build-quick
+#   MKSM_VU1_GAME_BUILD  the game's quick build tree (compile flags)     default <repository>/ps2x-toolkit/out/build-quick
 #   MKSM_VU1_STUDY       the folder with vudis.py; without it the listing comparison is skipped
 #   MKSM_VU0_DUMP        8 KB of VU0 micro and data memory taken in the game; without it the VU0 checks are skipped
 #
 # The outputs go to <build tree>/check/ (they quote the game's microcode: never into the repository). The exit code
 # is the number of checks that failed.
 REPO=$(cd "$(dirname "$0")/../../.." && (pwd -W 2>/dev/null || pwd))
-BUILD=${MKSM_VU1_BUILD:-$REPO/PS2Recomp/out/build-vu1}
+BUILD=${MKSM_VU1_BUILD:-$REPO/ps2x-toolkit/out/build-vu1}
 ELF=${MKSM_VU1_ELF:-$REPO/game/SLES_535.24}
 CAPTURES=${MKSM_VU1_CAPTURES:-$REPO/logs/vu1cap}
-GAME_BUILD=${MKSM_VU1_GAME_BUILD:-$REPO/PS2Recomp/out/build-quick}
+GAME_BUILD=${MKSM_VU1_GAME_BUILD:-$REPO/ps2x-toolkit/out/build-quick}
 STUDY=${MKSM_VU1_STUDY:-}
 IMAGES=$REPO/config/vu1_images.txt
 VU0_IMAGES=$REPO/config/vu0_images.txt

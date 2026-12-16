@@ -9,7 +9,7 @@ The project conventions are in AGENTS.md, shared with the other agents:
 The project's name is **Wu Shi Recomp** (repository and short name `wushi-recomp`; the launcher `WuShiLauncher.exe`).
 Public-facing text (`README.md`, `CREDITS.md`, release notes, `.recomp.json`, the launcher's texts) uses that name and
 describes the project by its own stack: the PlayStation 2 PAL release `SLES-53524`, static recompilation of the R5900
-code with PS2Recomp, the VU0 and VU1 microcode translated ahead of time, the GS drawn on Vulkan by paraLLEl-GS, the
+code with ps2x-toolkit, the VU0 and VU1 microcode translated ahead of time, the GS drawn on Vulkan by paraLLEl-GS, the
 SPU2 sound in the IOP, C++20, the native Windows launcher. Do not name ports of the game for other platforms or their
 repositories there; credits thank people in `CREDITS.md`, with neutral wording. Research notes (`docs/MKSM.md`,
 `docs/research/`) keep naming their sources as they are, so that every finding can be traced.

@@ -3,7 +3,7 @@
 // value differs from its default sets the environment variable the port already reads (MKSM_ASPECT, PS2X_GS_SSAA...),
 // unless that variable is set already, so the environment still wins for tests and the code that reads the options
 // is unchanged. The settings menu changes values and writes the file again (save()). The generic part (the file's
-// format, reading, the environment's precedence, save) is PS2Recomp's runtime/ps2_settings.h (patches/0117); what is
+// format, reading, the environment's precedence, save) is ps2x-toolkit's runtime/ps2_settings.h; what is
 // left here is MKSM's: where the file is, Classic mode, the texture pack, the keys.
 #include "settings_file.h"
 #include "settings_ini.h"

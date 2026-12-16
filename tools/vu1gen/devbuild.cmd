@@ -1,15 +1,15 @@
 @echo off
 rem Development build of the VU1 translator (tools\vu1gen) in a build tree of its own. The tree is configured from a
-rem PS2Recomp tree that has the repository's patches, the way the quick profile of scripts\build.ps1 configures the
+rem ps2x-toolkit tree, the way the quick profile of scripts\build.ps1 configures the
 rem game's: RelWithDebInfo with scripts\quick-profile.cmake (the runtime, and with it upstream's VU1 interpreter, at
 rem /O2 /Ob2 and the default /fp:precise), plus the targets of this folder (cmake\ps2recomp.cmake). Nothing is written
-rem outside the build tree; the game's own build (PS2Recomp\out\build-quick) is not touched.
+rem outside the build tree; the game's own build (ps2x-toolkit\out\build-quick) is not touched.
 rem
 rem   tools\vu1gen\devbuild.cmd [-configure] [target ...]        default targets: vu1gen vu1n_tests vu1difftest
 rem
 rem Environment, all optional:
-rem   MKSM_VU1_PS2RECOMP    the PS2Recomp tree (pinned commit plus patches)        default <repository>\PS2Recomp
-rem   MKSM_VU1_BUILD        the build tree                                         default <repository>\PS2Recomp\out\build-vu1
+rem   MKSM_VU1_TOOLKIT      the ps2x-toolkit tree                                  default <repository>\ps2x-toolkit
+rem   MKSM_VU1_BUILD        the build tree                                         default <repository>\ps2x-toolkit\out\build-vu1
 rem   MKSM_VU1_DEPS         the _deps folder of another build tree: its <name>-src folders are used in place of
 rem                         downloads (FETCHCONTENT_SOURCE_DIR_<NAME>)
 rem   MKSM_VU1_PARALLEL_GS  a paraLLEl-GS checkout, used in place of a download
@@ -17,8 +17,8 @@ rem   MKSM_VU1_CMAKE_ARGS   more arguments for the configure step
 rem   MKSM_VU1_JOBS         parallel compile jobs (default 8)
 setlocal EnableExtensions
 for %%i in ("%~dp0..\..") do set "REPO=%%~fi"
-if not defined MKSM_VU1_PS2RECOMP set "MKSM_VU1_PS2RECOMP=%REPO%\PS2Recomp"
-if not defined MKSM_VU1_BUILD set "MKSM_VU1_BUILD=%REPO%\PS2Recomp\out\build-vu1"
+if not defined MKSM_VU1_TOOLKIT set "MKSM_VU1_TOOLKIT=%REPO%\ps2x-toolkit"
+if not defined MKSM_VU1_BUILD set "MKSM_VU1_BUILD=%REPO%\ps2x-toolkit\out\build-vu1"
 if not defined MKSM_VU1_JOBS set "MKSM_VU1_JOBS=8"
 
 set "CONFIGURE="
@@ -51,11 +51,11 @@ if defined MKSM_VU1_DEPS (
   )
 )
 if defined MKSM_VU1_PARALLEL_GS call :parallelgs
-echo [%time%] configuring %MKSM_VU1_BUILD% from %MKSM_VU1_PS2RECOMP%
-cmake -S "%MKSM_VU1_PS2RECOMP%" -B "%MKSM_VU1_BUILD%" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo ^
+echo [%time%] configuring %MKSM_VU1_BUILD% from %MKSM_VU1_TOOLKIT%
+cmake -S "%MKSM_VU1_TOOLKIT%" -B "%MKSM_VU1_BUILD%" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo ^
   "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=/Zi /DNDEBUG" "-DCMAKE_C_FLAGS_RELWITHDEBINFO=/Zi /DNDEBUG" ^
   "-DCMAKE_PROJECT_INCLUDE=%FWD_REPO%/scripts/quick-profile.cmake" ^
-  "-DCMAKE_PROJECT_PS2Runtime_INCLUDE=%FWD_REPO%/PS2Recomp/ps2xVuTranslator/cmake/ps2recomp.cmake" ^
+  "-DCMAKE_PROJECT_PS2Runtime_INCLUDE=%FWD_REPO%/ps2x-toolkit/ps2xVuTranslator/cmake/ps2recomp.cmake" ^
   "-DPS2X_VU1_IMAGES_FILE=%FWD_REPO%/config/vu1_images.txt" "-DPS2X_VU0_IMAGES_FILE=%FWD_REPO%/config/vu0_images.txt" ^
   -DPS2X_BUILD_STUDIO=OFF -DPS2X_ENABLE_SCCACHE=OFF -DPS2X_ENABLE_RUNNER_UNITY_BUILD=ON -DPS2X_ENABLE_RUNNER_PCH=ON ^
   -DPS2X_ENABLE_LTO=OFF -DPS2X_ENABLE_AGRESSIVE_LOGS=OFF %DEPARGS% %MKSM_VU1_CMAKE_ARGS%

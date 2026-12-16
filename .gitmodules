@@ -1,4 +1,4 @@
-[submodule "PS2Recomp"]
-	path = PS2Recomp
-	url = https://github.com/joaodvalexandre/PS2Recomp.git
+[submodule "ps2x-toolkit"]
+	path = ps2x-toolkit
+	url = https://github.com/joaodvalexandre/ps2x-toolkit.git
 	ignore = dirty

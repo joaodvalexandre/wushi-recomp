@@ -1,5 +1,5 @@
 # The Wu Shi Recomp launcher (docs/QOL.md, section 7), its own project: scripts\build.cmd builds it into
-# PS2Recomp\out\build-launcher. It uses the libraries the game uses (raylib, Dear ImGui, rlImGui); the build passes the
+# ps2x-toolkit\out\build-launcher. It uses the libraries the game uses (raylib, Dear ImGui, rlImGui); the build passes the
 # game build's copies (FETCHCONTENT_SOURCE_DIR_*) so nothing is downloaded twice.
 cmake_minimum_required(VERSION 3.20)
 project(WuShiLauncher CXX C RC)
@@ -40,14 +40,14 @@ add_library(launcher_bc7enc STATIC third_party/bc7enc/bc7enc.cpp third_party/bc7
 target_include_directories(launcher_bc7enc PUBLIC third_party/bc7enc)
 
 # the model, without a window: shared by the launcher and its tests. The HD cache's format and the pack's names are the
-# game runtime's (PS2Recomp's gs_texture_cache.h, gs_texture_pack_index.h: standard C++ only); PNGs are read with
+# game runtime's (ps2x-toolkit's gs_texture_cache.h, gs_texture_pack_index.h: standard C++ only); PNGs are read with
 # raylib's copy of stb_image.
 add_library(launcher_core STATIC src/iso9660.cpp src/launcher_core.cpp src/saves.cpp src/steam_shortcuts.cpp src/updates.cpp
             src/hd_cache.cpp src/support_report.cpp)
 target_include_directories(launcher_core PUBLIC src "${CMAKE_CURRENT_SOURCE_DIR}/../src"
-                           "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include" # runtime/ps2_settings_ini.h
-                           "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include/runtime/gs"
-                           "${CMAKE_CURRENT_SOURCE_DIR}/../PS2Recomp/ps2xRuntime/include/runtime"
+                           "${CMAKE_CURRENT_SOURCE_DIR}/../ps2x-toolkit/ps2xRuntime/include" # runtime/ps2_settings_ini.h
+                           "${CMAKE_CURRENT_SOURCE_DIR}/../ps2x-toolkit/ps2xRuntime/include/runtime/gs"
+                           "${CMAKE_CURRENT_SOURCE_DIR}/../ps2x-toolkit/ps2xRuntime/include/runtime"
                            "${raylib_SOURCE_DIR}/src/external")
 target_link_libraries(launcher_core PUBLIC launcher_bc7enc)
 
