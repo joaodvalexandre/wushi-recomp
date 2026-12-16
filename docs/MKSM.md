@@ -3908,6 +3908,11 @@ found who draws the write's frames: the message box `0x2F8F98` (called by `0x216
 Now, while the card write `0x2196C8` runs, the same world steps run after the box frame's `0x2416A0` call (the hook
 sees it return to `0x2F9754`); the grey fill is gone. With `PS2X_MC_DELAY=200` the box stands over the paused scene in
 every shot of the write (89.8-90.8 s), on the native renderer (run sv_c) and on paraLLEl-GS (sv_d); the list comes back
-after it. The scene is at full brightness during the write while the overwrite question just before shows it darkened
-(the question's fade). Without the delay (sv_e) the save writes the whole file (`Sync cmd=6 result=198876`) at 60
+after it. At first the scene was at full brightness during the write while the overwrite question just before shows it
+darkened, half as bright (measured in four areas of the shots: 0.44 to 0.52). So a black shape at half opacity
+(`0x22FF50`, colour `0x40000000`) is drawn over the whole screen before the box clip (`0x378440`), at the box's own
+depth: the shape routine's fourth argument is the points' depth, and at 1 the world's depth held it back everywhere but
+the sky; the box's vertices are at `0xFFFFFF` (GS dump) and test greater or equal, so it still draws over the shape.
+Now the write's frames measure as the question's (native, sv_g: the floor 16/21/23 before and during; paraLLEl-GS,
+sv_h, the same). Without the delay (sv_e) the save writes the whole file (`Sync cmd=6 result=198876`) at 60
 frames a second and no box frame is drawn. `MKSM_SAVE_BACKDROP=0` leaves the frames as the game draws them.

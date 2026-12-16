@@ -116,7 +116,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    sooner, so a room loads in 2.5-4 s instead of 4-6 s (`[ps2x-turbo]` lines).
    `PS2X_MC_DELAY=<ms>` makes every memory card command take that long, as a real card does (a diagnostic:
    Continue fails with it, use Load Game). While the save file is written, the paused scene is drawn behind the
-   "Saving data" box, as the game's menus draw it: without it a slow save showed a white void there
+   "Saving data" box, darkened as under the overwrite question before it: without it a slow save showed a white void there
    (`MKSM_SAVE_BACKDROP=0` leaves it, `docs/MKSM.md`).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges

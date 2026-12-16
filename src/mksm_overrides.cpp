@@ -3605,8 +3605,10 @@ namespace
     // 0x2F4900 (the frame renderer, then 0x227180, actor 0 and the visible actors 1..14 through 0x236A48 or
     // 0x225ED0, then 0x30FC40, then the packet). Here the same world steps run after the box frame's renderer call
     // (0x2416A0 returning to 0x2F9754), so the box stands over the paused scene as the game's menus do, and the
-    // world's drawing covers the picture again each frame. MKSM_SAVE_BACKDROP=0 leaves the frames as the game draws
-    // them.
+    // world's drawing covers the picture again each frame. Before the box (the one clip the screen manager draws in
+    // these frames, 0x378440 -> 0x373DD0), a black shape at half opacity over the whole screen darkens the scene as
+    // the overwrite question before it does (drawn as the clips draw their solid backgrounds, 0x22FF50, into the
+    // box's packet). MKSM_SAVE_BACKDROP=0 leaves the frames as the game draws them.
     constexpr uint32_t kCardWrite = 0x002196C8u;
     constexpr uint32_t kBoxFrameReturn = 0x002F9754u; // 0x2F8F98's call of the frame renderer returns here
     GuestHook g_cardWriteHook{kCardWrite, 0x002198D0u, 0x27BDFF80u, "the save file's card write", nullptr, 0u};
@@ -3658,13 +3660,63 @@ namespace
         }
     }
 
+    GuestHook g_screenClipHook{0x00378440u, 0x003784D0u, 0x27BDFFC0u, "the screen manager's clip render", nullptr, 0u};
+    constexpr uint32_t kSolidShape = 0x0022FF50u;
+    bool g_saveDarkenLogged = false;
+
+    void drawSaveBackdrop(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (g_cardWriting.load() <= 0 || !g_displayRuntime)
+            return;
+        // the shape's points (int x, y in 1/20 pixel, two triangles over the whole screen) and its colour (r, g, b,
+        // a), below the stack: out of the drawing's own frames
+        const uint32_t points = ((getRegU32(ctx, 29) - 0x800u) & ~0xFu) & 0x1FFFFFFFu;
+        const uint32_t colour = points + 0x40u;
+        if (points < 0x00100000u || colour + 4u > PS2_RAM_SIZE)
+            return;
+        const int32_t width = static_cast<int32_t>(readU32(rdram, kScreenWidthAddress));
+        const int32_t x0 = -40 * 20, x1 = ((width > 0 ? width : 640) + 40) * 20, y0 = -80 * 20, y1 = 560 * 20;
+        const int32_t corners[6][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y0}, {x1, y1}, {x0, y1}};
+        for (uint32_t i = 0; i < 6u; ++i)
+        {
+            writeU32(rdram, points + i * 8u, static_cast<uint32_t>(corners[i][0]));
+            writeU32(rdram, points + i * 8u + 4u, static_cast<uint32_t>(corners[i][1]));
+        }
+        writeU32(rdram, colour, 0x40000000u); // black, a = 0x40: half, as dark as the overwrite question's scene
+        // the clips' 2D state: the matrix (6 floats at 0x4F45D0) and the colour factors (multiply, add per channel,
+        // 8 floats after it), kept and set to none around the shape
+        constexpr uint32_t kShapeState = 0x004F45D0u, kShapeStateWords = 14u;
+        uint32_t saved[kShapeStateWords];
+        for (uint32_t i = 0; i < kShapeStateWords; ++i)
+            saved[i] = readU32(rdram, kShapeState + i * 4u);
+        constexpr uint32_t kOne = 0x3F800000u;
+        const uint32_t identity[kShapeStateWords] = {kOne, 0u, 0u, 0u, kOne, 0u, kOne, 0u, kOne, 0u, kOne, 0u, kOne, 0u};
+        for (uint32_t i = 0; i < kShapeStateWords; ++i)
+            writeU32(rdram, kShapeState + i * 4u, identity[i]);
+        const bool pal = readU32(rdram, 0x004E5CACu) != 0u;
+        callGameFunctionF(rdram, ctx, g_displayRuntime, kSetScissor, {0u, 0u, 0x280u, pal ? 0x100u : 0xE0u});
+        // the fourth argument is the points' depth: the box's own, the nearest (0xFFFFFF), so the world's depth
+        // does not hold the shape back and the box (depth test greater or equal) still draws over it
+        callGameFunctionF(rdram, ctx, g_displayRuntime, kSolidShape, {points, colour, 2u, 0x00FFFFFFu});
+        for (uint32_t i = 0; i < kShapeStateWords; ++i)
+            writeU32(rdram, kShapeState + i * 4u, saved[i]);
+        if (!g_saveDarkenLogged)
+        {
+            g_saveDarkenLogged = true;
+            std::fprintf(stderr, "[mksm] saving: the scene darkened behind the box\n");
+        }
+    }
+
     void installSaveBackdrop(PS2Runtime &runtime)
     {
         const char *keep = std::getenv("MKSM_SAVE_BACKDROP");
         if (keep && std::strcmp(keep, "0") == 0)
             return;
         if (installGuestHook(runtime, g_cardWriteHook, cardWriteBefore, cardWriteAfter))
+        {
             installGuestHook(runtime, g_frameRendererHook, frameRendererBefore, frameRendererAfter);
+            installGuestHook(runtime, g_screenClipHook, drawSaveBackdrop, [](uint8_t *, R5900Context *) {});
+        }
     }
 
     void screenRenderBefore(uint8_t *rdram, R5900Context *ctx)

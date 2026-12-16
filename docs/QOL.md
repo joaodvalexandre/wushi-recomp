@@ -85,7 +85,7 @@ keeps the choices; the environment variables stay as overrides for testing.
   its frame pieces meeting at their edges. Still open: the Moves page's middle joints (`docs/MKSM.md`, 2026-12-10/11).
 
 - [x] ~~**The scene behind the save box**~~ (asked 2026-12-16, done 2026-12-17): while the save file is written, the
-  game's own world drawing runs in the box's frames, so the "Saving data" box stands over the paused scene (in place
+  game's own world drawing runs in the box's frames, so the "Saving data" box stands over the paused scene, darkened to match the overwrite question (in place
   of the #0F0F0F fill of 2026-12-16; native and paraLLEl-GS, `docs/MKSM.md`, 2026-12-17). See it with
   `PS2X_MC_DELAY=200` (the save is too quick to see otherwise).
 
