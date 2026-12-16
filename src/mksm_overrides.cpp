@@ -517,6 +517,7 @@ namespace
         {"delete_screen_title", "Delete Game"},
         {"pc_volume", "Volume"},
         {"pc_screen_resolution", "Screen Resolution"},
+        {"pc_cinematic_bars", "Cinematic Bars"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -557,10 +558,12 @@ namespace
         kPortDeleteScreenTitle,
         kPortPcVolume,
         kPortPcScreenResolution,
+        kPortPcCinematicBars,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
     void pcOptionRowsTextLoaded(uint8_t *rdram); // the Game Options rows take the port strings' ids
+    void setCinematicBars(bool shown);           // the PC row Cinematic Bars (installWide2d)
 
     // The language: the game always runs its English set (the splash, the menu pictures, the voices and the layouts
     // stay English) and a chosen language changes only the words. The boot's text queue (0x1CFB98, single caller
@@ -2207,6 +2210,9 @@ namespace
              {{"native", "Native", kNoText}, {"1280x720", "1280x720", kNoText}, {"1600x900", "1600x900", kNoText},
               {"1920x1080", "1920x1080", kNoText}, {"2560x1440", "2560x1440", kNoText},
               {"3840x2160", "3840x2160", kNoText}}},
+            // the Enhancements (the launcher's group of that name): the cutscenes' black bars, drawn or not
+            {"enhancements.cinematic_bars", kPortPcCinematicBars, true,
+             {{"0", nullptr, kGameText | kTextOff}, {"1", nullptr, kGameText | kTextOn}}},
             // display.textures (HD or Classic) and game.language are the launcher's only (the user, 2026-12-14)
         };
         for (PcRow &row : g_pcRows)
@@ -2276,6 +2282,8 @@ namespace
             mksm_live::applyFramerate(value);
         else if (key == "display.supersampling" || key == "display.resolution" || key == "display.screen_resolution")
             mksm_live::applyPicture();
+        else if (key == "enhancements.cinematic_bars")
+            setCinematicBars(value == "1");
     }
 
     void pcOptionRowsTextLoaded(uint8_t *rdram)
@@ -5447,6 +5455,8 @@ namespace
                 std::memcpy(v + (3u * i + 2u) * 16u, &x, sizeof(x));
             return;
         }
+        if (!g_wide2d) // installed for the bars only
+            return;
         const float width = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress)));
         const float origin = 2048.0f - width * 0.5f; // GS x of the frame's left edge
         float left = INFINITY, right = -INFINITY;
@@ -5825,6 +5835,12 @@ namespace
         installGuestHook(runtime, g_movesListHook, movesListBefore, movesListAfter);
     }
 
+    void setCinematicBars(bool shown)
+    {
+        g_cinematicBars = shown;
+        std::fprintf(stderr, "[mksm] the cutscenes %s their cinematic bars\n", shown ? "with" : "without");
+    }
+
     void installWide2d(PS2Runtime &runtime)
     {
         const char *bars = std::getenv("MKSM_CINEMATIC_BARS");
@@ -5833,7 +5849,9 @@ namespace
             std::fprintf(stderr, "[mksm] the cutscenes without their cinematic bars\n");
         if (!g_wide2d)
         {
-            if (!g_cinematicBars) // the bars are skipped in the sprite drawing
+            // the bars are skipped in the sprite drawing; the PC Settings row can take them off while the game runs
+            const char *pc = std::getenv("MKSM_PC_OPTIONS");
+            if (!g_cinematicBars || !(pc && std::strcmp(pc, "0") == 0))
                 installGuestHook(runtime, g_spriteHook, spriteBefore, spriteAfter);
             return;
         }

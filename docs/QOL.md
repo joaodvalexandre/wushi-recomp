@@ -209,13 +209,15 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   secret found in Story Mode and a save unlock it for every save.
 - [ ] **Difficulties Easy, Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
   2026-12-15 by the user), always offered when starting a campaign or Survival.
-- [ ] **Enhancements** (the user, 2026-12-15: no menu of its own) - new. An Enhancements group in the PC Settings page
+- [ ] **Enhancements** (the user, 2026-12-15: no menu of its own) - part. An Enhancements group in the PC Settings page
   (main menu's Options and the Select pause menu) and an Enhancements page or section in the launcher: cinematic bars,
-  Enhanced Camera, the cutscenes without the letterbox below; off in Classic mode.
+  Enhanced Camera, the cutscenes without the letterbox below; off in Classic mode. Done 2026-12-17: the launcher's
+  Enhancements group and the PC Settings page's last row, both "Cinematic Bars" (the PC page has no rows in Classic
+  mode); left: the Enhanced Camera rows beside it once that item is done.
 - [x] ~~**Cutscenes without the letterbox**~~ (added 2026-12-14, the user's request) - done 2026-12-17: `enhancements.cinematic_bars`
   (`MKSM_CINEMATIC_BARS`, off by default: no bars; the launcher's Enhancements group; Classic mode keeps them): the bars are two
-  sprites over a 3D picture of the full height, skipped when drawn; left: its row in the PC Settings page (with the
-  Enhancements group below). The request: a setting (launcher and PC rows,
+  sprites over a 3D picture of the full height, skipped when drawn; its row "Cinematic Bars" in the PC Settings page
+  too (On/Off, at once). The request: a setting (launcher and PC rows,
   off in Classic mode) that removes the black bars of the in-game cutscenes, so the scene fills the picture (with a
   wide aspect, the whole width). First find how the game draws them (fills over the 3D at the end of the frame, or a
   narrowed 3D view: then the view is widened back too, not only the bars skipped); the movies are not touched.

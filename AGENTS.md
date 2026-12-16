@@ -119,8 +119,9 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Continue fails with it, use Load Game). While the save file is written, the paused scene is drawn behind the
    "Saving data" box, darkened as under the overwrite question before it: without it a slow save showed a white void there
    (`MKSM_SAVE_BACKDROP=0` leaves it, `docs/MKSM.md`).
-   The in-game cutscenes have no black bars (`enhancements.cinematic_bars`, the launcher's Enhancements group, off by
-   default; `MKSM_CINEMATIC_BARS=1` keeps them, as Classic mode does): the scene fills the picture.
+   The in-game cutscenes have no black bars (`enhancements.cinematic_bars`, the launcher's Enhancements group and the
+   PC Settings page's "Cinematic Bars" row, off by default; `MKSM_CINEMATIC_BARS=1` keeps them, as Classic mode does):
+   the scene fills the picture.
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at

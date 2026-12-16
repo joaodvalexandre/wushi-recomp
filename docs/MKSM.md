@@ -4027,7 +4027,13 @@ of 2026-12-14 showed it). The setting `enhancements.cinematic_bars` (`MKSM_CINEM
 Classic mode sets 1; the launcher's new Enhancements group, "Cinematic Bars") collapses the two sprites' quads in the
 sprite drawing's hook (`spriteAfter`, all four vertices at the first one's x), installed for it even when the wide 2D is
 off. Checked at 16:9 with the window maximized: the opening cutscene full height, no bars from its start (shots at 50,
-54 s; with the bars before, 54 s). The movies are not touched. Left: the row in the PC Settings page of the game's menus.
+54 s; with the bars before, 54 s). The movies are not touched.
+
+The PC Settings page (main menu's Options and the pause menu) has a last row "Cinematic Bars" (On/Off, the game's own
+words; port string `pc_cinematic_bars`), applied at once (`setCinematicBars`, `[mksm] the cutscenes with|without their
+cinematic bars`); the sprite hook is installed whenever the PC rows are, so the row works with the wide 2D off too (the
+hook then does only the bars). Checked through the main menu's page: Up from the first row wrapped to it, Right logged
+"with", Right again "without", the row drawn with its value (shot at 43 s).
 
 ### Nintendo's prompts (2026-12-17)
 
