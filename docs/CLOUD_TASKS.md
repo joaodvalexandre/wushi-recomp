@@ -13,8 +13,12 @@ the game. The rules in `AGENTS.md` apply; this file adds the cloud-specific ones
 - Each task on a branch of its own: start it from the latest `origin/vu1-native` (or the base branch the task names)
   as `cloud/<YYYY-MM-DD>-<short-topic>` (add `-2`, `-3` if the name exists). A task that needs an earlier task's work
   starts from that task's branch and says so. Never commit to or merge into `vu1-native`, `hd-textures`, `master`,
-  `pal-restart`, `sound` or `archive/*`, and never push to the PS2Recomp fork (`joaodvalexandre/PS2Recomp`): its
-  branch `wushi` is made on Windows from `patches/`. Push only the new branches.
+  `pal-restart`, `sound` or `archive/*`. Push only the new branches. On the PS2Recomp fork (`joaodvalexandre/PS2Recomp`)
+  push only `cloud/<YYYY-MM-DD>-<short-topic>` branches, made from the latest `origin/wushi` plus one commit per new or
+  changed patch (`git apply --ignore-whitespace`, named `MKSM patch NNNN-topic: <summary>`), whose tree equals the
+  pinned commit with every patch of the game-repo branch applied (check with a diff of the two trees); say in
+  `docs/cloud-notes.md` which fork branch matches which game-repo branch. Never push to the fork's `main` or `wushi`,
+  never force-push, never open pull requests upstream: the owner fast-forwards `wushi` on Windows.
 - A change to PS2Recomp is a patch in `patches/` (next free number, `NNNN-topic.patch`; two tasks of the same session
   take different numbers), as small as possible, marked `// MKSM:`, with a regression test in `ps2xTest` or
   `ps2xIOP/tests`. Build it the way below and run every test: all must pass before the commit. Write the patch as
@@ -563,26 +567,25 @@ loads, `PS2X_LOAD_TURBO`) and `0128` (`PS2X_MC_DELAY`, slows every memory card c
 48. [ ] **PS2Recomp as a generic PS2 toolkit (the owner's choice, 2026-12-16).** The fork (`joaodvalexandre/PS2Recomp`,
    branch `wushi`, made from `patches/`) is to serve any PS2 game, the next recomp included, not only this one. The
    runtime is already nearly generic (no `MKSM_*` variable is read inside PS2Recomp); what is left is naming:
-   about 627 lines in 71 files of the patched tree mention MKSM, nearly all the change marker `// MKSM:`, plus
-   comments that name this game, its launcher ("WuShi") or `SLES_535.24` (`include/runtime/cd_disc_map.h`,
+   about 627 lines in 71 files of the patched tree mention MKSM, nearly all the change marker `// MKSM:` (which
+   stays, the owner's choice of 2026-12-16), plus comments that name this game, its launcher ("WuShi") or `SLES_535.24` (`include/runtime/cd_disc_map.h`,
    `ps2xVuTranslator/src/main.cpp`, the libgraph and CLUT comments), and one `MKSM_DEINTERLACE` in
    `include/runtime/gs/gs_types.h` and its test in `ps2xTest/src/ps2_gs_tests.cpp`. Steps:
    1. An audit first, `docs/research/<date>-generic-toolkit.md`: every game-specific thing still in the patched tree
       (names, comments, defaults, hard-coded addresses or file names, game ids), each with the patch it comes from
       and what it becomes. Code that is really this game's (if any) moves to `src/` here instead.
-   2. The change marker becomes `// PS2X:` (and `# PS2X:` in CMake and Python): rewrite it inside the patch files
-      themselves, the same replacement in every `patches/*.patch` (added and context lines alike), so the series
-      still applies in order from the pinned commit; no trailing patch that renames 627 lines. Comments that name this
-      game get neutral wording ("a game", "the launcher") in the same way; research notes in `docs/` keep their names.
-      `MKSM_DEINTERLACE` in the runtime and its test becomes `PS2X_DEINTERLACE`; `src/z_settings.cpp` copies
-      `MKSM_DEINTERLACE` to it when only the old name is set (as for the other aliases).
-   3. Update the rules that name the marker: `AGENTS.md` ("marked `// MKSM:`"), this file's rules, and any script
-      or test that looks for the marker.
-   4. Renderer: keep paraLLEl-GS the default GS backend (the native renderer is still in development, the owner's rule:
+   2. The change marker stays `// MKSM:` (do not rename it). Comments that name this game, its launcher or its disc
+      get neutral wording ("a game", "the launcher"): rewrite them inside the patch files themselves (added and
+      context lines alike), so the series still applies in order from the pinned commit; no trailing patch that
+      rewrites them. Research notes in `docs/` keep their names. `MKSM_DEINTERLACE` in the runtime and its test
+      becomes `PS2X_DEINTERLACE`; `src/z_settings.cpp` copies `MKSM_DEINTERLACE` to it when only the old name is set
+      (as for the other aliases).
+   3. Renderer: keep paraLLEl-GS the default GS backend (the native renderer is still in development, the owner's rule:
       keep the toolkit's own until it is done); the native renderer stays an option (`PS2X_GS_BACKEND=native`). Do
       not remove the Android and PS Vita ports (they stay, so upstream merges stay easy).
-   5. `scripts/linux-tests.sh` applies every patch from the pinned commit and every test passes. In
-      `docs/cloud-notes.md`: how to check on Windows (`scripts\build.cmd -Reset -Tests`, then a run to the first
-      level), and how to refresh the fork's `wushi` afterwards **without a force push**: one new commit on `wushi`
-      that brings its tree to the rewritten series (`git diff` of the two trees), named for task 48.
+   4. `scripts/linux-tests.sh` applies every patch from the pinned commit and every test passes. Push the fork branch
+      `cloud/<date>-generic-toolkit`: from `origin/wushi`, one commit that brings its tree to the rewritten series
+      (check with a diff of the two trees), named for task 48. In `docs/cloud-notes.md`: how to check on Windows
+      (`scripts\build.cmd -Reset -Tests`, then a run to the first level) and the fork branch to fast-forward `wushi`
+      to (no force push).
    Starts from `vu1-native`.
