@@ -3853,3 +3853,12 @@ rectangles `0x24BC60` and `0x2FA260` did not work there: their packets are not s
 cursor at `0x65E600` did not move). With `PS2X_MC_DELAY=200` the box stands on the grey from 90.3 to 90.8 s (run
 mcd_o), then the Save Game list comes back. Without the delay the save is unchanged: no grey frame is seen, and the
 slot is written. `MKSM_SAVE_BACKDROP=0` leaves the frames as the game draws them.
+
+## 2026-12-16 (cloud): PS2Recomp wording made generic (task 48)
+
+Audit in `docs/research/2026-12-16-generic-toolkit.md`. The patched tree named this game, its launcher or its disc in
+about 40 comments, test strings and examples; they were rewritten inside 22 patch files (neutral wording), the change
+marker `// MKSM:` stays. `MKSM_DEINTERLACE` became `PS2X_DEINTERLACE` (the game module reads the new name, `src/z_settings.cpp`
+aliases the old one). Verified on Linux: `scripts/linux-tests.sh` applies all 128 patches from the pinned commit,
+`ps2x_tests` 597/597, the three IOP suites, `vu1n_tests` and `vu1n_glue_tests` pass. Not verified (needs Windows): the game
+module's build with the alias, and that `MKSM_DEINTERLACE=0` still turns the weave off.

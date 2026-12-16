@@ -1,3 +1,29 @@
+# Cloud notes - 2026-12-16, task 48 (PS2Recomp as a generic toolkit)
+
+Branch `cloud/2026-12-16-generic-toolkit`, from `origin/vu1-native`. Fork branch `cloud/2026-12-16-generic-toolkit`
+(joaodvalexandre/PS2Recomp), one commit on `origin/wushi`; its tree equals the pinned commit with every patch of this
+branch applied (checked with a tree diff: empty). Fast-forward `wushi` to it on Windows (no force push).
+
+## Done
+- `docs/research/2026-12-16-generic-toolkit.md`: the audit.
+- 22 patch files reworded in place (comments, test strings, examples, two generated identifiers in a cmake text patch);
+  no trailing patch; the `// MKSM:` marker kept; Android and PS Vita ports and the paraLLEl-GS default untouched.
+- `PS2X_DEINTERLACE` replaces `MKSM_DEINTERLACE` in the runtime comment and the test; `src/mksm_overrides.cpp` reads
+  `PS2X_DEINTERLACE`, `src/z_settings.cpp` aliases the old name.
+- Linux: all patches apply from `e563698`; `ps2x_tests` 597/597, IOP suites, `vu1n_tests`, `vu1n_glue_tests` pass.
+
+## Verify on Windows
+1. `scripts\build.cmd -Reset -Tests` (every patch re-applied from the pinned tree; tests pass).
+2. Run to the first level. Then `set MKSM_DEINTERLACE=0`: the log shows `[mksm] field blending off (PS2X_DEINTERLACE=0, MKSM_DEINTERLACE=0)`.
+3. After the merge: `git -C PS2Recomp fetch origin cloud/2026-12-16-generic-toolkit` and fast-forward `wushi`.
+Risk: the game module change is untested (only Windows builds it); the rest is comments and test strings.
+
+## Left
+Nothing for task 48. Test data ELF addresses in `ps2xVuTranslator/tests/images_tests.cpp` stay (plain numbers).
+
+## Board
+No board change (nothing measured on the game). Artifact tools were not used.
+
 # Cloud notes - 2026-12-15, task 47 (recompiler and dump tools into the fork's tree)
 
 Branch `cloud/2026-12-15-dump-tools`, stacked on `cloud/2026-12-15-save-format` (docs only overlap).

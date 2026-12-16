@@ -605,7 +605,7 @@ index f61db0b..2900577 100644
 +
 +            // a folder
 +            namespace fs = std::filesystem;
-+            const fs::path dir = fs::temp_directory_path() / "mksm_pack_index_test";
++            const fs::path dir = fs::temp_directory_path() / "ps2x_pack_index_test";
 +            fs::remove_all(dir);
 +            fs::create_directories(dir / "deep" / "er");
 +            auto touch = [&](const fs::path &p, size_t n)

@@ -564,7 +564,7 @@ loads, `PS2X_LOAD_TURBO`) and `0128` (`PS2X_MC_DELAY`, slows every memory card c
 `src/mksm_overrides.cpp`. The fork's branch `wushi` is the pinned upstream commit plus one commit per patch through
 `0128` (made on Windows). Patch numbers: `0129` and up are free.
 
-48. [ ] **PS2Recomp as a generic PS2 toolkit (the owner's choice, 2026-12-16).** The fork (`joaodvalexandre/PS2Recomp`,
+48. [x] **PS2Recomp as a generic PS2 toolkit (the owner's choice, 2026-12-16).** The fork (`joaodvalexandre/PS2Recomp`,
    branch `wushi`, made from `patches/`) is to serve any PS2 game, the next recomp included, not only this one. The
    runtime is already nearly generic (no `MKSM_*` variable is read inside PS2Recomp); what is left is naming:
    about 627 lines in 71 files of the patched tree mention MKSM, nearly all the change marker `// MKSM:` (which

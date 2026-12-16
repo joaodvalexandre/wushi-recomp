@@ -242,7 +242,7 @@ index 836a3ff..ae4aaca 100644
      uint64_t bgcolor = 0;
      uint64_t vsyncTick = 0;
 +    uint32_t field = 0;
-+    bool deinterlace = true; // MKSM: false shows the fields one by one (MKSM_DEINTERLACE=0, GS::setFieldBlending)
++    bool deinterlace = true; // MKSM: false shows the fields one by one (PS2X_DEINTERLACE=0, GS::setFieldBlending)
      GSFrameReg contextFrames[2]{};
      GSFrameReg preferredSource{};
      uint32_t preferredDestFbp = 0;
@@ -1664,7 +1664,7 @@ index 3d9241f..3ff5b2c 100644
 +                     "a vertical blank should reach the backend with the field and the weave setting");
 +            gs.setFieldBlending(false);
 +            gs.vblank();
-+            t.IsTrue(raw.vblanks == 2u && !raw.vblankDeinterlace, "MKSM_DEINTERLACE=0 should reach the backend too");
++            t.IsTrue(raw.vblanks == 2u && !raw.vblankDeinterlace, "PS2X_DEINTERLACE=0 should reach the backend too");
 +            gs.setFieldBlending(true);
 +
 +            gs.latchHostPresentationFrame();

@@ -193,6 +193,7 @@ namespace mksm_settings
                                                       {"MKSM_TRACE_WATCH", "PS2X_TRACE_WATCH"},
                                                       {"MKSM_PROFILE", "PS2X_PROFILE"},
                                                       {"MKSM_PROFILE_THREAD", "PS2X_PROFILE_THREAD"},
+                                                      {"MKSM_DEINTERLACE", "PS2X_DEINTERLACE"},
                                                       // the VU translation (patches/0125, ps2xVuTranslator/glue)
                                                       {"MKSM_VU1", "PS2X_VU1"},
                                                       {"MKSM_VU1_DUMP", "PS2X_VU1_DUMP"},
