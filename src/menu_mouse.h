@@ -11,12 +11,17 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace menu_mouse
 {
     constexpr uint16_t kUp = 0x0010u;
     constexpr uint16_t kDown = 0x0040u;
+    constexpr uint16_t kLeft = 0x0080u;
+    constexpr uint16_t kRight = 0x0020u;
+    constexpr uint16_t kL1 = 0x0400u;
+    constexpr uint16_t kR1 = 0x0800u;
     constexpr uint16_t kCross = 0x4000u;
     constexpr uint16_t kTriangle = 0x1000u;
 
@@ -192,6 +197,50 @@ namespace menu_mouse
         }
     };
 
+    // a string of the game's font as queued: its place (the top left corner) and its colour
+    struct Text
+    {
+        float x = 0.0f, y = 0.0f;
+        uint32_t colour = 0u;
+    };
+
+    // a question's two options side by side (Yes and No): the line holding exactly two strings, in two colours (the
+    // highlighted one stands out), at least 40 pixels apart; the lowest such line. A title line holds one string, a
+    // list row or a footer several in one colour. The two indices, the left one first, or -1, -1.
+    inline std::pair<int, int> optionPair(const std::vector<Text> &texts)
+    {
+        std::pair<int, int> best{-1, -1};
+        for (size_t i = 0; i < texts.size(); ++i)
+        {
+            int count = 0, other = -1;
+            for (size_t j = 0; j < texts.size(); ++j)
+                if (std::fabs(texts[j].y - texts[i].y) < 2.0f)
+                {
+                    ++count;
+                    if (j != i)
+                        other = static_cast<int>(j);
+                }
+            if (count != 2 || texts[static_cast<size_t>(other)].colour == texts[i].colour ||
+                std::fabs(texts[static_cast<size_t>(other)].x - texts[i].x) < 40.0f)
+                continue;
+            const int a = texts[static_cast<size_t>(other)].x < texts[i].x ? other : static_cast<int>(i);
+            const int b = a == other ? static_cast<int>(i) : other;
+            if (best.first < 0 || texts[i].y > texts[static_cast<size_t>(best.first)].y)
+                best = {a, b};
+        }
+        return best;
+    }
+
+    // the two options' rows: each reaches half way to the other (the strings start at x and run right, so the middle
+    // is taken 15 pixels right of the halfway point), and as far out on its own side; a line 26 pixels high around it
+    inline std::vector<Row> optionRows(const Text &left, const Text &right)
+    {
+        const float mid = (left.x + right.x) * 0.5f + 15.0f;
+        const float out = std::max(40.0f, mid - left.x);
+        return {Row{left.x - 40.0f, left.y - 4.0f, mid, left.y + 22.0f},
+                Row{mid, right.y - 4.0f, right.x + out, right.y + 22.0f}};
+    }
+
     // one frame of a menu, as the game's override sees it
     struct Frame
     {
@@ -204,6 +253,13 @@ namespace menu_mouse
         int64_t now = 0;            // PSPadBackend::clockMs()
         int64_t lastInputMs = 0;    // PSPadBackend::lastHostInputMs()
         bool pulsesIdle = true;     // PSPadBackend::pulsesIdle()
+        bool across = false;        // the rows side by side (a Yes/No pair, tabs): the step's direction is chosen by x
+        uint16_t prev = kUp;        // the step to the row above (left when across)
+        uint16_t next = kDown;      // the step to the row below (right when across)
+        bool hover = true;          // hovering a row moves the cursor to it (tabs: only a click switches)
+        bool wheel = true;          // the wheel steps prev/next
+        bool back = true;           // a right click is Triangle
+        bool accept = true;         // a click on a row presses Cross once the cursor is on it (tabs: only switch)
     };
 
     // the pointer's events turned into pad presses. Each step returns the buttons to press, in order (each one a
@@ -247,26 +303,26 @@ namespace menu_mouse
             const int hovered = p.inside && f.stable ? hitRow(f.rows, f.x, f.y) : -1;
             if (moved)
             {
-                if (hovered >= 0 && hovered != m_hovered)
+                if (f.hover && hovered >= 0 && hovered != m_hovered)
                     aim(hovered, false, f);
                 m_hovered = hovered;
             }
             if (left)
             {
                 if (hovered >= 0)
-                    aim(hovered, true, f);
+                    aim(hovered, f.accept, f);
                 else if (f.clickAnywhere && p.inside)
                     out.push_back(kCross);
             }
-            if (right && p.inside)
+            if (f.back && right && p.inside)
             {
                 m_target = -1;
                 out.push_back(kTriangle);
             }
-            for (int i = 0; i < std::abs(wheel) && i < 4; ++i)
+            for (int i = 0; f.wheel && i < std::abs(wheel) && i < 4; ++i)
             {
                 m_target = -1;
-                out.push_back(wheel > 0 ? kUp : kDown);
+                out.push_back(wheel > 0 ? f.prev : f.next);
             }
             if (!out.empty() || m_target < 0 || !f.pulsesIdle || !f.stable)
                 return out;
@@ -309,9 +365,8 @@ namespace menu_mouse
                 return out;
             }
             m_retries = 0;
-            const uint16_t towards = f.rows[static_cast<size_t>(m_target)].top < f.rows[static_cast<size_t>(f.highlight)].top
-                                         ? kUp
-                                         : kDown;
+            const Row &to = f.rows[static_cast<size_t>(m_target)], &from = f.rows[static_cast<size_t>(f.highlight)];
+            const uint16_t towards = (f.across ? to.left < from.left : to.top < from.top) ? f.prev : f.next;
             if (m_pulsed && towards != m_direction && ++m_reversals > 1)
             {
                 m_target = -1; // passed it again: the cursor skips the row (greyed out)

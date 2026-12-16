@@ -3977,3 +3977,28 @@ rows, a right click back; Load Game, a saved game and Yes with the mouse alone (
 (hover down to the fourth row and back to the second, a right click out); the pause menu (hover, a click on Options),
 Game Options (hover down to Brightness and back up), the PC Settings page opened by a click (hover, the wheel stepping
 and wrapping from Screen Resolution to Aspect Ratio), shots at each step.
+
+### The questions of play and the Start menu (2026-12-17)
+
+`MKSM_TRACE_FONT_QUEUE=1` now prints each string's colour (the font command's +0x30). The statue's overwrite question
+queues "Overwrite Save", "Previous save", "will be lost." one per line, then Yes at (229, 282) and No at (358, 282): side
+by side, the highlighted one yellow (`0x80006464`, the other `0x80808080`), stepped with Left and Right. The draw is a
+callback at `0x1A5ED8` (merged into `0x1A5DB0` by the recompiler); all the Yes/No questions of play run the modal loop
+`0x1A2D40` (Overwrite Save, Load Game, Exit Game?, Upgrade), so while it runs every string queued is kept, and the options
+are the line of exactly two strings in two colours at least 40 pixels apart (`menu_mouse::optionPair`; a title line holds
+one string, a slot row or a footer several in one colour). The driver has a mode for rows side by side (`Frame::across`,
+the step chosen by x, with the buttons `prev` and `next`).
+The Start menu (its loop `0x19F2B0`) has two tabs at y 46, Main (x 105) and Moves (x 244), between the L1 and R1 icons
+("@" at 76, "$" at 352); the chosen tab is yellow (`0x7F007F7F`, the other `0x7F333C3D`). A click on a tab steps L1 or
+R1 until it is chosen, through a second driver with no hover (a page change is too big for a passing pointer), no wheel,
+no right click and no Cross after it (Main's Cross shows the map). The Moves tab's lists are drawn by `0x1A0240` (the rows
+by `0x1A0518`, x 102, 23 lines apart; Basic Moves, Specials, Combos, Platform, Skill, Fatalities, Team, and the list
+each opens): every row is drawn grey (`0x7F606060`), and the highlighted one again over it, lighter (`0x7FC4C4C4`), so
+the later colour of a row at the same place wins (the first run saw only grey and no highlight).
+Verified at 16:9 with the window maximized (scripted pointer): on the overwrite question, hovering Yes pressed Left and
+Yes turned yellow, hovering No pressed Right, a click on No pressed Cross and the question closed; in the Start menu a
+click on Moves pressed R1, hovering Specials stepped down, a click on Platform stepped down twice and opened its list
+(shot), a right click went back to the categories, the wheel stepped down, a click on Main pressed L1 (shot) and one on
+Moves R1 again, a right click left the menu. Not verified: the other questions (Load Game, Exit Game?, Upgrade), the
+upgrade purchase rows, the real mouse. Seen in the shots, not from this change: at 16:9 the Moves page's frame is drawn
+across the whole width while its text and tabs stay in the 4:3 box.

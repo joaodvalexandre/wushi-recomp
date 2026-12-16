@@ -126,11 +126,11 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   seen 2026-12-16): Raiden's hints, unlock notices and "Press X to continue" boxes during play take Accept from the menu
   controls, not Jump (the message manager's waiting box marks a menu), and so do the menus of play (the statue's Save
   Game, the Yes/No questions, the pause pages, the Start menu: their menu update `0x190AC0`).
-- [ ] **Mouse in the game's menus** (added 2026-12-09, the user's request) - part: done 2026-12-17 for the front end's
+- [x] ~~**Mouse in the game's menus**~~ (added 2026-12-09, the user's request) - done 2026-12-17 for the front end's
   label menus (main menu, Options and its pages, PC Settings, Kontent: hover, click, right click, wheel), Load Game's
   saved games and the No/Yes dialogs, the pause menu, Game Options and its PC page, the statue's Save Game, the wheel
-  and right click in every menu, a click on a waiting box of play (`controls.menu_mouse`, `src/menu_mouse.h`); left: the
-  questions of play (the statue's overwrite question) and the Start menu of moves. Pointer hover highlights an entry,
+  and right click in every menu, a click on a waiting box of play (`controls.menu_mouse`, `src/menu_mouse.h`), the
+  questions of play (Yes/No side by side: Left and Right) and the Start menu (its tabs by L1/R1, the Moves tab's lists). Pointer hover highlights an entry,
   left click accepts, right click goes back, wheel scrolls lists (Load Game, Kontent). The menus are tables of
   {text id, handler} driven by pad state, so the simplest route is to map the pointer to the same inputs the pad
   gives: find each menu's entry rectangles (from the draw calls or the tables), move the cursor index on hover and

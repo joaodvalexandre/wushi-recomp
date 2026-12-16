@@ -126,8 +126,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    fighter's bar at its side); the tutorial band of the message manager (`0x196AA0`) reaches from the left edge to its
    portrait's panel, which keeps the right edge, and its text keeps the left edge; and their text too, tagged when a HUD widget queues it
    (the bar `0x1882B8`, the OSD widgets `0x170AA8`..`0x173D68`); the message manager's text in the bottom right corner (the
-   "Activate" prompt) keeps the right edge (`MKSM_TRACE_FONT_QUEUE=1` logs each string queued with its callers, producer
-   and side, `[mksm-fontq]`).
+   "Activate" prompt) keeps the right edge (`MKSM_TRACE_FONT_QUEUE=1` logs each string queued with its callers, producer,
+   side and colour, `[mksm-fontq]`).
    The game's text is reworded for a PC game where it names the PS2's hardware (memory card, MEMORY CARD slot, console,
    DUALSHOCK 2); `MKSM_PC_TEXT=0` keeps the original. `MKSM_LANGUAGE=en|fr|it|de|es` picks one of the disc's text sets (the words
    only: the game itself stays English, its splash screens, menu pictures and voices);
@@ -217,8 +217,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    answers a box of play waiting for Cross; the mouse presses pad buttons for the game, one step at a time, so the menus
    move with their own sounds, and a key or gamepad press wins over it. The pointer shows in menus only while it moves
    (hidden after 2 s, `PS2X_MENU_POINTER_IDLE_MS`, or at a key press); the actions bound to mouse buttons do not press in
-   menus. Not yet pointed at: the questions of play (the statue's overwrite question) and the Start menu of moves (the wheel
-   and right click work there); the lists of play need the PC options' hook (not with `MKSM_PC_OPTIONS=0`). `MKSM_TRACE_MOUSE=1` logs each event (`[mksm-mouse]`: the pointer in the canvas, the row under it, the
+   menus. The questions of play (the statue's overwrite question: Yes and No side by side, stepped with Left and Right) and
+   the Start menu (a click on a tab steps L1 or R1 to it, the Moves tab's lists as rows) are pointed at too; the lists of play need the PC options' hook (not with `MKSM_PC_OPTIONS=0`). `MKSM_TRACE_MOUSE=1` logs each event (`[mksm-mouse]`: the pointer in the canvas, the row under it, the
    highlight, the presses); the test tool `PS2X_POINTER_SCRIPT=<seconds>:<u>:<v>[:left|right|up|down],...` moves a
    pointer of its own over the picture (u, v from 0 to 1) and leaves the real mouse alone (its presses need the host pad:
    not with `MKSM_HOST_PAD=0`).

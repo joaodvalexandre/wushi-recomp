@@ -2798,8 +2798,38 @@ namespace
     {
         float x, y;
         uint32_t colour;
+        float right; // the left-aligned rows' right edge; 0: a list centred on 320
     };
     std::vector<PlayLine> g_playLines, g_playLinesLast;
+
+    // The Yes/No questions of play (Overwrite Save, Load Game, Exit Game?, Upgrade) run one modal loop, 0x1A2D40
+    // (docs/research/2026-12-13-ingame-messages-and-prompts.md, C2). While it runs the strings queued are kept, and the
+    // options are found among them (menu_mouse::optionPair): Yes and No side by side, stepped with Left and Right.
+    GuestHook g_questionLoopHook{0x001A2D40u, 0x001A2EF0u, 0x27BDFF70u, "the Yes/No question loop of play", nullptr, 0u};
+    // The Start menu (its loop 0x19F2B0): the tabs at the top, Main and Moves at y 46 (L1 and R1 switch them, the
+    // chosen one yellow), and the Moves tab's lists, drawn by 0x1A0240 (the rows by 0x1A0518, at x 102 and 23 lines
+    // apart, the highlighted one lighter; Cross opens a list, Triangle goes back)
+    GuestHook g_startMenuHook{0x0019F2B0u, 0x0019F650u, 0x27BDFF40u, "the Start menu's loop", nullptr, 0u};
+    GuestHook g_movesListHook{0x001A0240u, 0x001A0518u, 0x27BDFF50u, "the Start menu's list of moves", nullptr, 0u};
+    bool g_inQuestionLoop = false, g_inStartMenu = false, g_inMovesList = false;
+    std::vector<menu_mouse::Text> g_questionTexts, g_questionTextsLast, g_playTabs, g_playTabsLast;
+
+    void questionLoopBefore(uint8_t *, R5900Context *) { g_inQuestionLoop = true; }
+    void questionLoopAfter(uint8_t *, R5900Context *)
+    {
+        g_inQuestionLoop = false;
+        g_questionTexts.clear();
+        g_questionTextsLast.clear();
+    }
+    void startMenuBefore(uint8_t *, R5900Context *) { g_inStartMenu = true; }
+    void startMenuAfter(uint8_t *, R5900Context *)
+    {
+        g_inStartMenu = false;
+        g_playTabs.clear();
+        g_playTabsLast.clear();
+    }
+    void movesListBefore(uint8_t *, R5900Context *) { g_inMovesList = true; }
+    void movesListAfter(uint8_t *, R5900Context *) { g_inMovesList = false; }
 
     void saveSlotDrawBefore(uint8_t *, R5900Context *) { g_inSaveSlotDraw = true; }
     void saveSlotDrawAfter(uint8_t *, R5900Context *) { g_inSaveSlotDraw = false; }
@@ -2815,14 +2845,40 @@ namespace
 
     void notePlayLine(const uint8_t *rdram, const R5900Context *ctx, uint32_t cmd, float x, float y)
     {
-        const bool row = (g_inPlayListDraw && stackHolds(rdram, ctx, kListRowCall)) ||
-                         (g_inSaveSlotDraw && x < 160.0f && y > 70.0f && y < 390.0f);
-        if (!row || g_playLines.size() >= 24u)
+        const uint32_t colour = readU32(rdram, cmd + 0x30u);
+        if (g_inQuestionLoop || g_inStartMenu)
+        {
+            const uint32_t str = readU32(rdram, cmd + 0x34u);
+            uint32_t length = 0u;
+            while (length < 4u && str >= 0x00100000u && str + length < PS2_RAM_SIZE && rdram[str + length] != 0u)
+                ++length;
+            const bool shadow = (colour & 0x00FFFFFFu) == 0u;
+            if (g_inQuestionLoop && length > 0u && !shadow && g_questionTexts.size() < 32u)
+                g_questionTexts.push_back(menu_mouse::Text{x, y, colour});
+            // a tab's name (not the L1 and R1 icons, one character each; the HUD's name and Exp are at y 38 and 54)
+            if (g_inStartMenu && length > 1u && !shadow && y > 43.0f && y < 49.0f && x < 380.0f && g_playTabs.size() < 8u)
+            {
+                bool seen = false;
+                for (const menu_mouse::Text &t : g_playTabs)
+                    seen = seen || std::fabs(t.x - x) < 4.0f;
+                if (!seen)
+                    g_playTabs.push_back(menu_mouse::Text{x, y, colour});
+            }
+        }
+        const bool list = g_inPlayListDraw && stackHolds(rdram, ctx, kListRowCall);
+        const bool slot = g_inSaveSlotDraw && x < 160.0f && y > 70.0f && y < 390.0f;
+        const bool moves = g_inMovesList && x > 90.0f && x < 115.0f && y > 95.0f && y < 330.0f;
+        if (!(list || slot || moves) || g_playLines.size() >= 24u)
             return;
-        for (const PlayLine &l : g_playLines)
+        for (PlayLine &l : g_playLines)
             if (std::fabs(l.y - y) < 4.0f)
+            {
+                // the moves' highlighted row is drawn again over its grey self, lighter
+                if (moves && std::fabs(l.x - x) < 1.0f && (colour & 0x00FFFFFFu) != 0u)
+                    l.colour = colour;
                 return; // a shadow, or a second column
-        g_playLines.push_back(PlayLine{x, y, readU32(rdram, cmd + 0x30u)});
+            }
+        g_playLines.push_back(PlayLine{x, y, colour, list ? 0.0f : moves ? 315.0f : 600.0f}); // the moves' panel ends at 315
     }
 
     void loadGameDrawBefore(uint8_t *, R5900Context *) { g_inLoadGameDraw = true; }
@@ -2884,6 +2940,8 @@ namespace
         std::string pressed;
         for (uint16_t buttons : out)
             pressed += buttons == menu_mouse::kUp ? " up" : buttons == menu_mouse::kDown ? " down"
+                     : buttons == menu_mouse::kLeft ? " left" : buttons == menu_mouse::kRight ? " right"
+                     : buttons == menu_mouse::kL1 ? " L1" : buttons == menu_mouse::kR1 ? " R1"
                      : buttons == menu_mouse::kCross ? " cross" : buttons == menu_mouse::kTriangle ? " triangle" : " ?";
         const auto name = [&](int row) {
             return texts && row >= 0 && row < static_cast<int>(texts->size()) ? (*texts)[static_cast<size_t>(row)]
@@ -2948,6 +3006,39 @@ namespace
         menuMouseStep(g_menuMouse, p, f, where, &rows.text);
     }
 
+    // the Start menu's tabs: a click on one steps L1 or R1 until it is chosen (hovering switches nothing, a page change
+    // is too big a step for a passing pointer, and no Cross follows: Main's Cross shows the map). Each tab reaches from
+    // 41 pixels left of its name to 18 left of the next one's, the last to the R1 icon's end (146 right of its name).
+    menu_mouse::Driver g_tabMouse;
+    menu_mouse::Stability g_tabMouseStable;
+
+    void menuMouseTabs(const uint8_t *rdram, const Ps2HostPointer &p)
+    {
+        std::vector<menu_mouse::Text> tabs = g_playTabsLast;
+        std::sort(tabs.begin(), tabs.end(),
+                  [](const menu_mouse::Text &a, const menu_mouse::Text &b) { return a.x < b.x; });
+        menu_mouse::Frame f;
+        f.open = tabs.size() >= 2u;
+        f.across = true;
+        f.prev = menu_mouse::kL1;
+        f.next = menu_mouse::kR1;
+        f.hover = f.wheel = f.back = f.accept = false;
+        std::vector<std::string> names;
+        std::vector<uint32_t> colours;
+        for (size_t i = 0; f.open && i < tabs.size(); ++i)
+        {
+            const float left = i == 0u ? tabs[i].x - 41.0f : tabs[i].x - 18.0f;
+            const float right = i + 1u < tabs.size() ? tabs[i + 1u].x - 18.0f : tabs[i].x + 146.0f;
+            f.rows.push_back(menu_mouse::Row{left, 36.0f, right, 70.0f});
+            colours.push_back(tabs[i].colour);
+            names.push_back("tab " + std::to_string(i));
+        }
+        f.highlight = menu_mouse::oddColour(colours);
+        f.stable = g_tabMouseStable.step(f.rows);
+        menu_mouse::canvasPoint(p.u, p.v, menuMouseScale(rdram), f.x, f.y);
+        menuMouseStep(g_tabMouse, p, f, "tabs", &names);
+    }
+
     // in play: the menus' right click and wheel, and a click anywhere answers a box waiting for Cross
     void menuMousePlay(const uint8_t *rdram, bool clickAnywhere)
     {
@@ -2959,29 +3050,47 @@ namespace
         f.open = true;
         f.clickAnywhere = clickAnywhere;
         std::vector<std::string> names;
-        if (!clickAnywhere && !g_playLinesLast.empty())
+        const std::pair<int, int> options =
+            clickAnywhere ? std::pair<int, int>{-1, -1} : menu_mouse::optionPair(g_questionTextsLast);
+        if (options.first >= 0)
+        {
+            const menu_mouse::Text &a = g_questionTextsLast[static_cast<size_t>(options.first)];
+            const menu_mouse::Text &b = g_questionTextsLast[static_cast<size_t>(options.second)];
+            f.rows = menu_mouse::optionRows(a, b);
+            f.highlight = menu_mouse::oddColour({a.colour, b.colour});
+            f.across = true;
+            f.prev = menu_mouse::kLeft;
+            f.next = menu_mouse::kRight;
+            names = {"left option", "right option"};
+        }
+        else if (!clickAnywhere && !g_playLinesLast.empty())
         {
             // left-aligned (the statue's slots) or centred on 320 (the lists): as wide as the widest row can be
             std::vector<float> centres;
             std::vector<uint32_t> colours;
-            float left = g_playLinesLast[0].x, right = left;
+            float left = g_playLinesLast[0].x, right = left, edge = 0.0f;
             for (const PlayLine &l : g_playLinesLast)
             {
                 centres.push_back(l.y + 10.0f);
                 colours.push_back(l.colour);
                 left = std::min(left, l.x);
                 right = std::max(right, l.x);
-                names.push_back("row " + std::to_string(names.size()));
+                edge = std::max(edge, l.right);
+                char name[32];
+                std::snprintf(name, sizeof(name), "row %zu %08X", names.size(), l.colour);
+                names.push_back(name);
             }
-            const bool aligned = right - left < 1.0f;
+            const bool aligned = right - left < 1.0f && edge > 0.0f;
             const float spacing = centres.size() > 1u ? std::fabs(centres[1] - centres[0]) : 26.0f;
-            f.rows = menu_mouse::lineRows(centres, left - 20.0f, aligned ? 600.0f : 660.0f - left,
+            f.rows = menu_mouse::lineRows(centres, left - 20.0f, aligned ? edge : 660.0f - left,
                                           std::max(10.0f, spacing * 0.5f));
             f.highlight = menu_mouse::oddColour(colours);
         }
         f.stable = clickAnywhere || g_playMouseStable.step(f.rows);
         menu_mouse::canvasPoint(p.u, p.v, menuMouseScale(rdram), f.x, f.y);
         menuMouseStep(g_menuMouse, p, f, clickAnywhere ? "message" : "play menu", &names);
+        if (!clickAnywhere)
+            menuMouseTabs(rdram, p);
     }
 
     void backdropBefore(uint8_t *rdram, R5900Context *)
@@ -5119,7 +5228,7 @@ namespace
         int side;
     };
     std::unordered_map<uint64_t, FontTag> g_fontTags; // (font, index) -> the tag of the string queued there
-    // MKSM_TRACE_FONT_QUEUE=1: each string queued, once per (caller chain, text), with its place ([mksm-fontq])
+    // MKSM_TRACE_FONT_QUEUE=1: each string queued, once per (caller chain, text, colour), with its place ([mksm-fontq])
     const bool g_traceFontQueue = [] { const char *t = std::getenv("MKSM_TRACE_FONT_QUEUE"); return t && std::atoi(t) != 0; }();
 
     bool soloPlay(const uint8_t *rdram)
@@ -5188,11 +5297,12 @@ namespace
                 break;
             text[i] = c >= 0x20 && c < 0x7F ? static_cast<char>(c) : '.';
         }
-        static std::set<std::tuple<uint32_t, uint32_t, uint32_t, std::string>> seen;
-        if (seen.size() > 2048u || !seen.insert({chain[0], chain[1], chain[2], text}).second)
+        const uint32_t colour = readU32(rdram, cmd + 0x30u);
+        static std::set<std::tuple<uint32_t, uint32_t, uint32_t, std::string, uint32_t>> seen;
+        if (seen.size() > 4096u || !seen.insert({chain[0], chain[1], chain[2], text, colour}).second)
             return;
-        std::fprintf(stderr, "[mksm-fontq] %08X %08X %08X %08X producer %08X side %d at %.1f,%.1f \"%s\"\n", chain[0],
-                     chain[1], chain[2], chain[3], g_textProducer, side, x, y, text);
+        std::fprintf(stderr, "[mksm-fontq] %08X %08X %08X %08X producer %08X side %d at %.1f,%.1f colour %08X \"%s\"\n",
+                     chain[0], chain[1], chain[2], chain[3], g_textProducer, side, x, y, colour, text);
     }
     void fontQueueAfter(uint8_t *, R5900Context *) {}
     void fontFlushBefore(uint8_t *, R5900Context *) { g_textDrawSide = 0; }
@@ -5691,6 +5801,9 @@ namespace
         installGuestHook(runtime, g_loadGameDrawHook, loadGameDrawBefore, loadGameDrawAfter);
         installGuestHook(runtime, g_dialogDrawHook, dialogDrawBefore, dialogDrawAfter);
         installGuestHook(runtime, g_saveSlotDrawHook, saveSlotDrawBefore, saveSlotDrawAfter);
+        installGuestHook(runtime, g_questionLoopHook, questionLoopBefore, questionLoopAfter);
+        installGuestHook(runtime, g_startMenuHook, startMenuBefore, startMenuAfter);
+        installGuestHook(runtime, g_movesListHook, movesListBefore, movesListAfter);
     }
 
     void installWide2d(PS2Runtime &runtime)
@@ -6154,6 +6267,10 @@ namespace
         markMenuOpen("play menu");
         g_playLinesLast = std::move(g_playLines); // the rows drawn since the last update
         g_playLines.clear();
+        g_questionTextsLast = std::move(g_questionTexts);
+        g_questionTexts.clear();
+        g_playTabsLast = std::move(g_playTabs);
+        g_playTabs.clear();
         menuMousePlay(rdram, false);
     }
     void playMenuAfter(uint8_t *, R5900Context *) {}

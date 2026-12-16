@@ -175,4 +175,6 @@ Decided: `controls.menu_mouse` on by default, off in Classic mode (no marks for 
 phase 3 are built (`docs/MKSM.md`, "the mouse in the game's menus"); the toolkit part is a commit of ps2x-toolkit, not a
 patch. Found in the runs: the rows are 1.4 capital heights apart (not 1.15), the highlight changes half way through a
 step (a 150 ms settle after it), the front end's backdrop is drawn in play too (one driver for both). Left: the font
-lists of phase 2 (Load Game, the No/Yes dialogs, Kontent), the hover of play's lists, phase 4.
+lists of phase 2 (Load Game, the No/Yes dialogs, Kontent), the hover of play's lists, phase 4. All three built the same
+day (Load Game's rows and the dialogs, Kontent and the lists of play, the questions of play and the Start menu:
+`docs/MKSM.md`).

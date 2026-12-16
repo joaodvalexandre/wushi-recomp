@@ -286,6 +286,93 @@ int main()
         CHECK(d.step(p, f).empty());
     }
 
+    // side by side (the statue's Yes/No): the step is chosen by x, Left/Right; the wheel steps the same way
+    {
+        Driver d;
+        Ps2HostPointer p;
+        p.enabled = p.active = p.inside = true;
+        Frame f;
+        f.open = f.stable = true;
+        f.across = true;
+        f.prev = kLeft;
+        f.next = kRight;
+        f.rows = {Row{219.0f, 280.0f, 300.0f, 302.0f}, Row{348.0f, 280.0f, 420.0f, 302.0f}};
+        f.highlight = 1;
+        f.now = 1000;
+        f.x = 380.0f;
+        f.y = 290.0f;
+        CHECK(d.step(p, f).empty());
+        f.x = 240.0f;
+        ++p.moveSeq;
+        ++p.clickSeq[0];
+        f.now += 16;
+        auto out = d.step(p, f);
+        CHECK(out.size() == 1 && out[0] == kLeft);
+        f.highlight = 0;
+        out = next(d, p, f);
+        CHECK(out.size() == 1 && out[0] == kCross);
+        ++p.wheel;
+        f.now += 16;
+        out = d.step(p, f);
+        CHECK(out.size() == 1 && out[0] == kLeft);
+        p.wheel -= 2;
+        f.now += 16;
+        out = d.step(p, f);
+        CHECK(out.size() == 2 && out[0] == kRight && out[1] == kRight);
+    }
+
+    // tabs: no hover, no wheel, no right click, no accept; a click steps L1/R1 until the tab is the highlighted one
+    {
+        Driver d;
+        Ps2HostPointer p;
+        p.enabled = p.active = p.inside = true;
+        Frame f;
+        f.open = f.stable = true;
+        f.across = true;
+        f.prev = kL1;
+        f.next = kR1;
+        f.hover = f.wheel = f.back = f.accept = false;
+        f.rows = {Row{70.0f, 36.0f, 230.0f, 70.0f}, Row{230.0f, 36.0f, 370.0f, 70.0f}};
+        f.highlight = 0;
+        f.now = 1000;
+        f.x = 300.0f;
+        f.y = 50.0f;
+        CHECK(d.step(p, f).empty());
+        ++p.moveSeq;
+        f.now += 16;
+        CHECK(d.step(p, f).empty());
+        CHECK(next(d, p, f).empty()); // hovering the other tab switches nothing
+        ++p.wheel;
+        ++p.clickSeq[1];
+        f.now += 16;
+        CHECK(d.step(p, f).empty());
+        ++p.clickSeq[0];
+        f.now += 16;
+        auto out = d.step(p, f);
+        CHECK(out.size() == 1 && out[0] == kR1);
+        f.highlight = 1;
+        CHECK(next(d, p, f).empty()); // there: no Cross (Main's Cross toggles the map)
+        CHECK(d.target() < 0);
+    }
+
+    // the options of a question: the line of two strings in two colours, under the title's lines; not a footer
+    {
+        std::vector<Text> t = {
+            {216.0f, 165.0f, 0x807F7F7Fu}, {228.0f, 188.0f, 0x807F7F7Fu}, {234.0f, 211.0f, 0x807F7F7Fu},
+            {358.0f, 282.0f, 0x80006464u}, {229.0f, 282.0f, 0x80808080u},
+            {117.0f, 400.0f, 0x80606060u}, {273.0f, 400.0f, 0x80606060u}, {472.0f, 400.0f, 0x80606060u},
+        };
+        const auto pair = optionPair(t);
+        CHECK(pair.first == 4 && pair.second == 3);
+        const auto rows = optionRows(t[4], t[3]);
+        CHECK(rows.size() == 2u && hitRow(rows, 250.0f, 290.0f) == 0 && hitRow(rows, 375.0f, 290.0f) == 1);
+        CHECK(hitRow(rows, 250.0f, 211.0f) < 0 && hitRow(rows, 600.0f, 290.0f) < 0);
+        t[3].colour = t[4].colour; // one colour: no highlight, not a question's line
+        CHECK(optionPair(t).first < 0);
+        CHECK(optionPair({{100.0f, 100.0f, 1u}, {120.0f, 100.0f, 2u}}).first < 0); // too close
+        CHECK(optionPair({}).first < 0);
+    }
+
     std::printf("%d checks, %d failed\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
