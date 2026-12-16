@@ -96,6 +96,15 @@ int main()
         CHECK(labelRows(labels).lead == -1); // two rows as opaque: no lead
     }
 
+    // text lines: Load Game's rows (26 px apart), a dialog's two options
+    {
+        const std::vector<Row> rows = lineRows({165.0f, 191.0f, 217.0f}, 95.0f, 580.0f, 14.0f);
+        CHECK(rows.size() == 3u && near(rows[0].top, 151.0f) && near(rows[0].bottom, 178.0f) &&
+              near(rows[1].top, 178.0f) && near(rows[2].bottom, 231.0f));
+        CHECK(hitRow(rows, 500.0f, 190.0f) == 1 && hitRow(rows, 600.0f, 190.0f) == -1);
+        CHECK(lineRows({}, 0.0f, 1.0f, 1.0f).empty());
+    }
+
     // stability
     {
         Stability s;

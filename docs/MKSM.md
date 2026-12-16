@@ -3945,3 +3945,18 @@ Verified in runs with a scripted pointer (`PS2X_POINTER_SCRIPT`, `MKSM_TRACE_MOU
   play steps.
 - Not verified: a click on a waiting message box of play (no box in the runs), the real mouse (only the scripted
   pointer, which takes the same path from the picture's u and v), the cursor's hiding.
+
+### Load Game's rows and the No/Yes dialog (2026-12-17)
+
+The rows of these two screens are font text, recorded from the font's queue (`0x37E878`, its hook now installed
+always, not only with the wide 2D) while their renders run: Load Game's `0x12EC00` queues each saved game's first
+column at x 105, y 155 + 26 row (the text 3 to 17 lines below y, measured in a shot; a row is centred at y + 10), its
+highlighted row at `0x5CA3BC`; the dialog's render `0x375D58(list)` takes the dialog's option list (`0x5CA3C8 + 0x0C`:
++0x04 the count, 2; +0x0C the choice, 0 No, 1 Yes; +0x34 x 320, +0x38 y 205, +0x3C the spacing 26) and queues the
+options from `0x3764DC` (found on the stack), No at (304, 205), Yes at (301, 231). A first run read the choice through
+one pointer too many (the dialog's +0x0C of the list itself: -1); a dump of the list showed the layout above.
+Verified at 16:9 with the window maximized (scripted pointer): hover down from the first saved game to the fifth row
+and back up to the second, a click opened the dialog, the pointer on Yes and on No moved the choice (shots at 41 and
+43 s), a right click closed it, a click on the row again and a click on Yes loaded the saved game (Wu Shi - Map 06).
+The driver now forgets the row under the pointer while the rows change, so the same index on the next screen is a new
+row (the dialog's option 1 after Load Game's row 1 was not taken as a move before).

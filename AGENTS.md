@@ -211,13 +211,12 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `WHEEL_UP`, `WHEEL_DOWN`); `controls.mouse_camera` (`PS2X_MOUSE_CAMERA=0` off), `controls.mouse_sensitivity`
    (`PS2X_MOUSE_SENSITIVITY`, 0.1 to 10), `controls.mouse_invert_y` (`PS2X_MOUSE_INVERT_Y=1`).
    In the game's menus the mouse points (`controls.menu_mouse`, `PS2X_MENU_MOUSE=0` off, off in Classic mode; `src/menu_mouse.h`,
-   the runtime's `ps2_host_pointer.h`): hovering a row of the front end's menus moves the cursor to it, a left click on a row
+   the runtime's `ps2_host_pointer.h`): hovering a row of the front end's menus (Load Game's saved games and the No/Yes dialogs too) moves the cursor to it, a left click on a row
    accepts it, a right click goes back (Triangle), the wheel moves up and down (in the menus of play too), a left click
    answers a box of play waiting for Cross; the mouse presses pad buttons for the game, one step at a time, so the menus
    move with their own sounds, and a key or gamepad press wins over it. The pointer shows in menus only while it moves
    (hidden after 2 s, `PS2X_MENU_POINTER_IDLE_MS`, or at a key press); the actions bound to mouse buttons do not press in
-   menus. Not yet pointed at: the rows of Load Game, the No/Yes dialogs, the lists of play (the wheel and right click work
-   there). `MKSM_TRACE_MOUSE=1` logs each event (`[mksm-mouse]`: the pointer in the canvas, the row under it, the
+   menus. Not yet pointed at: Kontent and the lists of play (the wheel and right click work there). `MKSM_TRACE_MOUSE=1` logs each event (`[mksm-mouse]`: the pointer in the canvas, the row under it, the
    highlight, the presses); the test tool `PS2X_POINTER_SCRIPT=<seconds>:<u>:<v>[:left|right|up|down],...` moves a
    pointer of its own over the picture (u, v from 0 to 1) and leaves the real mouse alone (its presses need the host pad:
    not with `MKSM_HOST_PAD=0`).

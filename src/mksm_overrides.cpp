@@ -2767,6 +2767,47 @@ namespace
     // MKSM_TRACE_MOUSE=1 logs each event with the pointer in the canvas and the rows ([mksm-mouse]).
     bool menuOpen();
     const bool g_traceMouse = [] { const char *t = std::getenv("MKSM_TRACE_MOUSE"); return t && std::atoi(t) != 0; }();
+    // The front end's lists drawn in the font: the rows of Load Game (its render 0x12EC00 queues each slot's first column
+    // at x 105, y 155 + 26 row; the text from 3 to 17 lines below y) with the highlighted row at 0x5CA3BC, and the
+    // options of the No/Yes dialog (its render 0x375D58(dialog) queues them from 0x3764DC, centred on 320, from y 205)
+    // with the choice at *(dialog + 0x0C) + 0x0C (the render's argument is that option list). Recorded by the font queue's hook (fontQueueBefore), a frame at a time.
+    GuestHook g_loadGameDrawHook{0x0012EC00u, 0x0012F728u, 0x27BDFE80u, "Load Game's render", nullptr, 0u};
+    GuestHook g_dialogDrawHook{0x00375D58u, 0x00376AE0u, 0x27BDFF50u, "the No/Yes dialog's render", nullptr, 0u};
+    constexpr uint32_t kDialogOptionCall = 0x003764DCu; // the return address of the dialog's option strings
+    bool g_inLoadGameDraw = false;
+    uint32_t g_dialogDrawing = 0u; // the dialog being drawn
+    struct FontLines
+    {
+        std::vector<float> loadGame, dialog; // the lines' y
+        uint32_t dialogObject = 0u;
+    };
+    FontLines g_fontLines, g_fontLinesLast;
+
+    void loadGameDrawBefore(uint8_t *, R5900Context *) { g_inLoadGameDraw = true; }
+    void loadGameDrawAfter(uint8_t *, R5900Context *) { g_inLoadGameDraw = false; }
+    void dialogDrawBefore(uint8_t *, R5900Context *ctx) { g_dialogDrawing = getRegU32(ctx, 4); }
+    void dialogDrawAfter(uint8_t *, R5900Context *) { g_dialogDrawing = 0u; }
+
+    // a string queued (x, y): one of Load Game's rows, or a dialog's option (its call to the font is on the stack)
+    void noteFontLine(const uint8_t *rdram, const R5900Context *ctx, float x, float y)
+    {
+        if (g_dialogDrawing != 0u)
+        {
+            const uint32_t sp = getRegU32(ctx, 29);
+            for (uint32_t at = sp; at < sp + 0x200u && at + 4u <= PS2_RAM_SIZE; at += 4u)
+                if (readU32(rdram, at) == kDialogOptionCall)
+                {
+                    if (g_fontLines.dialog.size() < 8u)
+                        g_fontLines.dialog.push_back(y);
+                    g_fontLines.dialogObject = g_dialogDrawing;
+                    return;
+                }
+            return;
+        }
+        if (g_inLoadGameDraw && x < 130.0f && y >= 140.0f && y < 400.0f && g_fontLines.loadGame.size() < 16u)
+            g_fontLines.loadGame.push_back(y);
+    }
+
     // one driver for the front end and play: the front end's backdrop is drawn in play too, and an event is used once
     menu_mouse::Driver g_menuMouse;
     menu_mouse::Stability g_feMouseStable;
@@ -2823,14 +2864,46 @@ namespace
         labels.reserve(g_labelMarksLast.size());
         for (const LabelMark &m : g_labelMarksLast)
             labels.push_back(menu_mouse::Label{m.text, m.left, m.right, m.centre, m.height, m.alpha});
-        const menu_mouse::LabelRows rows = menu_mouse::labelRows(labels);
+        menu_mouse::LabelRows rows = menu_mouse::labelRows(labels);
+        const char *where = "front end";
+        const auto lineCentres = [](const std::vector<float> &ys) {
+            std::vector<float> centres;
+            for (float y : ys)
+                centres.push_back(y + 10.0f);
+            return centres;
+        };
+        const auto named = [](size_t n, const char *what) {
+            std::vector<std::string> names;
+            for (size_t i = 0; i < n; ++i)
+                names.push_back(std::string(what) + " " + std::to_string(i));
+            return names;
+        };
+        if (!g_fontLinesLast.dialog.empty())
+        {
+            // the dialog's options: No, Yes, in the order queued (the choice's order). The render's argument is the
+            // option list (the dialog's +0x0C): +0x04 the count, +0x0C the choice, +0x34 x, +0x38 y, +0x3C the spacing
+            const uint32_t list = g_fontLinesLast.dialogObject;
+            rows.rows = menu_mouse::lineRows(lineCentres(g_fontLinesLast.dialog), 240.0f, 400.0f, 13.0f);
+            rows.text = named(rows.rows.size(), "option");
+            rows.lead = list >= 0x00100000u && list < 0x02000000u - 0x10u ? static_cast<int>(readU32(rdram, list + 0x0Cu)) : -1;
+            where = "dialog";
+        }
+        else if (!g_fontLinesLast.loadGame.empty())
+        {
+            rows.rows = menu_mouse::lineRows(lineCentres(g_fontLinesLast.loadGame), 95.0f, 580.0f, 13.0f);
+            rows.text = named(rows.rows.size(), "slot");
+            rows.lead = static_cast<int>(readU32(rdram, 0x005CA3BCu)); // Load Game's highlighted row (kLoadGameRow)
+            where = "load game";
+        }
+        if (rows.lead >= static_cast<int>(rows.rows.size()))
+            rows.lead = -1;
         menu_mouse::Frame f;
         f.open = menuOpen();
         f.stable = g_feMouseStable.step(rows.rows);
         f.rows = rows.rows;
         f.highlight = rows.lead;
         menu_mouse::canvasPoint(p.u, p.v, menuMouseScale(rdram), f.x, f.y);
-        menuMouseStep(g_menuMouse, p, f, "front end", &rows.text);
+        menuMouseStep(g_menuMouse, p, f, where, &rows.text);
     }
 
     // in play: the menus' right click and wheel, and a click anywhere answers a box waiting for Cross
@@ -2851,6 +2924,8 @@ namespace
     {
         g_inBackdrop = true;
         labelFrame();
+        g_fontLinesLast = std::move(g_fontLines);
+        g_fontLines = FontLines{};
         menuMouseFrontEnd(rdram);
     }
     void backdropAfter(uint8_t *, R5900Context *) { g_inBackdrop = false; }
@@ -5014,6 +5089,7 @@ namespace
         float x, y;
         std::memcpy(&x, rdram + cmd, sizeof(x));
         std::memcpy(&y, rdram + cmd + 4u, sizeof(y));
+        noteFontLine(rdram, ctx, x, y);
         const uint64_t key = (static_cast<uint64_t>(font) << 32) | index;
         // the message manager's: the bottom right corner keeps the right edge; with the band up, its text (left-aligned
         // at the bottom left, 15, 366) keeps the left edge as the band does
@@ -5543,12 +5619,19 @@ namespace
         std::fprintf(stderr, "[mksm] every character of the character select is unlocked (MKSM_UNLOCK_ALL=1)\n");
     }
 
+    // the font's queue (the wide 2D's text sides, the mouse's rows of Load Game and the No/Yes dialog): always
+    void installFontLines(PS2Runtime &runtime)
+    {
+        installGuestHook(runtime, g_fontQueueHook, fontQueueBefore, fontQueueAfter);
+        installGuestHook(runtime, g_loadGameDrawHook, loadGameDrawBefore, loadGameDrawAfter);
+        installGuestHook(runtime, g_dialogDrawHook, dialogDrawBefore, dialogDrawAfter);
+    }
+
     void installWide2d(PS2Runtime &runtime)
     {
         if (!g_wide2d)
             return;
         installGuestHook(runtime, g_glyphHook, glyphBefore, glyphAfter);
-        installGuestHook(runtime, g_fontQueueHook, fontQueueBefore, fontQueueAfter);
         installGuestHook(runtime, g_fontFlushHook, fontFlushBefore, fontFlushAfter);
         installGuestHook(runtime, g_fontEntryHook, fontEntryBefore, fontEntryAfter);
         installGuestHook(runtime, g_hudText1Hook, hudWidgetBefore, hudWidgetAfter);
@@ -7046,6 +7129,7 @@ namespace
         installSaveDeletion(runtime);
         installPcOptionRows(runtime);
         installFontLabels(runtime);
+        installFontLines(runtime);
         installWide2d(runtime);
         installMenuControls(runtime);
         installSaveBackdrop(runtime);

@@ -125,6 +125,27 @@ namespace menu_mouse
         return out;
     }
 
+    // rows of text lines (a list drawn in the font, a dialog's options) from their centres, in order: each reaches half
+    // way to its neighbours, maxReach at most, from left to right
+    inline std::vector<Row> lineRows(const std::vector<float> &centres, float left, float right, float maxReach)
+    {
+        std::vector<Row> rows;
+        for (size_t i = 0; i < centres.size(); ++i)
+        {
+            float up = maxReach, down = maxReach;
+            for (size_t j = 0; j < centres.size(); ++j)
+            {
+                const float d = centres[j] - centres[i];
+                if (j != i && d < 0.0f)
+                    up = std::min(up, -d * 0.5f);
+                else if (j != i && d > 0.0f)
+                    down = std::min(down, d * 0.5f);
+            }
+            rows.push_back(Row{left, centres[i] - up, right, centres[i] + down});
+        }
+        return rows;
+    }
+
     // rows are stable once they keep their places for kStableFrames frames (a screen change slides them)
     constexpr int kStableFrames = 3;
 
@@ -194,6 +215,8 @@ namespace menu_mouse
                 m_hovered = -1;
                 return out;
             }
+            if (!f.stable)
+                m_hovered = -1; // new rows (another screen): the row under the pointer is new too
             const int hovered = p.inside && f.stable ? hitRow(f.rows, f.x, f.y) : -1;
             if (moved)
             {
