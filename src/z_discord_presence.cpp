@@ -31,9 +31,16 @@
 
 namespace
 {
-    // TODO: the Discord application's id. The owner is creating the application in Discord's developer portal and will
-    // give its id; until then the presence starts only with MKSM_DISCORD_APP_ID.
-    constexpr const char *kDiscordAppId = "";
+    // The Discord application's id is kept out of the repository: scripts\build.ps1 writes it from the git-ignored
+    // config\discord_app_id.txt into discord_app_id.h beside this file. Without it the presence starts only with
+    // MKSM_DISCORD_APP_ID.
+#if __has_include("discord_app_id.h")
+#include "discord_app_id.h"
+#endif
+#ifndef MKSM_DISCORD_APP_ID_LOCAL
+#define MKSM_DISCORD_APP_ID_LOCAL ""
+#endif
+    constexpr const char *kDiscordAppId = MKSM_DISCORD_APP_ID_LOCAL;
     // The application's Rich Presence assets: the large image (the game's logo) and the small one per mode. Turn the
     // small images on once the application has "story", "koop", "versus" and "survival".
     constexpr const char *kLargeImage = "logo";

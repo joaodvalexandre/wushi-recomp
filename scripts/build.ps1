@@ -255,6 +255,19 @@ Step 'Syncing the generated code and the override module into the runtime'
 # touched by hand (the CMake re-run below rewrites the unity files when the set of sources changed).
 $overrides = @(Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'src') -File -Recurse |
     Where-Object { $_.Extension -in '.cpp', '.h' } | ForEach-Object { $_.FullName })
+# The Discord application's id stays out of the repository: config\discord_app_id.txt (git-ignored) is written into a
+# header beside the override module (src\z_discord_presence.cpp includes it when it is there; empty without the file)
+$discordFile = Join-Path $RepoRoot 'config\discord_app_id.txt'
+$discordId = ''
+if (Test-Path -LiteralPath $discordFile) { $discordId = (Get-Content -LiteralPath $discordFile -Raw) -replace '[^0-9]', '' }
+$discordHeader = Join-Path $bld 'discord_app_id.h'
+$discordText = "// written by scripts\build.ps1 from config\discord_app_id.txt (git-ignored); never committed`n" +
+    "#define MKSM_DISCORD_APP_ID_LOCAL `"$discordId`"`n"
+New-Item -ItemType Directory -Force -Path $bld | Out-Null
+if (-not (Test-Path -LiteralPath $discordHeader) -or (Get-Content -LiteralPath $discordHeader -Raw) -ne $discordText) {
+    [System.IO.File]::WriteAllText($discordHeader, $discordText)
+}
+$overrides += $discordHeader
 # Comparing the 13,000 generated files takes a minute, so it is done after a generation (the stamp written at the
 # end of a complete sync disappears with the regenerated folder); otherwise only the override module is synced.
 if ($needGenerate -or -not (Test-Path -LiteralPath $syncStamp)) {
