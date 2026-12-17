@@ -4398,5 +4398,7 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   White. With the filter in the native renderer (4:3, the same saved game, Sepia and Vignette 30%): window captures
   showed the world in sepia with the vignette and the panel and the controls in the game's colours (the highlighted
   row yellow, the keycaps in colour); with the panel hidden (Square) the world still filtered; the text gone while
-  the photo was taken; the photo (1440 x 1080) sepia with the vignette and without text. Not verified yet: Ko-op and
-  16:9 with the options, paraLLEl-GS's High.
+  the photo was taken; the photo (1440 x 1080) sepia with the vignette and without text. Ko-op at 16:9 (route
+  `koop_new_game`, Wu Shi Map 01, both heroes): the whole width filtered with the vignette at its corners, the panel
+  and the controls in the 4:3 box as the game's other 2D, unfiltered; the photo (1920 x 1080) sepia without text. Not
+  verified yet: paraLLEl-GS's High.
