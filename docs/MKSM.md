@@ -4586,4 +4586,31 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   type. Run with Discord open (Map Select to Wasteland Map 13): "Kung Lao | Wasteland", then from the first hit
   "Wasteland - Fighting Sub-Zero", seen in the user's Discord profile; the player's death ended it ("Wasteland").
   Not seen: a won fight (a beaten boss is inferred to be dead or hidden, not traced).
-- Presence tests: 60 checks.
+- **The boss line, second form** (the first run showed its faults). The Sub-Zero fight ends by script with him at
+  208 of 850 (no "finish him", no death), the HUD flag `*0x4BBDC8` stays on through the cutscene, and he stays as
+  an ally with his health under its top, so the record test above kept "Fighting Sub-Zero" on the boat. Now the
+  game's boss bar callback `0x189A80` is wrapped: after it, the boss whose index it stored at `0x4C11EC` is noted
+  when the bar's own tests pass (HUD on, shown, alive, not at "finish him", hit); the callback does not draw the bar
+  in the cutscenes or for the ally. "Fighting X" while the bar was drawn in the last half second (Kitana, Mileena
+  and Jade, fought without the bar, by their records: shown, alive, one hit); when it stops and a cutscene starts
+  within 5 s, "Defeated X" for 30 s (the user: a fixed time); the player's death (health `+0x398` of record 1's
+  actor at 0) ends the fight with nothing (`BossTracker`, tested). The cutscene: the cinematic bars' slide callback
+  `0x323398` writes `0x51AE9C` = 1 while the bar sprite is shown and 0 once it slid out and hid (their height
+  `0x6FB788` is a constant, not the slide); a new game's opening cutscene turned it on and off. A movie: the movie
+  player's step (the skip hook's `kMovieStepAddress`) in the last half second.
+- **What the player is doing** (the user): in Story and Ko-op the level is followed by the boss line, else
+  "Fate unfolds" (a cutscene or a movie), else "Exploring". A new game logged "Goro's Lair - Exploring", then
+  in its opening cutscene "Goro's Lair - Cutscene" (the wording before "Fate unfolds", chosen by the user).
+  Then, asked by the user, a dynamic text: the tables `kCutsceneLines` (12 lines: "Fate unfolds", "Watching a
+  scene", "Destiny calls", ...) and `kExploringLines` (16: "Exploring", "Searching for secrets", "Ready for kombat",
+  ...) in `presence_state.h`; `ActivityLines` picks one when the state begins, never the one just shown of its kind,
+  a cutscene keeps it, play changes it every 5 min (tested).
+  The lines are a file the player edits (the user): `discord_lines.txt` beside `settings.ini`, sections
+  `[cutscene]` and `[exploring]`, a line per row, `#` comments, a row cut at 80 bytes, an empty section keeping the
+  built-in lines (`parseLines`, tested); the presence writes it with the built-in tables when it is missing and reads
+  it again when its time changes (every 3 s). A new game's run wrote it ("12 for the cutscenes, 16 for play"), showed
+  "Goro's Lair - Pressing forward" and "The tale goes on" in the opening cutscene; the file rewritten during the run
+  with one play line was read again ("1 for play") and shown: "Goro's Lair - Testing the lines".
+- **Versus' score verified**: a Versus run (Liu Kang player 1, Kung Lao player 2, Rooftops) logged "Liu Kang 0 - 0
+  Kung Lao", then "Liu Kang 0 - 1 Kung Lao" when Kung Lao won the round on time ("KUNG LAO WINS" on screen): the
+  record `*0x4D8E1C`'s `+0x0C` and `+0x10` follow the heroes `+0xCC` and `+0xD0` as read.

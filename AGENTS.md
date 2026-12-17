@@ -185,8 +185,11 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    resolution, renderer and window settings stay as chosen.
    Discord's Rich Presence (`discord.presence`, `MKSM_DISCORD=0` off, the launcher's "Discord Rich Presence" row): "In
    the menus", or the characters and the level ("Kung Lao", "Wu-Shi Academy"; "Liu Kang & Kung Lao", player one
-   first; "Scorpion 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"; "Wasteland - Fighting Sub-Zero" while a boss fight
-   is on, by the game's own boss bar test), no mode and no pause, from the room watcher
+   first; "Scorpion 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"), in Story and Ko-op with what the player is doing:
+   a line of play or of a cutscene (or a movie) from `discord_lines.txt` beside `settings.ini` (`[cutscene]` and `[exploring]`,
+   a line per row: written with the built-in `kCutsceneLines` and `kExploringLines` on the first start, read again
+   when it changes; "Exploring", "Fate unfolds", ...: a new one at each change, play's every 5 min), "Fighting Sub-Zero" while the game draws a boss bar,
+   "Defeated Sub-Zero" for 30 s when a cutscene follows the fight; no mode and no pause, from the room watcher
    (`src/presence_state.h`: the level by the room, as the Load Game list groups them), sent by the toolkit's
    `ps2_discord_rpc.h` at most once every 15 s; the application id is read at build time from the git-ignored
    `config/discord_app_id.txt` (never commit it or write it in a document; without it nothing starts),

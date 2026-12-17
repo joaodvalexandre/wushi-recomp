@@ -6,11 +6,15 @@
 // z_discord_presence.cpp (not compiled on its own).
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace mksm_presence
 {
@@ -115,6 +119,230 @@ namespace mksm_presence
         return text;
     }
 
+    // Names as a list: "Kitana", "Kitana & Jade", "Kitana, Mileena & Jade"
+    inline std::string joinNames(const std::vector<std::string> &names)
+    {
+        std::string out;
+        for (size_t i = 0; i < names.size(); ++i)
+            out += (i == 0 ? "" : i + 1 == names.size() ? " & " : ", ") + names[i];
+        return out;
+    }
+
+    // What the boss line says, from one poll to the next (the user, 2026-12-17): "Fighting <names>" while a fight is
+    // on (the game's boss bar drawn, or for the bosses fought without it, one of them hit), every boss of it named;
+    // when the fight stops (the bar gone a moment at "finish him") and a cutscene starts (its black bars), "Defeated
+    // <names>" for kDefeatedMs, then nothing (the user: a fixed time); a fight with no cutscene after it ends 5 s after
+    // its last sight; the player's death ends it with nothing. A new level forgets it.
+    class BossTracker
+    {
+    public:
+        static constexpr uint64_t kDefeatedMs = 30000u; // Discord shows a change within 15 s: at least 15 s seen
+        std::string update(const std::string &level, const std::vector<std::string> &fighting, bool cutscene,
+                           bool playerAlive, uint64_t nowMs)
+        {
+            if (level != m_level)
+            {
+                *this = BossTracker();
+                m_level = level;
+            }
+            if (!playerAlive)
+            {
+                m_fought.clear();
+                m_defeated = false;
+                return {};
+            }
+            if (!fighting.empty() && !cutscene)
+            {
+                m_defeated = false;
+                m_lastFight = nowMs;
+                for (const std::string &name : fighting)
+                    if (std::find(m_fought.begin(), m_fought.end(), name) == m_fought.end())
+                        m_fought.push_back(name);
+                return "Fighting " + joinNames(fighting);
+            }
+            if (!m_defeated && !m_fought.empty())
+            {
+                if (cutscene)
+                {
+                    m_defeated = true;
+                    m_defeatedAt = nowMs;
+                }
+                else if (nowMs - m_lastFight < 5000u)
+                    return "Fighting " + joinNames(m_fought);
+                else
+                    m_fought.clear();
+            }
+            if (m_defeated)
+            {
+                if (nowMs - m_defeatedAt >= kDefeatedMs)
+                {
+                    m_defeated = false;
+                    m_fought.clear();
+                    return {};
+                }
+                return "Defeated " + joinNames(m_fought);
+            }
+            return {};
+        }
+
+    private:
+        std::string m_level;
+        std::vector<std::string> m_fought;
+        bool m_defeated = false;
+        uint64_t m_lastFight = 0, m_defeatedAt = 0;
+    };
+
+    // The lines for what the player is doing outside a boss fight (the user, 2026-12-17: a dynamic text for the
+    // cutscenes and the play). The built-in ones below; the file discord_lines.txt beside settings.ini replaces them
+    // (z_discord_presence.cpp writes it with these on the first start and reads it again whenever it changes). One
+    // is picked when the state begins, never the one just shown of its kind; a cutscene keeps its line to its end,
+    // play changes it every kExploringMs.
+    inline constexpr const char *kCutsceneLines[] = {
+        "Fate unfolds",          "Watching a scene",       "The story continues",   "Destiny calls",
+        "A new chapter begins",  "The plot thickens",      "Secrets are revealed",  "The Elder Gods watch",
+        "Outworld stirs",        "Legends are written",    "A pause before battle", "The tale goes on",
+    };
+    inline constexpr const char *kExploringLines[] = {
+        "Exploring",                 "Searching for secrets",  "Venturing onward",       "Pressing forward",
+        "Scouting ahead",            "Seeking the way out",    "Clearing the path",      "Hunting for relics",
+        "Treading carefully",        "Ready for kombat",       "Following the trail",    "Fighting through the horde",
+        "Looking for a way through", "Roaming the realm",      "Keeping the guard up",   "On the move",
+    };
+    // the longest line kept (Discord's state line holds 128 bytes, the level and " - " come before it)
+    constexpr size_t kMaxLineBytes = 80u;
+
+    struct LineTables
+    {
+        std::vector<std::string> cutscene, exploring;
+    };
+
+    inline LineTables defaultLines()
+    {
+        LineTables t;
+        t.cutscene.assign(std::begin(kCutsceneLines), std::end(kCutsceneLines));
+        t.exploring.assign(std::begin(kExploringLines), std::end(kExploringLines));
+        return t;
+    }
+
+    // The file's text: "[cutscene]" and "[exploring]" sections (any case), a line per row, "#" for a comment, blank
+    // rows skipped, spaces trimmed, a row longer than kMaxLineBytes cut at its last space before; a section with no
+    // line keeps the built-in ones.
+    inline LineTables parseLines(const std::string &text)
+    {
+        LineTables parsed;
+        std::vector<std::string> *section = nullptr;
+        size_t at = 0;
+        while (at <= text.size())
+        {
+            size_t end = text.find('\n', at);
+            if (end == std::string::npos)
+                end = text.size();
+            std::string row = text.substr(at, end - at);
+            at = end + 1;
+            const size_t first = row.find_first_not_of(" \t\r");
+            if (first == std::string::npos || row[first] == '#')
+                continue;
+            row = row.substr(first, row.find_last_not_of(" \t\r") - first + 1);
+            if (row.front() == '[' && row.back() == ']')
+            {
+                std::string name = row.substr(1, row.size() - 2);
+                for (char &c : name)
+                    c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+                section = name == "cutscene" ? &parsed.cutscene : name == "exploring" ? &parsed.exploring : nullptr;
+                continue;
+            }
+            if (!section)
+                continue;
+            if (row.size() > kMaxLineBytes)
+            {
+                const size_t space = row.rfind(' ', kMaxLineBytes);
+                row.resize(space != std::string::npos && space > 0 ? space : kMaxLineBytes);
+            }
+            section->push_back(row);
+        }
+        const LineTables builtIn = defaultLines();
+        if (parsed.cutscene.empty())
+            parsed.cutscene = builtIn.cutscene;
+        if (parsed.exploring.empty())
+            parsed.exploring = builtIn.exploring;
+        return parsed;
+    }
+
+    // The file as the game writes it the first time
+    inline std::string formatLines(const LineTables &t)
+    {
+        std::string out =
+            "# The lines Discord's Rich Presence shows after the level, outside a boss fight (\"Wasteland - Exploring\").\n"
+            "# One line per row; a new one is picked each time a cutscene starts or play resumes, and every 5 minutes of\n"
+            "# play. Add, change or remove rows freely: the game reads this file again when it is saved. \"#\" starts a\n"
+            "# comment. An empty section uses the game's built-in lines; delete the file to get them back here.\n"
+            "\n[cutscene]\n";
+        for (const std::string &line : t.cutscene)
+            out += line + "\n";
+        out += "\n[exploring]\n";
+        for (const std::string &line : t.exploring)
+            out += line + "\n";
+        return out;
+    }
+
+    // The lines in use, shared by the presence's thread (which loads the file) and the room watcher's (which picks)
+    class LineStore
+    {
+    public:
+        void set(LineTables lines)
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_lines = std::make_shared<const LineTables>(std::move(lines));
+        }
+        std::shared_ptr<const LineTables> get() const
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            return m_lines;
+        }
+
+    private:
+        mutable std::mutex m_mutex;
+        std::shared_ptr<const LineTables> m_lines = std::make_shared<const LineTables>(defaultLines());
+    };
+
+    inline LineStore &lineStore()
+    {
+        static LineStore *const s = new LineStore;
+        return *s;
+    }
+
+    class ActivityLines
+    {
+    public:
+        static constexpr uint64_t kExploringMs = 300000u;
+
+        // the line for a cutscene or for play, at nowMs (milliseconds of any steady clock), from the given tables
+        std::string line(bool cutscene, uint64_t nowMs, const LineTables &tables)
+        {
+            const int kind = cutscene ? 1 : 0;
+            const std::vector<std::string> &lines = kind ? tables.cutscene : tables.exploring;
+            if (lines.empty())
+                return {};
+            if (kind != m_kind || (kind == 0 && nowMs - m_since >= kExploringMs) || m_last[kind] >= lines.size())
+            {
+                m_seed = m_seed * 6364136223846793005ull + 1442695040888963407ull + nowMs;
+                size_t pick = static_cast<size_t>((m_seed >> 33) % lines.size());
+                if (pick == m_last[kind] && lines.size() > 1u)
+                    pick = (pick + 1) % lines.size();
+                m_last[kind] = pick;
+                m_kind = kind;
+                m_since = nowMs;
+            }
+            return lines[m_last[kind]];
+        }
+        std::string line(bool cutscene, uint64_t nowMs) { return line(cutscene, nowMs, *lineStore().get()); }
+
+    private:
+        int m_kind = -1;
+        uint64_t m_since = 0, m_seed = 0x9E3779B97F4A7C15ull;
+        size_t m_last[2] = {SIZE_MAX, SIZE_MAX};
+    };
+
     struct State
     {
         bool frontEnd = true;      // the front end's menus (and the boot, until the front end was seen once)
@@ -123,13 +351,13 @@ namespace mksm_presence
         Mode mode = Mode::Story;
         std::string hero1, hero2;  // the heroes' names (UTF-8), empty when unknown; hero2 only in two-player modes
         int wins1 = -1, wins2 = -1; // Versus: the rounds each fighter won, -1 unknown
-        std::string boss;          // the boss being fought (UTF-8), empty when none
+        std::string activity;      // what the player does: the boss line (BossTracker), a cutscene's or play's line (ActivityLines); or empty
 
         bool operator==(const State &o) const
         {
             return frontEnd == o.frontEnd && area == o.area && room == o.room && mode == o.mode && hero1 == o.hero1 &&
                    hero2 == o.hero2 && wins1 == o.wins1 && wins2 == o.wins2 &&
-                   boss == o.boss;
+                   activity == o.activity;
         }
         bool operator!=(const State &o) const { return !(*this == o); }
     };
@@ -176,9 +404,9 @@ namespace mksm_presence
         t.state = level > 0 ? "Survival - Level " + std::to_string(level) : s.area;
         if (t.state.empty())
             t.state = "Playing";
-        // a boss while the fight is on (the user: the boss's room alone is not enough, it may be beaten)
-        if (!s.boss.empty() && level == 0)
-            t.state += " - Fighting " + s.boss;
+        // what the player is doing (the user): fighting or having defeated a boss, a cutscene, exploring
+        if (!s.activity.empty() && level == 0)
+            t.state += " - " + s.activity;
         t.smallImage = level > 0 ? "survival" : s.mode == Mode::Koop ? "koop" : s.mode == Mode::Story ? "story" : "versus";
         t.smallText = level > 0 ? "Survival" : modeName(s.mode);
         return t;
@@ -191,7 +419,7 @@ namespace mksm_presence
         // What the room watcher reads from the game's memory.
         void setWatched(bool frontEnd, uint32_t room, const std::string &area, Mode mode, const std::string &hero1,
                         const std::string &hero2, int wins1 = -1, int wins2 = -1,
-                        const std::string &boss = std::string())
+                        const std::string &activity = std::string())
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             State next = m_state;
@@ -203,7 +431,7 @@ namespace mksm_presence
             next.hero2 = hero2;
             next.wins1 = wins1;
             next.wins2 = wins2;
-            next.boss = boss;
+            next.activity = activity;
             set(next);
         }
 

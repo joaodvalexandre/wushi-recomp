@@ -36,3 +36,4 @@ wushi.lock
 
 # The Discord application's id, set locally only (scripts/build.ps1 reads it; never on GitHub)
 config/discord_app_id.txt
+discord_lines.txt

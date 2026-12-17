@@ -114,14 +114,101 @@ int main()
         EQ(t.smallImage, "survival");
         EQ(presenceText(play("Survival 31", Mode::Koop, "Liu Kang", "Kung Lao", 190u)).state, "Survival - Level 9");
     }
+    // several bosses at once
+    EQ(joinNames({}), "");
+    EQ(joinNames({"Kitana"}), "Kitana");
+    EQ(joinNames({"Kitana", "Jade"}), "Kitana & Jade");
+    EQ(joinNames({"Kitana", "Mileena", "Jade"}), "Kitana, Mileena & Jade");
+
+    // the boss tracker: the bar's fight, the defeat shown a fixed time, the ally after it, a death
+    {
+        using V = std::vector<std::string>;
+        const V none, sub = {"Sub-Zero"};
+        BossTracker t;
+        EQ(t.update("Wasteland", none, false, true, 0), "");                       // reached, no bar
+        EQ(t.update("Wasteland", sub, false, true, 1000), "Fighting Sub-Zero");      // the bar
+        EQ(t.update("Wasteland", none, false, true, 2000), "Fighting Sub-Zero");     // the bar gone a moment
+        EQ(t.update("Wasteland", none, true, true, 3000), "Defeated Sub-Zero");      // the cutscene
+        EQ(t.update("Wasteland", none, false, true, 20000), "Defeated Sub-Zero");    // after it, still the fixed time
+        EQ(t.update("Wasteland", none, false, true, 33000), "");                     // 30 s: gone; the ally has no bar
+        EQ(t.update("Wasteland", none, false, true, 40000), "");
+        // a death is no defeat
+        BossTracker d;
+        EQ(d.update("Netherrealm", {"Scorpion"}, false, true, 0), "Fighting Scorpion");
+        EQ(d.update("Netherrealm", none, false, false, 1000), "");
+        EQ(d.update("Netherrealm", none, true, true, 2000), "");                     // the death's cutscene
+        EQ(d.update("Netherrealm", {"Scorpion"}, false, true, 9000), "Fighting Scorpion");
+        // a fight without a cutscene after it ends 5 s after the bar
+        BossTracker q;
+        EQ(q.update("Foundry", {"Kintaro"}, false, true, 0), "Fighting Kintaro");
+        EQ(q.update("Foundry", none, false, true, 4000), "Fighting Kintaro");
+        EQ(q.update("Foundry", none, false, true, 6000), "");
+        // three at once
+        BossTracker m;
+        EQ(m.update("Evil Monastery", {"Kitana", "Mileena", "Jade"}, false, true, 0), "Fighting Kitana, Mileena & Jade");
+        EQ(m.update("Evil Monastery", {"Kitana", "Jade"}, false, true, 1000), "Fighting Kitana & Jade");
+        EQ(m.update("Evil Monastery", none, true, true, 2000), "Defeated Kitana, Mileena & Jade");
+    }
+
+    // the lines of the cutscenes and the play: kept while the state lasts, a new one at each change, never the same
+    // twice running, play's changed every 5 min
+    {
+        ActivityLines l;
+        const std::string a = l.line(false, 0);
+        EQ(l.line(false, 1000), a);
+        const std::string c = l.line(true, 2000);
+        bool inTable = false;
+        for (const char *s : kCutsceneLines)
+            inTable = inTable || c == s;
+        CHECK(inTable);
+        EQ(l.line(true, 60000), c);
+        const std::string b = l.line(false, 61000);
+        CHECK(b != a);
+        CHECK(l.line(false, 61000 + ActivityLines::kExploringMs) != b);
+        std::string last = c;
+        for (int i = 0; i < 20; ++i)
+        {
+            l.line(false, 70000u * (i + 2));
+            const std::string next = l.line(true, 70000u * (i + 2) + 10);
+            CHECK(next != last);
+            last = next;
+        }
+    }
+
+    // discord_lines.txt: sections, comments, blank rows, trimming, long rows, the built-in lines for a missing one
+    {
+        const LineTables l = parseLines("# a comment\r\n[Cutscene]\r\n  The gods speak  \r\n\r\n# no\r\nKahn laughs\r\n"
+                                        "[other]\r\nignored\r\n");
+        CHECK(l.cutscene.size() == 2u);
+        EQ(l.cutscene[0], "The gods speak");
+        EQ(l.cutscene[1], "Kahn laughs");
+        CHECK(l.exploring.size() == sizeof(kExploringLines) / sizeof(kExploringLines[0]));
+        const LineTables r = parseLines(formatLines(defaultLines()));
+        CHECK(r.cutscene == defaultLines().cutscene && r.exploring == defaultLines().exploring);
+        const LineTables longRow = parseLines("[exploring]\n" + std::string(70, 'a') + " " + std::string(30, 'b') + "\n");
+        EQ(longRow.exploring[0], std::string(70, 'a'));
+        EQ(parseLines("[exploring]\nOnly one\n").exploring[0], "Only one");
+        ActivityLines one;
+        LineTables single;
+        single.exploring = {"Only one"};
+        single.cutscene = {"Scene"};
+        EQ(one.line(false, 0, single), "Only one");
+        EQ(one.line(false, ActivityLines::kExploringMs, single), "Only one");
+        EQ(one.line(true, ActivityLines::kExploringMs + 1, single), "Scene");
+    }
+
     // a boss while the fight is on
     {
         State s = play("Living Forest", Mode::Story, "Kung Lao");
-        s.boss = "Reptile";
+        s.activity = "Fighting Reptile";
         EQ(presenceText(s).state, "Living Forest - Fighting Reptile");
         EQ(presenceText(s).details, "Kung Lao");
-        s.boss.clear();
+        s.activity.clear();
         EQ(presenceText(s).state, "Living Forest");
+        s.activity = "Exploring";
+        EQ(presenceText(s).state, "Living Forest - Exploring");
+        s.room = 163u; // Survival keeps its line
+        EQ(presenceText(s).state, "Survival - Level 3");
     }
 
     // the store: a version per change, none for the same state
