@@ -347,6 +347,10 @@ namespace
         CHECK(again.values.at("launcher.close_on_play") == "1");
         CHECK(text.find("(MKSM_ASPECT)") != std::string::npos);
         CHECK(text.find("close_on_play = 1") != std::string::npos);
+        // the hook menu is a secret: neither its switch nor the unlock is in the file until the launcher unlocks it
+        CHECK(text.find("mksmhook") == std::string::npos && text.find("hook_unlocked") == std::string::npos);
+        const std::string unlocked = mksm_settings::renderText({{"launcher.hook_unlocked", "1"}});
+        CHECK(unlocked.find("hook_unlocked = 1") != std::string::npos && unlocked.find("mksmhook") == std::string::npos);
 
         launcher::Settings settings;
         settings.load(scratch / "settings.ini"); // no file: defaults

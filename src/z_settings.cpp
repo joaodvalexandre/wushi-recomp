@@ -116,10 +116,17 @@ namespace mksm_settings
                 _putenv_s("PS2X_PAD_MENU_ESCAPE", "triangle");
         }
 
+        bool g_hookFromEnvironment = false; // MKSM_HOOK set before the file was read
+
         // The hook menu (mods.mksmhook, MKSM_HOOK=1): L3 opens it; H presses L3 too, for the keyboard (the left stick's
         // button has no row on the Controls page: the game does not use it; no function key: those are for debugging)
         void hookMenuKey()
         {
+            // a secret set up in the launcher only: the file's switch counts once the launcher has unlocked it (its
+            // code entered); MKSM_HOOK=1 in the environment still turns it on (test runs). Neither line is in the
+            // file while at its default (hidden settings).
+            if (!g_hookFromEnvironment && ps2_settings::value("launcher.hook_unlocked") != "1")
+                _putenv_s("MKSM_HOOK", "0");
             const char *hook = std::getenv("MKSM_HOOK");
             if (hook && std::strcmp(hook, "1") == 0 && !std::getenv("PS2X_PAD_L3"))
                 _putenv_s("PS2X_PAD_L3", "H PAD_L3");
@@ -156,6 +163,7 @@ namespace mksm_settings
         void load()
         {
             g_path = findPath();
+            g_hookFromEnvironment = std::getenv("MKSM_HOOK") != nullptr;
             reserveEscape();
             // the file, the environment's precedence and the variables set from it: the runtime's (patches/0117)
             const ps2_settings::LoadResult result = ps2_settings::load(kTable, g_path);

@@ -193,7 +193,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    "Player 2 press START"). `MKSM_UNLOCK_ALL=1` unlocks every character of the character select, in memory only (for
    tests of the Versus screen). `MKSM_DEBUG_MENU=1` makes the first entry of the
    pause menu (Select in a level) open the game's own debug menu: Map Select loads any room, plus god mode, warp and
-   reload. `MKSM_HOOK=1` (`mods.mksmhook`; the launcher's Mods page shows its row once a code is entered there) is the hook menu, our own, inspired by ermaccer's MKSMHook (`hookmod` in `src/mksm_overrides.cpp`, `[mksm-hook]` lines; the hook's ELF is not used): L3 (H on the keyboard) opens its menu (free camera, FOV, game mode, enemy spawner, freeze, debug menu), Up/Down on the character select change the box's character. Run one instance of the game at a time and
+   reload. `MKSM_HOOK=1` (`mods.mksmhook`; a secret: the launcher's Mods page shows its row once a code is entered there, and settings.ini has
+   neither `mksmhook` nor `hook_unlocked` before that, hidden settings; the file's switch counts only once unlocked) is the hook menu, our own, inspired by ermaccer's MKSMHook (`hookmod` in `src/mksm_overrides.cpp`, `[mksm-hook]` lines; the hook's ELF is not used): L3 (H on the keyboard) opens its menu (free camera, FOV, game mode, enemy spawner, freeze, debug menu), Up/Down on the character select change the box's character. Run one instance of the game at a time and
    no build beside it when the frame rate is being read. `MKSM_GS_DUMP=<file>` with `MKSM_GS_DUMP_TICKS=<a>:<b>`
    records the GIF packets of a range of vertical blanks for `tools/gs_dump.py` (`MKSM_GS_DUMP_VRAM=<n>` adds the GS
    memory every n packets, which shows every buffer as it is drawn; the file grows by 4 MB a record).

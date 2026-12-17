@@ -296,7 +296,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   `MKSM_DEBUG_MENU=1` opens the game's debug menu (map select, god mode, warp, reload). The hook menu (`MKSM_HOOK=1`, L3) has the
   rest: free camera and FOV, the game modes, the enemy spawner (its freeze fixed 2026-12-17: two Tarkata spawned and
   fought), freeze characters, the debug menu row; its hints show the controller's button icons (the user,
-  2026-12-17). Still to check in play: the free camera, the game modes, freeze.
+  2026-12-17). Verified 2026-12-17: the free camera (moved, turned, back) and Ko-op mode (Liu Kang joined, both life
+  bars). A secret set up in the launcher only (the user): settings.ini shows neither switch before the launcher's code
+  is entered. Still to check: Versus and Practice modes, freeze.
 
 ## 5. Audio and language
 

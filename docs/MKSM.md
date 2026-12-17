@@ -4419,3 +4419,13 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   keys' keycaps; rows without a tip show how the menu is worked ("Navigate", "Open" on the page list, "Select" and
   "Back" in a page). Seen with the keyboard's keycaps on the page list, the Camera page and the Enemy Spawner page.
   Still to check: the free camera, the FOV rows, the game modes, freeze, the debug menu row, the NPC select.
+- **Free camera and game modes, verified** (same saved game, `MKSM_HOOK=1`): Free Camera On (Update Flag on with it,
+  Kung Lao standing still), Up held 1.5 s brought the camera up to the statue, Square held 1 s turned it away; Off gave
+  the game's camera back. Set Ko-op Mode (`[mksm-hook] game mode 1 (Ko-op)`): the Start menu then has a page per
+  player (Start steps to Liu Kang's, Triangle closes it), and after it Liu Kang stood beside Kung Lao with both life
+  bars in the shared top bar. Not tried: Versus and Practice, the FOV rows, freeze, the debug menu row, the NPC select.
+- **A secret of the launcher** (the user, 2026-12-17): `mods.mksmhook` and `launcher.hook_unlocked` are hidden settings
+  (toolkit `Setting::hidden`): `settings.ini` has neither line, comment nor the `[mods]` section until the launcher's
+  code is entered (then `hook_unlocked = 1` is written), and the game takes the file's `mksmhook` only once
+  `hook_unlocked` is 1 (`hookMenuKey` in `z_settings.cpp`); `MKSM_HOOK=1` in the environment still turns it on for
+  test runs. Tests: the toolkit's settings case and the launcher's settings text.
