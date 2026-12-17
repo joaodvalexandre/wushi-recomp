@@ -4179,8 +4179,12 @@ Normal, Hard, Immortal (count 3, the setter's levels 1, 2, 2, the cursor on Norm
 builder's ninth argument (t2, stored at the list's +0x2C, the rows shown; the game passes 2) is made 3. The game's box
 does not grow with it: four rows ran into the footer (" Cancel / Select / Accept"), three fit above it. Checked: the
 three rows in the box, Down twice and Cross: "chosen row 2: level 2, Immortal".
-Seen in the same session (open): switching the native renderer between 1x and 2x on the PC Settings page stalls the
-game for about 5 s (0.4 frames a second in the 5 s count, `[gs] native backend: drawing at ...` at each switch).
+Seen in the same session: a 5 s count at 0.4 frames a second between two `[gs] native backend: drawing at ...` lines
+(1.2 and 2.4 times the PS2's pixels, a window smaller than the screen). Not the resolution setting: switching it three
+times on the front end's PC Settings page (route `fe_pc_settings`) and on the pause menu's (route `pause_pc_settings`,
+in play, maximized: 2.4 and 4.8) kept 60 frames a second, the picture's frame numbers 60 apart every second. The scale
+also follows the window's size, so the likely cause is the window being moved or resized (Windows holds the window's
+message loop while it is dragged, and the game waits on the window); asked the user.
 The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies with Tarkata (id 14) never returned from
 `0x3082E8`, also with `MKSM_DIFFICULTIES=0`; with id 2 ("NULL (BANSHEE)") it returned and the game froze after. Open.
 

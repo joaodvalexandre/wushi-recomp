@@ -17,6 +17,7 @@ start_menu = @load_game_slot2,60:start  # the Start menu (Main and Moves tabs) i
 moves_fatalities = @start_menu,63:r1,65:down,65.6:down,66.2:down,66.8:down,67.4:down,69:cross  # the Moves tab's Fatalities list at about 70 s (the inputs with prompt icons)
 statue_overwrite = @load_game_slot2,75:r2:0.15,83:cross:0.15  # the statue's Save Game, then the overwrite question (Yes/No)
 statue_save = @statue_overwrite,87:left:0.08,89:cross:0.15  # Yes: the save written at about 89 s
+pause_pc_settings = @continue,50:select,52:down,52.6:down,54:cross  # Select's pause menu in play (Continue, Options, PC Settings, Exit Game), its PC Settings page at about 55 s
 difficulty_select = @main_menu,26:down,27:cross,31:cross  # Single Player, Liu Kang: the new game's Select Difficulty popup at about 32 s (on Normal)
 new_game = @main_menu,26:down,27:cross,31:cross,35:cross,39:cross,43:cross  # Single Player, Liu Kang: the opening cutscene at 48-60 s, in play at about 64 s
 tutorial_band = @new_game,62:start,66:lright:1.7,67.8:ldown:0.5,68.4:lright:0.6,69.2:ldown:0.4,69.8:lleft:0.6  # the blue dragon coin of Wu Shi Map 01: Raiden's first band at about 83 s (prompt icons)
