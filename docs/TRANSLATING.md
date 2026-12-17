@@ -111,6 +111,8 @@ delete_label = * Apagar
 | `pc_volume` | Volume |
 | `difficulty_immortal` | Immortal |
 | `label_survival_mode` | Survival Mode |
+| `survival_one_player` | One Player |
+| `survival_koop` | Ko-op |
 
 ## Checking
 

@@ -132,12 +132,18 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    softened); `MKSM_TRACE_CAMERA=1` logs them (`[mksm-camera]`).
    The new game's Select Difficulty popup lists Normal, Hard and Immortal, the three at once (the game showed Normal and Hard;
    Immortal is Hard with the heroes taking 1.6 times the damage, pickups healing a fifth and experience at 0.35, kept in
-   the save as a marker at the slot's +0x80; `MKSM_DIFFICULTIES=0` keeps the game's two rows and rules; `MKSM_TRACE_DIFFICULTY=1` logs the
+   the save as a marker at the slot's +0x80; `MKSM_DIFFICULTIES=0` (`game.difficulties`, the launcher's "Immortal Difficulty" row) keeps the game's two rows and rules; `MKSM_TRACE_DIFFICULTY=1` logs the
    choices, `[mksm-difficulty]`).
    The main menu has a Survival Mode row under Versus Mode (the rows below it one step down), greyed and passed by
    until the save file holds the port's unlock (bit 383 of the unlock block: a saved game beat Shao Kahn and opened the
-   Foundry's Survival portal, logged `[mksm-survival]`); its session is not made yet (Cross plays the error sound).
-   `MKSM_SURVIVAL=0` removes the row and the unlock; `MKSM_SURVIVAL_TEST=1` (a test switch) opens the portal 5 s after
+   Foundry's Survival portal, logged `[mksm-survival]`); Cross on it asks One Player or Ko-op in the Quit Game box,
+   then the game's own character select and Select Difficulty, whose start goes to Survival 2 (room 161) instead of the
+   campaign; the arenas' scripts chain the nine levels (161, 162, 163, 164, 165, 166, 187, 191, 190), each arena's heroes
+   upgraded by the game's own "upgrade all" (every skill at its top rank, health tier 4, fatality level 3), and the last
+   arena's exit goes back to the main menu as the pause menu's Exit Game does.
+   `MKSM_SURVIVAL=0` (`game.survival`, the launcher's "Survival Mode" row) removes the row and the unlock;
+   `MKSM_SPAWN_AT_ENTRY=1` (a test switch) places a loaded saved game's hero at the room's entry point instead of the
+   saved position (for slots whose room was edited); `MKSM_SURVIVAL_TEST=1` (a test switch) opens the portal 5 s after
    Foundry Map 1 starts, through the game's own activatetrigger command. `MKSM_MEM_GUARD=1` (a diagnostic,
    `src/z_mem_guard.cpp`) watches the CRI callback slot a wide overwrite of memory reached in two freezes and logs every
    thread's stack when it changes (`[mksm-guard]`, the guest memory in `logs\memguard-rdram.bin`).

@@ -34,6 +34,8 @@ namespace mksm_settings
         {"game.language", "MKSM_LANGUAGE", "en", "en, fr, it, de, es, or the name of a text pack in Packs/lang (docs/TRANSLATING.md)"},
         {"game.classic", "MKSM_CLASSIC", "0", "1: Classic mode, the game as it was made, without the port's changes to its menus and text (no Continue or Quit Game rows, no PC settings rows, the original wording, label pictures and boot messages)"},
         {"game.scorpion_unfiltered", "MKSM_SCORPION_UNFILTERED", "0", "1: Scorpion's two rare explicit combat lines are heard most of the time (5 / 5 / 50 / 40 % among his four takes)"},
+        {"game.difficulties", "MKSM_DIFFICULTIES", "1", "1: the new game's Select Difficulty lists Normal, Hard and Immortal (Hard with the heroes taking 1.6 times the damage, pickups healing a fifth, experience at 0.35); 0: the game's Normal and Hard (Classic mode sets 0)"},
+        {"game.survival", "MKSM_SURVIVAL", "1", "1: the main menu's Survival Mode row, open once a saved game has beaten Shao Kahn and opened the Foundry's Survival portal; 0: no row (Classic mode sets 0)"},
         {"enhancements.cinematic_bars", "MKSM_CINEMATIC_BARS", "0", "1 keeps the black bars of the in-game cutscenes (the game's look); 0 removes them, the scene fills the picture (Classic mode sets 1)"},
         {"enhancements.camera_hold", "MKSM_CAMERA_HOLD", "0", "1: the right stick turns the camera and it stays turned (up to 40 degrees aside, 17 up or down), until Recenter Camera or the next camera; 0: the game's own camera, which looks aside only while the stick is pushed (Classic mode sets 0)"},
         {"enhancements.camera_speed", "MKSM_CAMERA_SPEED", "1", "how fast the right stick turns the camera, 0.5 to 3 (1 the game's own speed; Classic mode sets 1)"},

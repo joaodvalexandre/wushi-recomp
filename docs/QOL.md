@@ -221,7 +221,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   2026-12-18: the portal shown, entering it not needed; the game's own steps in
   docs/research/2026-12-14-openshao-content.md, 3.4). Status 2026-12-18: the unlock and the row are done and seen
   (the user opened the portal with the axe and the barrels; the row greyed and passed by with the save from before,
-  chosen with the save after); next the session itself (Cross on the row plays the error sound for now).
+  chosen with the save after). 2026-12-17: the session: Cross asks One Player or Ko-op, the game's character select
+  and Select Difficulty follow and its start goes to Survival 2 (room 161), the heroes upgraded in each arena, the last
+  arena's exit back to the main menu; seen in a test run up to Level 1 (Liu Kang, Normal); the nine levels, Ko-op and
+  the end still to be played.
 - [ ] **Difficulties Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
   2026-12-15 by the user; no Easy, the user on 2026-12-18: the game is meant for Normal or Hard), always offered when
   starting a campaign or Survival. 2026-12-18: the new game's "Select Difficulty" popup lists Normal, Hard and Immortal,

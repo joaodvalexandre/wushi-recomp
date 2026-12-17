@@ -4264,3 +4264,20 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
 - **Verified** (the user, with the fix): the climb works "flawlessly" on Forest Map 17's wall after Reptile, and in
   Foundry Map 3 (164 frames on its wall, the hero's up row `(0, 1, 0)` on every one: no more upside-down hero).
   Forest Map 17 drew as before with the game's own libvu0 code.
+
+## 2026-12-17 (Windows): the Survival session
+
+- **The flow**: Cross on the main menu's Survival Mode row opens the Quit Game box titled "Survival Mode" with the rows
+  One Player and Ko-op (the No/Yes list `0x131148` given another table); the answer closes the box to the main menu,
+  which then highlights Single Player or Ko-op and presses Cross, so the game's own character select and Select
+  Difficulty follow. Their start callback (`0x131028` one player, `0x12FDF0` Ko-op) is redirected to room 161, entry
+  0; the hero setup `0x1E2EC0` of each arena calls the game's "upgrade all" `0x1BB130`; `loadmap` from room 190 to a
+  room that is no arena goes back to the front end (flow events 6, 7, 2(3), the pause menu's Exit Game).
+- **The press**: Cross written into the main menu's pad words (as the Options page's own rows do) opened the character
+  select, but the select then read none of its presses (stuck on Liu Kang; a Quit Game box answered No, then Single
+  Player pressed by the player, went through). Neither waiting for the box to close nor playing the row's highlight
+  first changed it; a real pad press (`PSPadBackend::pulse`, as the menu mouse's) does: room 161 at 42 s, `level 1
+  (room 161): the heroes upgraded`, Liu Kang among the arena's monks, Game Over when nobody played.
+- **Still to see**: a whole session (nine levels, the end back to the main menu), Ko-op, and the upgrades in play.
+- **Launcher**: `game.difficulties` and `game.survival` in `settings.ini` and the launcher's Game group ("Immortal
+  Difficulty", "Survival Mode"; greyed in Classic mode), as every game setting now has (the user).

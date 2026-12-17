@@ -530,6 +530,8 @@ namespace
         {"pc_smoother", "Smoother"},
         {"difficulty_immortal", "Immortal"},
         {"label_survival_mode", "Survival Mode"},
+        {"survival_one_player", "One Player"},
+        {"survival_koop", "Ko-op"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -577,6 +579,8 @@ namespace
         kPortPcSmoother,
         kPortDifficultyImmortal,
         kPortLabelSurvivalMode,
+        kPortSurvivalOnePlayer,
+        kPortSurvivalKoop,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
@@ -643,6 +647,8 @@ namespace
     PS2Runtime *g_displayRuntime = nullptr; // for the settings menu's live changes (mksm_live), guest calls and Quit Game
     uint32_t g_deleteTitle = 0;   // the strings the save deletion shows, 0 until the game text is loaded
     uint32_t g_quitTitle = 0;     // the title of Quit Game's dialog
+    uint32_t g_survivalTitle = 0; // and of Survival Mode's (One Player or Ko-op)
+    uint32_t g_mainDialogTitle = 0; // the one the main menu's dialog shows now
     uint32_t g_deleteFooter = 0;
 
     bool loadTextPack(const std::filesystem::path &path, const std::string &code)
@@ -882,6 +888,7 @@ namespace
             g_deleteTitle = readU32(rdram, table + (g_portTextBase + kPortDeleteTitle) * 4u) & 0x1FFFFFFFu;
             g_deleteFooter = readU32(rdram, table + (g_portTextBase + kPortDeleteFooter) * 4u) & 0x1FFFFFFFu;
             g_quitTitle = readU32(rdram, table + (g_portTextBase + kPortQuitTitle) * 4u) & 0x1FFFFFFFu;
+            g_survivalTitle = readU32(rdram, table + (g_portTextBase + kPortLabelSurvivalMode) * 4u) & 0x1FFFFFFFu;
             pcOptionRowsTextLoaded(rdram);
             difficultyTextLoaded(rdram);
         }
@@ -1100,6 +1107,11 @@ namespace
     // draws (screenRenderBefore), so the menu's Load Game row and the dialog's close animation keep the right words
     bool g_quitDialog = false;    // the dialog is up for Quit Game (the main menu's rows are hidden behind it)
     bool g_quitAnswer = false;    // its Cross and Triangle are still answered here
+    // Survival Mode asks One Player or Ko-op in the same box (g_quitDialog and g_quitAnswer set too): its two rows are
+    // the No/Yes list's (0x131148, table 0x4AEED0) with other words (difficulty::listBefore); the answer is the row
+    bool g_survivalDialog = false;
+    int g_survivalPendingRow = -1; // the row answered: the main menu presses Single Player (0) or Ko-op (1) for it
+    bool g_mmBackOnSurvival = false;
     bool g_quitDialogRendered = false;
     uint32_t g_quitTitleSaved = 0;
     uint32_t g_dialogTitleOriginal = 0;
@@ -1241,6 +1253,21 @@ namespace
         const uint32_t options = readU32(rdram, kConfirmDialog + kDialogOptions) & 0x1FFFFFFFu;
         const bool yes = (pressed & kButtonCross) != 0u && options != 0u && options < 0x02000000u - 0x10u &&
                          readU32(rdram, options + kOptionsChoice) == 1u;
+        if (g_quitAnswer && g_survivalDialog)
+        {
+            // One Player (row 0) or Ko-op (row 1) with Cross, back with Triangle: the box closes to the main menu
+            const uint32_t row = options != 0u && options < 0x02000000u - 0x10u ? readU32(rdram, options + kOptionsChoice) : 0u;
+            g_survivalPendingRow = (pressed & kButtonCross) != 0u && row <= 1u ? static_cast<int>(row) : -1;
+            writeU32(rdram, kConfirmDialog + kScreenNext, kMainMenuScreen);
+            writeU32(rdram, kConfirmDialog + kScreenTransition, 1u);
+            writeU32(rdram, kMainMenuScreen + kScreenTransition, 0u);
+            writeU32(rdram, kMainMenuScreen + kScreenEntryDelay, 1u);
+            g_quitAnswer = false;
+            g_survivalDialog = false;
+            if (g_survivalPendingRow >= 0)
+                std::fprintf(stderr, "[mksm-survival] %s chosen\n", g_survivalPendingRow == 0 ? "One Player" : "Ko-op");
+            return;
+        }
         if (g_quitAnswer)
         {
             if (yes)
@@ -4112,12 +4139,12 @@ namespace
     void screenRenderBefore(uint8_t *rdram, R5900Context *ctx)
     {
         markMenuOpen("screen");
-        if ((getRegU32(ctx, 4) & 0x1FFFFFFFu) == kConfirmDialog && g_quitDialog && g_quitTitle != 0u)
+        if ((getRegU32(ctx, 4) & 0x1FFFFFFFu) == kConfirmDialog && g_quitDialog && g_mainDialogTitle != 0u)
             if (const uint32_t entry = textEntry(rdram, kTextDialogTitle))
             {
                 g_quitDialogRendered = true;
                 g_quitTitleSaved = readU32(rdram, entry);
-                writeU32(rdram, entry, g_quitTitle); // Quit Game's box, for this draw only
+                writeU32(rdram, entry, g_mainDialogTitle); // Quit Game's or Survival Mode's box, for this draw only
             }
         mainRenderBegin(getRegU32(ctx, 4) & 0x1FFFFFFFu);
         g_renderingOptions = g_fePc && (getRegU32(ctx, 4) & 0x1FFFFFFFu) == kOptionsScreen;
@@ -4471,6 +4498,9 @@ namespace
     bool g_survivalRowOn = false;   // set by survival::install (MKSM_SURVIVAL)
     bool g_mmSurvivalUnlocked = false;
     bool g_mmOnSurvival = false;    // Survival Mode has the cursor
+    bool g_mmSurvivalAsking = false; // Cross on it: its dialog opens after this update
+    uint32_t g_survivalPendingFrames = 0u; // the main menu frames since the Survival box was answered
+    bool g_survivalArmed = false;   // Single Player or Ko-op pressed for Survival: the game's start goes to its arenas
     float g_mmSurvivalLevel = 0.0f; // its highlight
     constexpr uint32_t kSurvivalUnlockFileOffset = 4u + 0x2Cu, kSurvivalUnlockFileBit = 1u << 31;
     bool survivalRow() { return g_mmOn && g_survivalRowOn; }
@@ -4652,6 +4682,8 @@ namespace
     void drawContinueRow(uint8_t *rdram, R5900Context *ctx);
     void drawQuitRow(uint8_t *rdram, R5900Context *ctx);
     void drawSurvivalRow(uint8_t *rdram, R5900Context *ctx);
+    void survivalAsk(uint8_t *rdram, R5900Context *ctx);
+    void survivalSessionOver(); // survival:: below
 
     // a shape of the main menu (or the star's sparkle drawn after it): returns true when the label was drawn here
     bool mainShape(uint8_t *rdram, R5900Context *ctx, const ClipShape &shape, const MenuLabel *known, bool star,
@@ -4783,7 +4815,8 @@ namespace
         if (!survivalRow())
             return;
         const FeBox &versus = g_mmBoxes[2];
-        g_mmSurvivalLevel = g_mmOnSurvival ? std::min(1.0f, g_mmSurvivalLevel + kFeLevelStep) : 0.0f;
+        // idle under the Survival box (the box is see-through: a highlighted row shows in it)
+        g_mmSurvivalLevel = g_mmOnSurvival && !g_quitDialog ? std::min(1.0f, g_mmSurvivalLevel + kFeLevelStep) : 0.0f;
         const float fade = mainFade(g_mmBoxes);
         const float step = mainStep();
         if (!versus.seen || fade <= 0.0f || step == 0.0f || g_mmClosing || g_portTextBase == 0u)
@@ -4816,6 +4849,8 @@ namespace
             g_mmOnSurvival = false;
             g_mmOnQuit = g_mmBackOnQuit;
             g_mmClosing = false;
+            g_survivalArmed = false; // back on the main menu (the character select left, a session over)
+            survivalSessionOver();
             // a fresh main menu (the boot, the title screen, the end of a game) starts on Continue; back from one of its
             // own screens it keeps the row it left
             if (!g_mmOnQuit && g_mmEnabled && !g_mmFromChild)
@@ -4828,7 +4863,17 @@ namespace
                     g_mainHighlightAgain = true;
                 }
             }
+            if (g_mmBackOnSurvival && g_survivalPendingRow < 0 && g_mmSurvivalUnlocked)
+            {
+                g_mmOnContinue = false; // back from its dialog without a choice: on Survival Mode again
+                g_mmOnSurvival = true;
+                g_mmSurvivalLevel = 1.0f;
+                writeU32(rdram, self + 0x34u, 2u);
+                g_mainHighlightAgain = false;
+                playScreenState(rdram, ctx, self, 4u);
+            }
             g_mmBackOnQuit = false;
+            g_mmBackOnSurvival = false;
             g_mmFromChild = false;
         }
         g_mmLastFrame = frame;
@@ -4840,6 +4885,34 @@ namespace
             g_mmOnContinue = false;
         if (g_mmOnSurvival && !g_mmSurvivalUnlocked)
             g_mmOnSurvival = false;
+        if (g_survivalPendingRow >= 0)
+        {
+            // the dialog's answer: the game's own Single Player or Ko-op (its character select, then the difficulty),
+            // whose start then goes to Survival's first arena. Done as a player does: once the box has closed, the
+            // row highlighted (its clip state played), then Cross a moment later
+            const uint32_t row = static_cast<uint32_t>(g_survivalPendingRow);
+            ++g_survivalPendingFrames;
+            if (g_survivalPendingFrames < 15u ||
+                (readU32(rdram, kConfirmDialog + kScreenTransition) != 0u && g_survivalPendingFrames < 60u))
+                return;
+            if (g_mmOnSurvival || g_mmOnContinue || g_mmOnQuit || readU32(rdram, self + 0x34u) != row)
+            {
+                g_mmOnContinue = g_mmOnQuit = g_mmOnSurvival = false;
+                writeU32(rdram, self + 0x34u, row);
+                playScreenState(rdram, ctx, self, row + 1u); // the row's highlight
+                g_survivalPendingFrames = 15u;
+                return;
+            }
+            if (g_survivalPendingFrames < 35u)
+                return;
+            g_survivalPendingFrames = 0u;
+            g_survivalPendingRow = -1;
+            // a real press of the pad (held and released, as the menu mouse's): Cross written into the menu's pad words
+            // started the character select, which then read none of its own presses
+            PSPadBackend::pulse(menu_mouse::kCross);
+            g_survivalArmed = true;
+            return;
+        }
         if (!g_mmLoadEnabled && !g_mmOnSurvival && readU32(rdram, self + 0x34u) == 3u)
         {
             writeU32(rdram, self + 0x34u, 0u); // on Load Game with nothing to load: Single Player
@@ -4904,10 +4977,8 @@ namespace
             }
             else if (pressed & kPadCross)
             {
-                // the Survival session (One Player or Ko-op, the fighter, the difficulty, the arenas) is next
-                feSetPad(rdram, 0u, 0u);
-                callGameFunctionF(rdram, ctx, g_displayRuntime, 0x0012ACB0u, {}); // the error sound
-                std::fprintf(stderr, "[mksm-survival] Survival Mode chosen: its session is not made yet\n");
+                feSetPad(rdram, 0u, 0u); // the game sees no input this update; the dialog opens after it
+                g_mmSurvivalAsking = true;
             }
             else
                 feSetPad(rdram, 0u, 0u);
@@ -5036,6 +5107,8 @@ namespace
         const uint32_t titleEntry = textEntry(rdram, kTextDialogTitle);
         if (titleEntry == 0u || g_quitTitle == 0u || g_deleteRow >= 0)
             return;
+        g_mainDialogTitle = g_quitTitle;
+        g_survivalDialog = false;
         playMenuSound(rdram, ctx, kSoundAccept);
         writeU32(rdram, self + kScreenEntryDelay, 0xFFFFFFFFu);
         callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00374D40u, {0x005C2520u});
@@ -5046,6 +5119,24 @@ namespace
         g_mmBackOnQuit = true;
     }
 
+    // Survival Mode asks One Player or Ko-op in the same box, titled "Survival Mode"
+    void survivalAsk(uint8_t *rdram, R5900Context *ctx)
+    {
+        const uint32_t self = kMainMenuScreen;
+        if (textEntry(rdram, kTextDialogTitle) == 0u || g_survivalTitle == 0u || g_deleteRow >= 0)
+            return;
+        playMenuSound(rdram, ctx, kSoundAccept);
+        g_survivalDialog = true; // before the list is built: its rows get Survival's words
+        g_mainDialogTitle = g_survivalTitle;
+        writeU32(rdram, self + kScreenEntryDelay, 0xFFFFFFFFu);
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00374D40u, {0x005C2520u});
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00377FD8u, {self, kConfirmDialog, 2u});
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00131148u, {kConfirmDialog});
+        g_quitDialog = true;
+        g_quitAnswer = true;
+        g_mmBackOnSurvival = true;
+    }
+
     void mainUpdateAfter(uint8_t *rdram, R5900Context *ctx)
     {
         optionsUpdateAfter(rdram, ctx); // the pad words back
@@ -5053,6 +5144,11 @@ namespace
         {
             g_mmQuitAsking = false;
             quitAsk(rdram, ctx);
+        }
+        if (g_mmSurvivalAsking)
+        {
+            g_mmSurvivalAsking = false;
+            survivalAsk(rdram, ctx);
         }
         if (g_mmLaunching)
         {
@@ -7681,8 +7777,17 @@ namespace
                 readU32(rdram, list + 0x38u) == kListY - kRowsUp && readU32(rdram, list + 0x40u) == kTitleOffset)
                 writeU32(rdram, list + 0x40u, kTitleOffset - kRowsUp);
         }
+        uint32_t g_survivalTable = 0u; // Survival Mode's dialog: One Player, Ko-op (in place of No, Yes)
+        constexpr uint32_t kNoYesTable = 0x004AEED0u;
         void listBefore(uint8_t *rdram, R5900Context *ctx)
         {
+            if (g_survivalDialog && g_survivalTable != 0u && getRegU32(ctx, 6) == kNoYesTable)
+            {
+                writeU32(rdram, g_survivalTable + 4u, g_portTextBase + kPortSurvivalOnePlayer);
+                writeU32(rdram, g_survivalTable + 20u, g_portTextBase + kPortSurvivalKoop);
+                ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>(g_survivalTable));
+                return;
+            }
             if (!g_building || getRegU32(ctx, 6) != kRowTable)
                 return;
             const uint32_t count = getRegU32(ctx, 5) & 0x1FFFFFFFu;
@@ -7994,15 +8099,107 @@ namespace
             std::fprintf(stderr, "[mksm-survival] test: the portal's triggers activated (MKSM_SURVIVAL_TEST=1)\n");
         }
 
+        // The session (docs/QOL.md): the main menu's dialog arms it and presses the game's Single Player or Ko-op; the
+        // game's character select and difficulty popup follow, and its start callback (0x131028 one player, 0x12FDF0
+        // Ko-op: the first room 96, entry 1) is redirected to Survival 2 (room 161, entry 0, the arenas' own entry).
+        // The arenas' scripts chain the nine levels (161, 162, 163, 164, 165, 166, 187, 191, 190) with their "Level N"
+        // banners; each arena's heroes are upgraded by the game's own "upgrade all" (0x1BB130: every skill at its top
+        // rank from the table 0x4CC738, health tier 4 and full health, fatality level 3 and a full meter); the last
+        // arena's exit (loadmap 65 from room 190, back to Foundry Map 1) ends the session: the request is dropped and
+        // the game goes back to the front end as the pause menu's Exit Game does (flow events 6, 7, 2(3)).
+        GuestHook g_startOneHook{0x00131028u, 0x001310C8u, 0x27BDFFE0u, "the one-player game start", nullptr, 0u};
+        GuestHook g_startKoopHook{0x0012FDF0u, 0x0012FED8u, 0x27BDFFC0u, "the Ko-op game start", nullptr, 0u};
+        GuestHook g_heroSetupHook{0x001E2EC0u, 0x001E3488u, 0x27BDFF10u, "the heroes' setup in a room", nullptr, 0u};
+        GuestHook g_loadmapHook{0x001E66E8u, 0x001E69D0u, 0x27BDFFC0u, "the loadmap command", nullptr, 0u};
+        constexpr uint32_t kNextRoom = 0x00642AB0u, kEntryPoint = 0x004D8EF8u;
+        constexpr uint32_t kPendingRoom = 0x004D8EF4u, kRoomRequest = 0x004D8EECu;
+        constexpr uint32_t kFirstArena = 161u, kLastArena = 190u;
+        constexpr uint32_t kArenas[] = {161u, 162u, 163u, 164u, 165u, 166u, 187u, 191u, 190u};
+        bool g_session = false;
+        bool isArena(uint32_t room)
+        {
+            return std::find(std::begin(kArenas), std::end(kArenas), room) != std::end(kArenas);
+        }
+        void startAfter(uint8_t *rdram, R5900Context *)
+        {
+            if (!g_survivalArmed)
+                return;
+            g_survivalArmed = false;
+            g_session = true;
+            writeU32(rdram, kCurrentRoom, kFirstArena);
+            writeU32(rdram, kNextRoom, kFirstArena);
+            writeU32(rdram, kEntryPoint, 0u);
+            std::fprintf(stderr, "[mksm-survival] session started: Survival 2 (room %u)\n", kFirstArena);
+        }
+        // MKSM_SPAWN_AT_ENTRY=1, a test switch: the first room a saved game loads places the hero at the room's entry
+        // point, as a room change does, not at the saved position (the hero setup reads *0x4B100C, set while a saved game
+        // loads): a slot whose room was edited (save tests) then starts in the room, not in a void
+        bool g_spawnAtEntry = false;
+        void heroSetupBefore(uint8_t *rdram, R5900Context *)
+        {
+            if (!g_spawnAtEntry || readU32(rdram, 0x004B100Cu) == 0u)
+                return;
+            g_spawnAtEntry = false;
+            writeU32(rdram, 0x004B100Cu, 0u);
+            std::fprintf(stderr, "[mksm-survival] test: the saved game's hero placed at room %u's entry point %u\n",
+                         readU32(rdram, kCurrentRoom), readU32(rdram, kEntryPoint));
+        }
+        void heroSetupAfter(uint8_t *rdram, R5900Context *ctx)
+        {
+            if (!g_session)
+                return;
+            const uint32_t room = readU32(rdram, kCurrentRoom);
+            if (!isArena(room))
+            {
+                g_session = false;
+                std::fprintf(stderr, "[mksm-survival] session left (room %u)\n", room);
+                return;
+            }
+            callGameFunctionF(rdram, ctx, g_runtime, 0x001BB130u, {}); // the game's "upgrade all"
+            const auto level = std::find(std::begin(kArenas), std::end(kArenas), room) - std::begin(kArenas) + 1;
+            std::fprintf(stderr, "[mksm-survival] level %d (room %u): the heroes upgraded\n", static_cast<int>(level), room);
+        }
+        void loadmapAfter(uint8_t *rdram, R5900Context *ctx)
+        {
+            if (!g_session || readU32(rdram, kCurrentRoom) != kLastArena || readU32(rdram, kRoomRequest) != 1u ||
+                isArena(readU32(rdram, kPendingRoom)))
+                return;
+            writeU32(rdram, kRoomRequest, 0u); // not back to the Foundry
+            g_session = false;
+            callGameFunctionF(rdram, ctx, g_runtime, 0x0037AB40u, {0x005E12C8u, 6u, 0u});
+            callGameFunctionF(rdram, ctx, g_runtime, 0x0037AB40u, {0x005E12C8u, 7u, 0u});
+            callGameFunctionF(rdram, ctx, g_runtime, 0x0037AB40u, {0x005E12C8u, 2u, 3u});
+            std::fprintf(stderr, "[mksm-survival] the ninth arena cleared: back to the main menu\n");
+        }
+
         void install(PS2Runtime &runtime)
         {
             if (const char *setting = std::getenv("MKSM_SURVIVAL"); setting && std::strcmp(setting, "0") == 0)
                 return;
             g_runtime = &runtime;
+            if (const char *spawn = std::getenv("MKSM_SPAWN_AT_ENTRY"); spawn && std::strcmp(spawn, "1") == 0)
+                g_spawnAtEntry = true;
             if (const char *test = std::getenv("MKSM_SURVIVAL_TEST"); test && std::strcmp(test, "1") == 0)
                 if (!installGuestHook(runtime, g_testFrameHook, noAfter, testFrameAfter))
                     std::fprintf(stderr, "[mksm-survival] the test hook could not be installed\n");
             g_on = installGuestHook(runtime, g_triggerHook, triggerBefore, noAfter);
+            // the session's hooks, and the dialog's words (the list hook, installed by the difficulties too)
+            g_on = g_on && installGuestHook(runtime, g_startOneHook, noAfter, startAfter) &&
+                   installGuestHook(runtime, g_startKoopHook, noAfter, startAfter) &&
+                   installGuestHook(runtime, g_heroSetupHook, heroSetupBefore, heroSetupAfter) &&
+                   installGuestHook(runtime, g_loadmapHook, noAfter, loadmapAfter);
+            if (g_on && !difficulty::g_listHook.installed)
+                g_on = installGuestHook(runtime, difficulty::g_listHook, difficulty::listBefore, noAfter);
+            if (g_on)
+            {
+                difficulty::g_survivalTable = runtime.guestMalloc(48u, 16u);
+                if (difficulty::g_survivalTable != 0u)
+                {
+                    uint8_t *ram = runtime.memory().getRDRAM();
+                    std::memset(ram + difficulty::g_survivalTable, 0, 48u);
+                    writeU32(ram, difficulty::g_survivalTable + 32u, 0xFFFFFFFFu);
+                }
+            }
             g_survivalRowOn = g_on; // the main menu's row (with the Continue row's hooks)
             if (g_on)
             {
@@ -8014,6 +8211,7 @@ namespace
         }
     }
 
+    void survivalSessionOver() { survival::g_session = false; }
     void difficultyTextLoaded(uint8_t *rdram) { difficulty::textLoaded(rdram); }
     void difficultyBeforeSave(uint8_t *rdram)
     {
