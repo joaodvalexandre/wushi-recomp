@@ -1110,7 +1110,9 @@ namespace
     // Survival Mode asks One Player or Ko-op in the same box (g_quitDialog and g_quitAnswer set too): its two rows are
     // the No/Yes list's (0x131148, table 0x4AEED0) with other words (difficulty::listBefore); the answer is the row
     bool g_survivalDialog = false;
-    int g_survivalPendingRow = -1; // the row answered: the main menu presses Single Player (0) or Ko-op (1) for it
+    bool g_survivalLaunching = false; // the box's answer started the character select: the main menu's next update is
+                                      // its leave, not a fresh menu
+    bool survivalLaunch(uint8_t *rdram, R5900Context *ctx, uint32_t row, uint32_t pressedAddress);
     bool g_mmBackOnSurvival = false;
     bool g_quitDialogRendered = false;
     uint32_t g_quitTitleSaved = 0;
@@ -1241,7 +1243,7 @@ namespace
         writeU32(rdram, pressedAddress, pressed & ~(kButtonCross | kButtonTriangle));
     }
 
-    void afterConfirmDialogInput(uint8_t *rdram, R5900Context *)
+    void afterConfirmDialogInput(uint8_t *rdram, R5900Context *ctx)
     {
         if (!g_dialogPress.active)
             return;
@@ -1255,17 +1257,23 @@ namespace
                          readU32(rdram, options + kOptionsChoice) == 1u;
         if (g_quitAnswer && g_survivalDialog)
         {
-            // One Player (row 0) or Ko-op (row 1) with Cross, back with Triangle: the box closes to the main menu
+            // One Player (row 0) or Ko-op (row 1) with Cross: straight into the game's character select, as the main
+            // menu's Single Player and Ko-op do; Triangle: back to the main menu
             const uint32_t row = options != 0u && options < 0x02000000u - 0x10u ? readU32(rdram, options + kOptionsChoice) : 0u;
-            g_survivalPendingRow = (pressed & kButtonCross) != 0u && row <= 1u ? static_cast<int>(row) : -1;
+            const bool chosen = (pressed & kButtonCross) != 0u && row <= 1u;
+            if (chosen && !survivalLaunch(rdram, ctx, row, g_dialogPress.pressedAddress))
+                return; // Ko-op with one controller: the game's error sound, the box stays
             writeU32(rdram, kConfirmDialog + kScreenNext, kMainMenuScreen);
             writeU32(rdram, kConfirmDialog + kScreenTransition, 1u);
-            writeU32(rdram, kMainMenuScreen + kScreenTransition, 0u);
-            writeU32(rdram, kMainMenuScreen + kScreenEntryDelay, 1u);
+            if (!chosen)
+            {
+                writeU32(rdram, kMainMenuScreen + kScreenTransition, 0u);
+                writeU32(rdram, kMainMenuScreen + kScreenEntryDelay, 1u);
+            }
             g_quitAnswer = false;
             g_survivalDialog = false;
-            if (g_survivalPendingRow >= 0)
-                std::fprintf(stderr, "[mksm-survival] %s chosen\n", g_survivalPendingRow == 0 ? "One Player" : "Ko-op");
+            if (chosen)
+                std::fprintf(stderr, "[mksm-survival] %s chosen\n", row == 0u ? "One Player" : "Ko-op");
             return;
         }
         if (g_quitAnswer)
@@ -4499,7 +4507,6 @@ namespace
     bool g_mmSurvivalUnlocked = false;
     bool g_mmOnSurvival = false;    // Survival Mode has the cursor
     bool g_mmSurvivalAsking = false; // Cross on it: its dialog opens after this update
-    uint32_t g_survivalPendingFrames = 0u; // the main menu frames since the Survival box was answered
     bool g_survivalArmed = false;   // Single Player or Ko-op pressed for Survival: the game's start goes to its arenas
     float g_mmSurvivalLevel = 0.0f; // its highlight
     constexpr uint32_t kSurvivalUnlockFileOffset = 4u + 0x2Cu, kSurvivalUnlockFileBit = 1u << 31;
@@ -4849,11 +4856,16 @@ namespace
             g_mmOnSurvival = false;
             g_mmOnQuit = g_mmBackOnQuit;
             g_mmClosing = false;
-            g_survivalArmed = false; // back on the main menu (the character select left, a session over)
-            survivalSessionOver();
+            const bool launching = g_survivalLaunching; // leaving for Survival's character select
+            g_survivalLaunching = false;
+            if (!launching)
+            {
+                g_survivalArmed = false; // back on the main menu (the character select left, a session over)
+                survivalSessionOver();
+            }
             // a fresh main menu (the boot, the title screen, the end of a game) starts on Continue; back from one of its
             // own screens it keeps the row it left
-            if (!g_mmOnQuit && g_mmEnabled && !g_mmFromChild)
+            if (!launching && !g_mmOnQuit && g_mmEnabled && !g_mmFromChild)
             {
                 g_mmOnContinue = true;
                 g_mmLevel = 1.0f;
@@ -4863,7 +4875,7 @@ namespace
                     g_mainHighlightAgain = true;
                 }
             }
-            if (g_mmBackOnSurvival && g_survivalPendingRow < 0 && g_mmSurvivalUnlocked)
+            if (!launching && g_mmBackOnSurvival && g_mmSurvivalUnlocked)
             {
                 g_mmOnContinue = false; // back from its dialog without a choice: on Survival Mode again
                 g_mmOnSurvival = true;
@@ -4885,34 +4897,6 @@ namespace
             g_mmOnContinue = false;
         if (g_mmOnSurvival && !g_mmSurvivalUnlocked)
             g_mmOnSurvival = false;
-        if (g_survivalPendingRow >= 0)
-        {
-            // the dialog's answer: the game's own Single Player or Ko-op (its character select, then the difficulty),
-            // whose start then goes to Survival's first arena. Done as a player does: once the box has closed, the
-            // row highlighted (its clip state played), then Cross a moment later
-            const uint32_t row = static_cast<uint32_t>(g_survivalPendingRow);
-            ++g_survivalPendingFrames;
-            if (g_survivalPendingFrames < 15u ||
-                (readU32(rdram, kConfirmDialog + kScreenTransition) != 0u && g_survivalPendingFrames < 60u))
-                return;
-            if (g_mmOnSurvival || g_mmOnContinue || g_mmOnQuit || readU32(rdram, self + 0x34u) != row)
-            {
-                g_mmOnContinue = g_mmOnQuit = g_mmOnSurvival = false;
-                writeU32(rdram, self + 0x34u, row);
-                playScreenState(rdram, ctx, self, row + 1u); // the row's highlight
-                g_survivalPendingFrames = 15u;
-                return;
-            }
-            if (g_survivalPendingFrames < 35u)
-                return;
-            g_survivalPendingFrames = 0u;
-            g_survivalPendingRow = -1;
-            // a real press of the pad (held and released, as the menu mouse's): Cross written into the menu's pad words
-            // started the character select, which then read none of its own presses
-            PSPadBackend::pulse(menu_mouse::kCross);
-            g_survivalArmed = true;
-            return;
-        }
         if (!g_mmLoadEnabled && !g_mmOnSurvival && readU32(rdram, self + 0x34u) == 3u)
         {
             writeU32(rdram, self + 0x34u, 0u); // on Load Game with nothing to load: Single Player
@@ -5135,6 +5119,51 @@ namespace
         g_quitDialog = true;
         g_quitAnswer = true;
         g_mmBackOnSurvival = true;
+    }
+
+    // the main menu's Single Player (row 0) and Ko-op (row 1), made from the Survival box's answer (0x135528's cases 0
+    // and 1): the accept sound, the row's select animation, the character select's background, the screen change, the
+    // controller that pressed (0x378778 looks for the pad whose buttons are the pressed word: the box's own, a real
+    // press), the select's set-up and its one-player or Ko-op state. Ko-op needs two controllers, as the game's row
+    uint32_t g_survivalWord = 0u;
+    bool survivalLaunch(uint8_t *rdram, R5900Context *ctx, uint32_t row, uint32_t pressedAddress)
+    {
+        PS2Runtime *runtime = g_displayRuntime;
+        auto call = [&](uint32_t address, std::initializer_list<uint32_t> arguments) {
+            return callGameFunctionF(rdram, ctx, runtime, address, arguments);
+        };
+        if (runtime == nullptr || pressedAddress == 0u)
+            return false;
+        if (g_survivalWord == 0u)
+            g_survivalWord = runtime->guestMalloc(16u, 16u);
+        if (g_survivalWord == 0u)
+            return false;
+        const uint32_t self = kMainMenuScreen;
+        if (row == 1u && static_cast<int32_t>(call(0x00378B90u, {})) < 2)
+        {
+            call(readU32(rdram, 0x0052ACFCu), {}); // the error sound
+            return false;
+        }
+        // the row first: the character select's set-up 0x13B4C8 reads it (Versus Mode, the row under Survival Mode's
+        // highlight, set it up for two players)
+        writeU32(rdram, self + 0x34u, row);
+        call(0x0012ADD0u, {});
+        call(0x00374D40u, {0x005C2520u});
+        writeU32(rdram, 0x004AEF00u, 0u);
+        call(readU32(rdram, 0x0052ACF8u), {}); // the accept sound
+        playScreenState(rdram, ctx, self, row == 0u ? 7u : 9u);
+        call(0x0012A9D0u, {0x50u, 0xEBu, 0x1Cu});
+        call(0x00377FD8u, {self, 0x005CC8F0u, 2u});
+        call(0x00378778u, {0x005CC910u, pressedAddress});
+        call(0x0013B4C8u, {0x005CC8F0u});
+        writeU32(rdram, g_survivalWord, row);
+        call(0x00377F80u, {0x005CC8F0u, g_survivalWord});
+        call(0x0012ABA8u, {});
+        g_mmOnContinue = g_mmOnQuit = g_mmOnSurvival = false;
+        g_mmBackOnSurvival = false;
+        g_survivalArmed = true;
+        g_survivalLaunching = true;
+        return true;
     }
 
     void mainUpdateAfter(uint8_t *rdram, R5900Context *ctx)

@@ -4281,3 +4281,13 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
 - **Still to see**: a whole session (nine levels, the end back to the main menu), Ko-op, and the upgrades in play.
 - **Launcher**: `game.difficulties` and `game.survival` in `settings.ini` and the launcher's Game group ("Immortal
   Difficulty", "Survival Mode"; greyed in Classic mode), as every game setting now has (the user).
+- **Straight to the character select** (the user: the main menu coming back and pressing its row looked odd): the
+  box's answer now makes the main menu's own Single Player or Ko-op calls itself (`0x135528`'s cases 0 and 1: the
+  accept sound, the row's select animation, `0x12A9D0`, `0x377FD8(main menu, 0x5CC8F0, 2)`, `0x378778`, `0x13B4C8`,
+  `0x377F80` with 0 or 1, `0x12ABA8`); the box closes and the main menu slides out into the character select, as
+  after the player's own press. `0x378778` keeps the controller whose presses hold the pressed word
+  (`0x2C75C0`: the first pad of two with those buttons, -1 for none), which is why a Cross written into the menu's
+  pad words gave a deaf select (no pad held it) and the box's own pressed word works. The select's set-up
+  `0x13B4C8` reads the main menu's row (`0x5CA5AC`): left on Versus Mode (the row under Survival Mode's highlight),
+  it set up two cursors for one player (the user); the row is now written first. Ko-op with one controller plays
+  the game's error sound and leaves the box up, as the game's Ko-op row does.

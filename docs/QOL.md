@@ -275,6 +275,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 - [x] ~~**A shorter screen title over the delete box**~~ (added 2026-12-10, the user's request) - done: while the
   delete box is up, the title at the top of the screen reads "Delete Game" (port string `delete_screen_title`); the
   box keeps "Delete saved game?".
+- [ ] **Continue, improved further** (added 2026-12-17, the user's request) - new; what to improve is still to be
+  settled with the user (the row as it is: the last played saved game, its character, area and progress shown
+  while highlighted, loaded with the Load row's steps).
 - [ ] **Photo Mode** in the campaign and Survival, solo and Ko-op (not in Versus or Fatality scenes) - new. From the
   Select pause menu: left stick moves, right stick turns, triggers zoom, two buttons raise and lower; accept takes a
   photo, one button hides the controls, back returns to the pause menu; an options page (filter, intensity,
