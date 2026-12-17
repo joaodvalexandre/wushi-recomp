@@ -1115,6 +1115,31 @@ namespace
     bool survivalLaunch(uint8_t *rdram, R5900Context *ctx, uint32_t row, uint32_t pressedAddress);
     bool g_mmBackOnSurvival = false;
     uint64_t g_mmLastRender = 0;   // the frame of the last main menu render
+    // Survival's character select shows the Versus roster (the user: all the Versus characters). The select 0x5CC8F0 is
+    // one screen for Single Player, Ko-op and Versus, told apart by the main menu's row 0x5CA5AC (0, 1, 2): its set-up
+    // 0x13B4C8 is run with 2 (the Versus roster: every slot whose unlock bit is set) and the row put back, and while
+    // the select is up the front end's frame 0x1299E0 reads 2 too, for its portrait range 0x4AE934 (3: all eight
+    // drawn, and the cursors move over them), until it draws the screens (0x378170), which read the real row: Accept
+    // goes on to Select Difficulty and the start callbacks as Single Player's or Ko-op's, with the chosen fighter.
+    bool g_survivalSelect = false;   // Survival's character select (or its Select Difficulty) is up
+    bool g_survivalRowSwapped = false;
+    uint32_t g_survivalRowSaved = 0;
+    constexpr uint32_t kMainMenuRow = 0x005CA5ACu;
+    void survivalRowVersus(uint8_t *rdram)
+    {
+        if (!g_survivalSelect || g_survivalRowSwapped)
+            return;
+        g_survivalRowSaved = readU32(rdram, kMainMenuRow);
+        writeU32(rdram, kMainMenuRow, 2u);
+        g_survivalRowSwapped = true;
+    }
+    void survivalRowBack(uint8_t *rdram, R5900Context * = nullptr)
+    {
+        if (!g_survivalRowSwapped)
+            return;
+        writeU32(rdram, kMainMenuRow, g_survivalRowSaved);
+        g_survivalRowSwapped = false;
+    }
     bool g_mmSurvivalBackDrawn = false; // the return from Survival was set up by the render: the next update keeps it
     bool g_mmReturnToSurvival = false; // Survival's character select was opened: back on the main menu (the select
                                        // cancelled, a session left or over), the cursor goes to Survival Mode
@@ -3181,13 +3206,18 @@ namespace
 
     void backdropBefore(uint8_t *rdram, R5900Context *)
     {
+        survivalRowVersus(rdram);
         g_inBackdrop = true;
         labelFrame();
         g_fontLinesLast = std::move(g_fontLines);
         g_fontLines = FontLines{};
         menuMouseFrontEnd(rdram);
     }
-    void backdropAfter(uint8_t *, R5900Context *) { g_inBackdrop = false; }
+    void backdropAfter(uint8_t *rdram, R5900Context *)
+    {
+        g_inBackdrop = false;
+        survivalRowBack(rdram);
+    }
 
     void scissorBefore(uint8_t *rdram, R5900Context *ctx)
     {
@@ -4909,6 +4939,7 @@ namespace
             if (!launching)
             {
                 g_survivalArmed = false; // back on the main menu (the character select left, a session over)
+                g_survivalSelect = false;
                 survivalSessionOver();
             }
             // a fresh main menu (the boot, the title screen, the end of a game) starts on Continue; back from one of its
@@ -5194,7 +5225,7 @@ namespace
         if (runtime == nullptr || pressedAddress == 0u)
             return false;
         if (g_survivalWord == 0u)
-            g_survivalWord = runtime->guestMalloc(16u, 16u);
+            g_survivalWord = runtime->guestMalloc(32u, 16u);
         if (g_survivalWord == 0u)
             return false;
         const uint32_t self = kMainMenuScreen;
@@ -5216,7 +5247,31 @@ namespace
         call(0x0012A9D0u, {0x50u, 0xEBu, 0x1Cu});
         call(0x00377FD8u, {self, 0x005CC8F0u, 2u});
         call(0x00378778u, {0x005CC910u, pressedAddress});
-        call(0x0013B4C8u, {0x005CC8F0u});
+        // the Versus roster (set up as for Versus Mode's row), the row put back
+        constexpr uint32_t select = 0x005CC8F0u;
+        writeU32(rdram, kMainMenuRow, 2u);
+        call(0x0013B4C8u, {select});
+        writeU32(rdram, kMainMenuRow, row);
+        if (row == 0u)
+        {
+            // One Player: one cursor, as the set-up makes for row 0 (the second cursor's box free again, no accepts,
+            // the one-player random pick over the roster's list), and the portraits told their states again
+            const uint32_t first = readU32(rdram, select + 0x3Cu), second = readU32(rdram, select + 0x40u);
+            if (second < 8u)
+            {
+                const uint32_t box = select + 0x4Cu + second * 12u;
+                writeU32(rdram, box, second == first ? 2u : 1u);
+            }
+            writeU32(rdram, select + 0x44u, 0u);
+            writeU32(rdram, select + 0x48u, 0u);
+            const uint32_t args = g_survivalWord + 16u;
+            writeU32(rdram, args, 2u);
+            writeU32(rdram, args + 4u, 0u);
+            writeU32(rdram, args + 8u, rdram[0x004B0A08u]);
+            call(0x003770C8u, {0x005CCB00u, args, args + 4u, args + 8u});
+            call(0x0013EE98u, {select});
+        }
+        g_survivalSelect = true;
         writeU32(rdram, g_survivalWord, row);
         call(0x00377F80u, {0x005CC8F0u, g_survivalWord});
         call(0x0012ABA8u, {});
@@ -5319,6 +5374,7 @@ namespace
                 g_mmReturnToSurvival = false;
                 g_survivalLaunching = false;
                 g_mmSurvivalClosing = false;
+                g_survivalSelect = false;
                 g_survivalArmed = false;
                 survivalSessionOver();
                 if (g_mmSurvivalUnlocked)
@@ -8235,6 +8291,8 @@ namespace
         GuestHook g_startKoopHook{0x0012FDF0u, 0x0012FED8u, 0x27BDFFC0u, "the Ko-op game start", nullptr, 0u};
         GuestHook g_heroSetupHook{0x001E2EC0u, 0x001E3488u, 0x27BDFF10u, "the heroes' setup in a room", nullptr, 0u};
         GuestHook g_loadmapHook{0x001E66E8u, 0x001E69D0u, 0x27BDFFC0u, "the loadmap command", nullptr, 0u};
+        // the front end's screen stack draw, called by its frame 0x1299E0 after the portraits: the row put back there
+        GuestHook g_screenStackDrawHook{0x00378170u, 0x00378240u, 0x27BDFFD0u, "the screen stack's draw", nullptr, 0u};
         constexpr uint32_t kNextRoom = 0x00642AB0u, kEntryPoint = 0x004D8EF8u;
         constexpr uint32_t kPendingRoom = 0x004D8EF4u, kRoomRequest = 0x004D8EECu;
         constexpr uint32_t kFirstArena = 161u, kLastArena = 190u;
@@ -8249,6 +8307,7 @@ namespace
             if (!g_survivalArmed)
                 return;
             g_survivalArmed = false;
+            g_survivalSelect = false;
             g_session = true;
             writeU32(rdram, kCurrentRoom, kFirstArena);
             writeU32(rdram, kNextRoom, kFirstArena);
@@ -8311,7 +8370,8 @@ namespace
             g_on = g_on && installGuestHook(runtime, g_startOneHook, noAfter, startAfter) &&
                    installGuestHook(runtime, g_startKoopHook, noAfter, startAfter) &&
                    installGuestHook(runtime, g_heroSetupHook, heroSetupBefore, heroSetupAfter) &&
-                   installGuestHook(runtime, g_loadmapHook, noAfter, loadmapAfter);
+                   installGuestHook(runtime, g_loadmapHook, noAfter, loadmapAfter) &&
+                   installGuestHook(runtime, g_screenStackDrawHook, survivalRowBack, noAfter);
             if (g_on && !difficulty::g_listHook.installed)
                 g_on = installGuestHook(runtime, difficulty::g_listHook, difficulty::listBefore, noAfter);
             if (g_on)

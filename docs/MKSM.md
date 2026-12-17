@@ -4303,6 +4303,21 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   is drawn as Survival Mode, every game row stays idle, the star and the curl are hidden, and Load Game's highlight
   (state 4) is played once the menu takes input again (after its own way back in). Verified at 4:3 with shots every
   0.1 s (One Player, the select, Triangle back; Cross then opens the Survival box again).
+- **The Versus roster in Survival** (the user: all the Versus characters; reuse the Versus select). The select
+  `0x5CC8F0` is one screen for the three rows, told apart by the main menu's row `0x5CA5AC` (the map in the private
+  notes `survival-versus-roster.md`): its set-up `0x13B4C8` is run with the row at 2 (the Versus roster: every slot of
+  `0x4B0A10` whose unlock bit in `0x5D8580` is set, all eight portraits told their states) and the row put back; for
+  One Player the second cursor is taken away as the set-up does for row 0 (its box state back to 1, no accepts, the
+  one-player random pick `0x3770C8(0x5CCB00, 2, 0, count 0x4B0A08)`, the portraits told again `0x13EE98`). While the
+  select (or its Select Difficulty) is up, the front end's frame `0x1299E0` reads the row as 2 for its portrait range
+  `0x4AE934` (3: eight portraits drawn and reached) until it draws the screens (`0x378170`, hooked to put the row
+  back): Accept goes on to Select Difficulty and the start callbacks `0x131028`/`0x12FDF0`, which copy the chosen
+  fighter into the record (`+0xCC`, `+0xD0`); nothing on the hero's way (`0x1D4AD8` -> `0x1CF0E0` -> `0x1CE9C8`, the
+  per-character tables `0x4D6C78`/`0x4D6110`, filled for ids 0, 1, 82..90) is limited to the four heroes. Verified:
+  with this save's unlocks the select shows the eight portraits, the four Versus-locked ones as silhouettes, and the
+  cursor passes them; with `MKSM_UNLOCK_ALL=1` Baraka was chosen, Survival 2 loaded with him (his name on the bar),
+  and his attacks hit (a 2-hit combo). Not yet seen: Ko-op with extras, the other extras, scripted moves, the
+  Versus-only skills 11 and 12 (`0x1B8DF8` grants them in mode 2 only).
 - **The main menu's column a little higher**: with Continue, Survival Mode and Quit Game the side bar's foot left the
   picture; rows, star, curl and bar are lifted by 0.45 of a row step (`mainLift`; 0.8 put the bar's head on the title).
 - **Continue's details at the right edge** (the user: too close to the row, hard to read): the character, the area and

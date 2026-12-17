@@ -137,7 +137,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    The main menu has a Survival Mode row under Versus Mode (the rows below it one step down), greyed and passed by
    until the save file holds the port's unlock (bit 383 of the unlock block: a saved game beat Shao Kahn and opened the
    Foundry's Survival portal, logged `[mksm-survival]`); Cross on it asks One Player or Ko-op in the Quit Game box,
-   then the game's own character select and Select Difficulty, whose start goes to Survival 2 (room 161) instead of the
+   then the game's own character select with the Versus roster (every fighter unlocked for Versus Mode) and Select Difficulty, whose start goes to Survival 2 (room 161) instead of the
    campaign; the arenas' scripts chain the nine levels (161, 162, 163, 164, 165, 166, 187, 191, 190), each arena's heroes
    upgraded by the game's own "upgrade all" (every skill at its top rank, health tier 4, fatality level 3), and the last
    arena's exit goes back to the main menu as the pause menu's Exit Game does.
