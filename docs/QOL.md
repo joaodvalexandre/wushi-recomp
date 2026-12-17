@@ -218,7 +218,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   the unlocked Versus ones, then the difficulty; the framed rules are confirmed inside Level 1. It starts locked: a
   secret found in Story Mode and a save unlock it for every save.
 - [ ] **Difficulties Easy, Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
-  2026-12-15 by the user), always offered when starting a campaign or Survival.
+  2026-12-15 by the user), always offered when starting a campaign or Survival. 2026-12-18: the new game's "Select
+  Difficulty" popup lists Easy, Normal, Hard and Immortal (the game's own popup showed Normal and Hard; Easy is its
+  unused level 0), the cursor starts on Normal; Immortal is Hard for now (`MKSM_DIFFICULTIES=0` and Classic mode keep
+  the two rows). Next: Immortal's own rules (damage taken, healing, experience) and keeping it in the save.
 - [x] ~~**Enhancements**~~ (the user, 2026-12-15: no menu of its own) - done 2026-12-18. An Enhancements group in the PC Settings page
   (main menu's Options and the Select pause menu) and an Enhancements page or section in the launcher: cinematic bars,
   Enhanced Camera, the cutscenes without the letterbox below; off in Classic mode. Done 2026-12-17: the launcher's

@@ -4129,3 +4129,21 @@ Y Exit"; the arrows are the normal font's own, drawn the same for every controll
 row is the HUD atlas's, drawn there too. In a fight the HUD atlas draws "FINISH HIM / HER", a white arrow (no
 controller of its own) and the L1 pill, whose cell (`@`) is painted as the others; not seen in a fight yet. The prompts
 item of docs/QOL.md is closed with that.
+
+### The difficulties: Easy and Immortal in the new game's popup (2026-12-18)
+
+The game has three difficulty levels, 0 Easy, 1 Normal, 2 Hard: the setter `0x1DB300` writes the level to the live
+state (`*0x4D8E70` + 0xD4, saved with the game) and the tuning globals `0x682B94`, `0x682B98`, `0x682C0C`, `0x682C10`
+(Easy 0, 1, 0x78, 1; Normal 0, 1, 0x28, 0x1E; Hard 1, 2, 0x14, 0x3C). The new game's popup "Select Difficulty" (text
+1447) offers only Normal and Hard: its builder `0x131218` hands the list builder `0x3771B8` the row table `0x4AEEA0`
+(16-byte rows {0, text id, 0, 0}: 368 Normal, 369 Hard, then the id -1) and a count of 2, and on Cross its input
+`0x1306B0` (case 0) calls the setter with the row + 1. Text 367 is "Easy", unused by any menu. Loading a saved game sets
+the saved level again (`0x141918`, the slot's +0xD4).
+The override module (`difficulty` in `mksm_overrides.cpp`) hooks the three: while the builder runs, the list builder
+gets a table of our own (Easy, Normal, Hard, and the port string `difficulty_immortal`) and a count of 4, the cursor
+starts on Normal, and the setter's call from the popup gets the chosen row's level (Immortal: Hard, `g_immortal` set).
+The popup shows two rows at a time and scrolls, as it did with its two. Checked (route `difficulty_select`, keyboard):
+the popup with Easy and Normal on Normal; Down to Hard, to Immortal (drawn in the game's font), a third Down wraps to
+Easy; Cross on Immortal logged "chosen row 3: level 2, Immortal" and the game loaded Wu Shi Map 01; Cross on Normal
+level 1. Not done yet: Immortal's own rules and keeping Immortal in the save (a reload sets Hard).
+

@@ -523,6 +523,7 @@ namespace
         {"pc_camera_speed", "Camera Speed"},
         {"pc_camera_smoothing", "Camera Smoothing"},
         {"pc_smoother", "Smoother"},
+        {"difficulty_immortal", "Immortal"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -568,10 +569,12 @@ namespace
         kPortPcCameraSpeed,
         kPortPcCameraSmoothing,
         kPortPcSmoother,
+        kPortDifficultyImmortal,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
     void pcOptionRowsTextLoaded(uint8_t *rdram); // the Game Options rows take the port strings' ids
+    void difficultyTextLoaded(uint8_t *rdram);   // the Immortal row takes its port string's id
     void setCinematicBars(bool shown);           // the PC row Cinematic Bars (installWide2d)
     void setCameraHold(bool on);                 // the PC rows of the Enhanced Camera (enhancedcam)
     void setCameraSpeed(const std::string &value);
@@ -872,6 +875,7 @@ namespace
             g_deleteFooter = readU32(rdram, table + (g_portTextBase + kPortDeleteFooter) * 4u) & 0x1FFFFFFFu;
             g_quitTitle = readU32(rdram, table + (g_portTextBase + kPortQuitTitle) * 4u) & 0x1FFFFFFFu;
             pcOptionRowsTextLoaded(rdram);
+            difficultyTextLoaded(rdram);
         }
         if (!g_textExportPath.empty())
             exportLoadedText(rdram, index);
@@ -7488,6 +7492,121 @@ namespace
         }
     }
 
+    // The difficulties (docs/QOL.md): the new game's "Select Difficulty" popup offers Easy, Normal, Hard and Immortal.
+    // The game has three levels, 0 Easy, 1 Normal, 2 Hard (the setter 0x1DB300 writes the live state's +0xD4 and the
+    // tuning globals 0x682B94..0x682C10 for each), but its popup lists only Normal and Hard: its builder 0x131218 gives
+    // the list builder 0x3771B8 the row table 0x4AEEA0 (16-byte rows {0, text id, 0, 0}: 368 Normal, 369 Hard, ended by
+    // the id -1) with a count of 2, and on Cross its input 0x1306B0 calls the setter with the row + 1. The builder's call
+    // is given a table of our own (367 Easy, 368 Normal, 369 Hard and the port string Immortal) and a count of 4, the
+    // cursor starts on Normal, and the setter's call from the popup gets the level of the chosen row: Immortal is Hard
+    // (2) with the port's own rules on top (`g_immortal`). MKSM_DIFFICULTIES=0 (and Classic mode) keeps the game's
+    // two rows. MKSM_TRACE_DIFFICULTY=1 logs the choices (`[mksm-difficulty]`).
+    namespace difficulty
+    {
+        constexpr uint32_t kRowTable = 0x004AEEA0u;
+        constexpr uint32_t kTextEasy = 367u, kTextNormal = 368u, kTextHard = 369u;
+        constexpr uint32_t kPopupStart = 0x001306B0u, kPopupEnd = 0x00130F70u; // the popup's input
+        GuestHook g_builderHook{0x00131218u, 0x001312E8u, 0x27BDFFB0u, "the difficulty popup's builder", nullptr, 0u};
+        GuestHook g_listHook{0x003771B8u, 0x00377548u, 0x27BDFF30u, "the list builder", nullptr, 0u};
+        GuestHook g_setterHook{0x001DB300u, 0x001DB3C0u, 0x3C02004Eu, "the difficulty setter", nullptr, 0u};
+        constexpr int kLevels[4] = {0, 1, 2, 2}; // the game's level of each row
+        constexpr uint32_t kRows = 4u;
+        uint32_t g_table = 0u;   // our row table in guest memory
+        bool g_building = false; // inside the popup's builder
+        uint32_t g_popup = 0u;   // the builder's popup
+        std::atomic<bool> g_immortal{false};
+        bool g_trace = false;
+
+        void builderBefore(uint8_t *, R5900Context *ctx)
+        {
+            g_building = true;
+            g_popup = getRegU32(ctx, 4);
+        }
+        void builderAfter(uint8_t *rdram, R5900Context *)
+        {
+            g_building = false;
+            const uint32_t list = readU32(rdram, (g_popup & 0x1FFFFFFFu) + 0xCu) & 0x1FFFFFFFu;
+            if (list != 0u && list < PS2_RAM_SIZE - 0x40u && readU32(rdram, list + 8u) == kRows)
+                writeU32(rdram, list + 0xCu, 1u); // the cursor on Normal
+        }
+        void listBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            if (!g_building || getRegU32(ctx, 6) != kRowTable)
+                return;
+            const uint32_t count = getRegU32(ctx, 5) & 0x1FFFFFFFu;
+            if (count == 0u || count >= PS2_RAM_SIZE - 4u || readU32(rdram, count) != 2u)
+                return;
+            writeU32(rdram, count, kRows);
+            ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>(g_table));
+        }
+        void setterBefore(uint8_t *, R5900Context *ctx)
+        {
+            const uint32_t ra = getRegU32(ctx, 31);
+            const int value = static_cast<int32_t>(getRegU32(ctx, 4));
+            if (ra > kPopupStart && ra < kPopupEnd)
+            {
+                const int row = value - 1; // the game passes the row + 1
+                if (row >= 0 && row < static_cast<int>(kRows))
+                {
+                    g_immortal = row == 3;
+                    ctx->r[4] = _mm_set_epi64x(0, kLevels[row]);
+                    if (g_trace)
+                        std::fprintf(stderr, "[mksm-difficulty] chosen row %d: level %d%s\n", row, kLevels[row],
+                                     row == 3 ? ", Immortal" : "");
+                    return;
+                }
+            }
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-difficulty] level %d set from 0x%08X%s\n", value, ra,
+                             g_immortal.load() ? " (Immortal kept)" : "");
+        }
+        void noAfter(uint8_t *, R5900Context *) {}
+
+        // the port strings' ids are known once the game text is loaded: the Immortal row's id then
+        void textLoaded(uint8_t *rdram)
+        {
+            if (g_table != 0u && g_portTextBase != 0u)
+                writeU32(rdram, g_table + 3u * 16u + 4u, g_portTextBase + kPortDifficultyImmortal);
+        }
+
+        void install(PS2Runtime &runtime)
+        {
+            if (const char *setting = std::getenv("MKSM_DIFFICULTIES"); setting && std::strcmp(setting, "0") == 0)
+                return;
+            const char *trace = std::getenv("MKSM_TRACE_DIFFICULTY");
+            g_trace = trace && *trace == '1';
+            uint8_t *rdram = runtime.memory().getRDRAM();
+            if (readU32(rdram, kRowTable + 4u) != kTextNormal || readU32(rdram, kRowTable + 0x14u) != kTextHard ||
+                readU32(rdram, kRowTable + 0x24u) != 0xFFFFFFFFu)
+            {
+                std::fprintf(stderr, "[mksm] the difficulty popup's rows are not as expected; two difficulties\n");
+                return;
+            }
+            g_table = runtime.guestMalloc((kRows + 1u) * 16u, 16u);
+            if (g_table == 0u)
+            {
+                std::fprintf(stderr, "[mksm] no guest memory for the difficulty rows\n");
+                return;
+            }
+            const uint32_t texts[kRows + 1u] = {kTextEasy, kTextNormal, kTextHard, kTextHard, 0xFFFFFFFFu};
+            for (uint32_t i = 0; i <= kRows; ++i)
+            {
+                std::memset(rdram + g_table + i * 16u, 0, 16u);
+                writeU32(rdram, g_table + i * 16u + 4u, texts[i]);
+            }
+            textLoaded(rdram);
+            if (!installGuestHook(runtime, g_builderHook, builderBefore, builderAfter) ||
+                !installGuestHook(runtime, g_listHook, listBefore, noAfter) ||
+                !installGuestHook(runtime, g_setterHook, setterBefore, noAfter))
+            {
+                std::fprintf(stderr, "[mksm] the difficulty rows are left out\n");
+                return;
+            }
+            std::fprintf(stderr, "[mksm] difficulties: Easy, Normal, Hard and Immortal\n");
+        }
+    }
+
+    void difficultyTextLoaded(uint8_t *rdram) { difficulty::textLoaded(rdram); }
     void setCameraHold(bool on) { enhancedcam::g_hold = on; }
     void setCameraSpeed(const std::string &value) { enhancedcam::g_speed = enhancedcam::parseSpeed(value.c_str()); }
     void setCameraSmoothing(const std::string &value) { enhancedcam::g_smoothing = std::clamp(std::atoi(value.c_str()), 0, 2); }
@@ -7543,6 +7662,7 @@ namespace
         installProgressive(runtime);
         hookmod::install(runtime); // the hook menu (MKSM_HOOK=1), inspired by MKSMHook
         enhancedcam::install(runtime); // Camera Hold, Speed and Smoothing
+        difficulty::install(runtime);  // Easy, Normal, Hard and Immortal
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);
         installStall(runtime);

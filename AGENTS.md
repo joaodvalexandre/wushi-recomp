@@ -130,6 +130,9 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    below Esc) or the room's next camera; Camera Speed (`enhancements.camera_speed`, `MKSM_CAMERA_SPEED=0.5..3`) and
    Camera Smoothing (`enhancements.camera_smoothing`, `MKSM_CAMERA_SMOOTHING=0|1|2`, the follow cameras' lerps
    softened); `MKSM_TRACE_CAMERA=1` logs them (`[mksm-camera]`).
+   The new game's Select Difficulty popup lists Easy, Normal, Hard and Immortal (the game showed Normal and Hard;
+   Immortal is Hard with the port's rules, `MKSM_DIFFICULTIES=0` keeps the two rows; `MKSM_TRACE_DIFFICULTY=1` logs the
+   choices, `[mksm-difficulty]`).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at
@@ -148,7 +151,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_CLASSIC=1` (`game.classic`) is Classic mode: the game as it was made, none of the port's enhancements (it sets
    `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0`, `MKSM_BOOT_MESSAGES=1`,
    `MKSM_PROMPTS=playstation`, `MKSM_PROMPT_ICONS=0`, `MKSM_SCORPION_UNFILTERED=0`, `MKSM_TEXTURES=classic` and
-   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
+   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0`, `MKSM_DIFFICULTIES=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
    games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence. Diagnostics from the cloud
