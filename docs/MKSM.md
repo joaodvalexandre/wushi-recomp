@@ -4691,4 +4691,18 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   then the stance. So a brutality's line stays while the performer's move is within 8 of the first one, until the
   stance or 15 s. On Discord: "Fatality!" for the fatality, "None left standing" for the multality, "Brutality!"
   for the brutality (cut at 4 s by a first range of the first move to 8 above it, `0x207` and `0x208` below it;
-  widened to 8 on both sides, not yet seen in a run).
+  the move range was then dropped, below).
+- **The brutality ends with the fatality meter** (the user: "brutality ends when the fatality orbs are empty", "it
+  needs to empty the 3 levels of fatality"; the announcer says "Brutality" at its start). The meter is a float at
+  state(`*0x4D8E70`) + `0x4BB8` + `0x60` per player (getter `0x1DA178`, setter `0x1DA1C0`, up to about 1200, mark n
+  red past 400·n). A fatality left it at 800 in the run, a multality took it from 800 to 0, a brutality drains it
+  while its moves play (72, then 10 in its last second). The moves were no help: `0x207`..`0x215` with `0x5`, `0x7`,
+  `0x9` mixed in. The banner `0x5D0E04` (`0x17BDA8`) came on at a fatality's end, not a brutality's. So a kind-3
+  line is held, once phase 0 is back and 4 s have passed, until the performer's meter is at or below 0 (or 60 s);
+  a fatality's and a multality's lines end with phase 0 after their 4 s. A new buttons' window (phase 1) ends a held
+  line, and the kind is latched at phase 2, so a multality after a fatality shows its own list. Verified on
+  Discord with Kung Lao (build of 2026-12-17): "Performing a fatality" released at the fatality's end, "No one left
+  standing" for the multality, "Performing a brutality" from its start to "brutality over after 16.2 s", the meter
+  at 10 and then empty, about 1 s before the stance's moves (`0x19E`, `0x19F`, `0x1BB`) came back. A bug of the
+  first try: a trace block put between the phase's `if` and the release's `else if` took the release, and the line
+  stuck while traced.

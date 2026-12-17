@@ -7052,7 +7052,8 @@ namespace
             // up from its first (the finisher tables, 0x1268C8: the four brutalities' first moves 0x165, 0x20D (Kung
             // Lao), 0x863, 0xA69, the mash's next M + 1; play's are elsewhere: the stance 0x1EF, 0x177..0x17B after a
             // finisher; Kung Lao's brutality, traced, plays 0x207, 0x208, 0x20D, 0x20F, 0x210 over and over). So a
-            // brutality's line stays while the performer's move is within 8 of the first one,
+            // brutality's moves cycle there (and through 0x5, 0x7, 0x9) for about 20 s: the line stays until the
+            // performer's fatality meter is empty, 60 s at most;
             // not the stance the buttons' window opened in, 15 s at most; the fatality's and multality's phases cover
             // them whole
             const int64_t nowMs = menuClockMs();
@@ -7068,14 +7069,37 @@ namespace
             static uint32_t moveAtWindow = 0xFFFFFFFFu, firstMove = 0xFFFFFFFFu, lastMove = 0xFFFFFFFFu;
             static int64_t finisherAt = -1000000, heldUntil = -1000000;
             static bool finisherHeld = false, wasWindow = false;
+            // a new finisher's buttons' window ends the line held for the one before (its kind comes at phase 2)
             if (fatalityPhase == 1u && !wasWindow)
+            {
                 moveAtWindow = move;
+                finisherHeld = false;
+            }
             wasWindow = fatalityPhase == 1u;
             if (move != lastMove)
             {
                 if (traceBoss && (finisherHeld || nowMs - heldUntil < 10000))
                     std::fprintf(stderr, "[mksm-boss] %.1f s finisher move 0x%X\n", nowMs / 1000.0, move);
                 lastMove = move;
+            }
+            // the performer's fatality meter (float, state + 0x4BB8 + 0x60 p; getter 0x1DA178): a brutality drains it,
+            // and ends when it is empty (the user); the finisher's banner 0x5D0E04 (0x17BDA8, with the announcer's
+            // call) comes at its start
+            float meter = -1.0f;
+            {
+                const uint32_t state = readU32(rdram, 0x004D8E70u);
+                if (performer < 2u && state >= 0x00100000u && state < 0x02000000u - 0x4D00u)
+                    std::memcpy(&meter, rdram + state + 0x4BB8u + 0x60u * performer, sizeof(meter));
+            }
+            if (traceBoss && finisherHeld)
+            {
+                static int64_t meterTraceAt = 0;
+                if (nowMs - meterTraceAt >= 1000)
+                {
+                    std::fprintf(stderr, "[mksm-boss] %.1f s finisher meter %.0f banner %u\n", nowMs / 1000.0, meter,
+                                 readU32(rdram, 0x005D0E04u));
+                    meterTraceAt = nowMs;
+                }
             }
             static int64_t finisherStart = -1000000;
             static uint32_t finisherKind = 0u;
@@ -7091,10 +7115,9 @@ namespace
                 finisherAt = nowMs;
             }
             // held at least 4 s from its start (Discord takes a state held 1.5 s; a multality's phase can be short),
-            // a brutality while its chain of moves goes on
+            // a brutality until the meter is empty
             else if (finisherHeld && fatalityPhase == 0u && nowMs - finisherStart >= 4000 &&
-                     (finisherKind != 3u || move == moveAtWindow || move + 8u < firstMove || move > firstMove + 8u ||
-                      nowMs - finisherAt >= 15000))
+                     (finisherKind != 3u || meter <= 0.0f || nowMs - finisherAt >= 60000))
             {
                 finisherHeld = false;
                 heldUntil = nowMs;
