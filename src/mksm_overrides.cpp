@@ -575,6 +575,7 @@ namespace
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
     void pcOptionRowsTextLoaded(uint8_t *rdram); // the Game Options rows take the port strings' ids
     void difficultyTextLoaded(uint8_t *rdram);   // the Immortal row takes its port string's id
+    void difficultyBeforeSave(uint8_t *rdram);   // Immortal's marker in the state a save copies
     void setCinematicBars(bool shown);           // the PC row Cinematic Bars (installWide2d)
     void setCameraHold(bool on);                 // the PC rows of the Enhanced Camera (enhancedcam)
     void setCameraSpeed(const std::string &value);
@@ -4994,6 +4995,7 @@ namespace
     {
         g_saveSlotArgument = static_cast<int32_t>(getRegU32(ctx, 5));
         g_saveUsedBefore = usedSlots(rdram);
+        difficultyBeforeSave(rdram); // Immortal's marker goes with the save
     }
 
     void slotSaveAfter(uint8_t *rdram, R5900Context *)
@@ -7499,8 +7501,14 @@ namespace
     // the id -1) with a count of 2, and on Cross its input 0x1306B0 calls the setter with the row + 1. The builder's call
     // is given a table of our own (367 Easy, 368 Normal, 369 Hard and the port string Immortal) and a count of 4, the
     // cursor starts on Normal, and the setter's call from the popup gets the level of the chosen row: Immortal is Hard
-    // (2) with the port's own rules on top (`g_immortal`). MKSM_DIFFICULTIES=0 (and Classic mode) keeps the game's
-    // two rows. MKSM_TRACE_DIFFICULTY=1 logs the choices (`[mksm-difficulty]`).
+    // (2) with the port's own rules on top (`g_immortal`): the heroes take 1.6 times the damage (ApplyDamage 0x285298:
+    // a0 the victim's record, a1 the amount; a hero's record is *0x6829A8 or *0x6829AC), health pickups heal a fifth
+    // (their SetHealth 0x287070 from 0x1B77C8) and experience comes at 0.35 (the setter 0x174B80's increases, the kill
+    // and combo bank 0x1743F0). Immortal travels with the save as a marker at the state's +0x80 (a save slot is the
+    // live state `*0x4D8E70` byte for byte; +0x04..+0x84 is the slot label's buffer, which nothing reads and whose
+    // label ends before +0x20), written before each save (0x1D2618, 0x1D2B20) and read when a load sets the level
+    // again; the game itself plays such a save as Hard. MKSM_DIFFICULTIES=0 (and Classic mode) keeps the game's two
+    // rows and its rules. MKSM_TRACE_DIFFICULTY=1 logs the choices and the scaled amounts (`[mksm-difficulty]`).
     namespace difficulty
     {
         constexpr uint32_t kRowTable = 0x004AEEA0u;
@@ -7514,8 +7522,49 @@ namespace
         uint32_t g_table = 0u;   // our row table in guest memory
         bool g_building = false; // inside the popup's builder
         uint32_t g_popup = 0u;   // the builder's popup
+        GuestHook g_damageHook{0x00285298u, 0x00285510u, 0x27BDFFC0u, "ApplyDamage", nullptr, 0u};
+        GuestHook g_setHealthHook{0x00287070u, 0x00287340u, 0x27BDFFB0u, "SetHealth", nullptr, 0u};
+        GuestHook g_setXpHook{0x00174B80u, 0x00174BD0u, 0x27BDFFD0u, "the experience setter", nullptr, 0u};
+        GuestHook g_killBankHook{0x001743F0u, 0x001744F0u, 0x27BDFFA0u, "the kill and combo experience", nullptr, 0u};
+        GuestHook g_saveHook2{0x001D2B20u, 0x001D3000u, 0x27BDFF00u, "the second game save", nullptr, 0u};
+        constexpr uint32_t kStatePointer = 0x004D8E70u;
+        constexpr uint32_t kHero1 = 0x006829A8u, kHero2 = 0x006829ACu; // the heroes' records
+        constexpr uint32_t kHealth = 0x398u, kGameType = 0x88u, kMarker = 0x80u, kXp = 0x4BA4u, kPlayerStride = 0x60u;
+        constexpr uint32_t kImmortalMark = 0x4C4D4D49u; // "IMML"
+        constexpr uint32_t kPickupStart = 0x001B77C8u, kPickupEnd = 0x001B78D0u;
+        constexpr float kDamageScale = 1.6f, kHealScale = 0.2f, kXpScale = 0.35f;
         std::atomic<bool> g_immortal{false};
         bool g_trace = false;
+        uint32_t g_xpBefore[2] = {0u, 0u};
+
+        uint32_t liveState(const uint8_t *rdram)
+        {
+            const uint32_t state = readU32(rdram, kStatePointer) & 0x1FFFFFFFu;
+            return state >= 0x00100000u && state < PS2_RAM_SIZE - 0x5430u ? state : 0u;
+        }
+        // Immortal's rules apply: chosen, and not in Versus (the state's game type 2)
+        bool rulesOn(const uint8_t *rdram)
+        {
+            if (!g_immortal.load(std::memory_order_relaxed))
+                return false;
+            const uint32_t state = liveState(rdram);
+            return state != 0u && readU32(rdram, state + kGameType) != 2u;
+        }
+        bool isHero(const uint8_t *rdram, uint32_t record)
+        {
+            record &= 0x1FFFFFFFu;
+            return record != 0u && (record == (readU32(rdram, kHero1) & 0x1FFFFFFFu) ||
+                                    record == (readU32(rdram, kHero2) & 0x1FFFFFFFu));
+        }
+        int scaled(int amount, float scale)
+        {
+            const int value = static_cast<int>(std::lround(static_cast<double>(amount) * scale));
+            return amount > 0 ? std::max(value, 1) : value;
+        }
+        void setArg(R5900Context *ctx, int reg, int value)
+        {
+            ctx->r[reg] = _mm_set_epi64x(0, static_cast<int64_t>(value));
+        }
 
         void builderBefore(uint8_t *, R5900Context *ctx)
         {
@@ -7539,7 +7588,7 @@ namespace
             writeU32(rdram, count, kRows);
             ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>(g_table));
         }
-        void setterBefore(uint8_t *, R5900Context *ctx)
+        void setterBefore(uint8_t *rdram, R5900Context *ctx)
         {
             const uint32_t ra = getRegU32(ctx, 31);
             const int value = static_cast<int32_t>(getRegU32(ctx, 4));
@@ -7556,11 +7605,92 @@ namespace
                     return;
                 }
             }
+            // any other caller (a loaded game, the special starts): Immortal when the state carries the marker
+            const uint32_t state = liveState(rdram);
+            g_immortal = value == 2 && state != 0u && readU32(rdram, state + kMarker) == kImmortalMark;
             if (g_trace)
                 std::fprintf(stderr, "[mksm-difficulty] level %d set from 0x%08X%s\n", value, ra,
-                             g_immortal.load() ? " (Immortal kept)" : "");
+                             g_immortal.load() ? ", Immortal" : "");
         }
         void noAfter(uint8_t *, R5900Context *) {}
+
+        // before a save: the marker in the state, which the save copies whole
+        void markState(uint8_t *rdram)
+        {
+            if (g_table == 0u) // the game's own difficulties (MKSM_DIFFICULTIES=0): its save left alone
+                return;
+            if (const uint32_t state = liveState(rdram))
+                writeU32(rdram, state + kMarker, g_immortal.load() ? kImmortalMark : 0u);
+        }
+        void saveBefore(uint8_t *rdram, R5900Context *) { markState(rdram); }
+
+        void damageBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            const int amount = static_cast<int32_t>(getRegU32(ctx, 5));
+            if (amount == 0 || !rulesOn(rdram) || !isHero(rdram, getRegU32(ctx, 4)))
+                return;
+            // a negative amount heals (an animation's event)
+            const int changed = amount > 0 ? scaled(amount, kDamageScale) : scaled(amount, kHealScale);
+            setArg(ctx, 5, changed);
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-difficulty] hero damage %d -> %d\n", amount, changed);
+        }
+        void setHealthBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            const uint32_t ra = getRegU32(ctx, 31);
+            if (ra <= kPickupStart || ra >= kPickupEnd || !rulesOn(rdram))
+                return;
+            const uint32_t record = getRegU32(ctx, 4) & 0x1FFFFFFFu;
+            if (!isHero(rdram, record) || record >= PS2_RAM_SIZE - 0x400u)
+                return;
+            const int before = static_cast<int32_t>(readU32(rdram, record + kHealth));
+            const int value = static_cast<int32_t>(getRegU32(ctx, 5));
+            if (value <= before)
+                return;
+            setArg(ctx, 5, before + scaled(value - before, kHealScale));
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-difficulty] pickup heal %d -> %d\n", value - before,
+                             scaled(value - before, kHealScale));
+        }
+        uint32_t xpAddress(uint32_t state, int player) { return state + kXp + static_cast<uint32_t>(player - 1) * kPlayerStride; }
+        void setXpBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            const int player = static_cast<int32_t>(getRegU32(ctx, 4));
+            const uint32_t state = liveState(rdram);
+            if (player < 1 || player > 2 || state == 0u || !rulesOn(rdram))
+                return;
+            const int before = static_cast<int32_t>(readU32(rdram, xpAddress(state, player)));
+            const int value = static_cast<int32_t>(getRegU32(ctx, 5));
+            if (value <= before) // spending in the shop
+                return;
+            setArg(ctx, 5, before + scaled(value - before, kXpScale));
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-difficulty] experience +%d -> +%d\n", value - before,
+                             scaled(value - before, kXpScale));
+        }
+        void killBankBefore(uint8_t *rdram, R5900Context *)
+        {
+            if (const uint32_t state = liveState(rdram))
+                for (int player = 1; player <= 2; ++player)
+                    g_xpBefore[player - 1] = readU32(rdram, xpAddress(state, player));
+        }
+        void killBankAfter(uint8_t *rdram, R5900Context *)
+        {
+            const uint32_t state = liveState(rdram);
+            if (state == 0u || !rulesOn(rdram))
+                return;
+            for (int player = 1; player <= 2; ++player)
+            {
+                const int before = static_cast<int32_t>(g_xpBefore[player - 1]);
+                const int after = static_cast<int32_t>(readU32(rdram, xpAddress(state, player)));
+                if (after <= before)
+                    continue;
+                writeU32(rdram, xpAddress(state, player), static_cast<uint32_t>(before + scaled(after - before, kXpScale)));
+                if (g_trace)
+                    std::fprintf(stderr, "[mksm-difficulty] kill experience +%d -> +%d\n", after - before,
+                                 scaled(after - before, kXpScale));
+            }
+        }
 
         // the port strings' ids are known once the game text is loaded: the Immortal row's id then
         void textLoaded(uint8_t *rdram)
@@ -7602,11 +7732,18 @@ namespace
                 std::fprintf(stderr, "[mksm] the difficulty rows are left out\n");
                 return;
             }
+            if (!installGuestHook(runtime, g_damageHook, damageBefore, noAfter) ||
+                !installGuestHook(runtime, g_setHealthHook, setHealthBefore, noAfter) ||
+                !installGuestHook(runtime, g_setXpHook, setXpBefore, noAfter) ||
+                !installGuestHook(runtime, g_killBankHook, killBankBefore, killBankAfter) ||
+                !installGuestHook(runtime, g_saveHook2, saveBefore, noAfter))
+                std::fprintf(stderr, "[mksm] Immortal's rules are not all installed\n");
             std::fprintf(stderr, "[mksm] difficulties: Easy, Normal, Hard and Immortal\n");
         }
     }
 
     void difficultyTextLoaded(uint8_t *rdram) { difficulty::textLoaded(rdram); }
+    void difficultyBeforeSave(uint8_t *rdram) { difficulty::markState(rdram); }
     void setCameraHold(bool on) { enhancedcam::g_hold = on; }
     void setCameraSpeed(const std::string &value) { enhancedcam::g_speed = enhancedcam::parseSpeed(value.c_str()); }
     void setCameraSmoothing(const std::string &value) { enhancedcam::g_smoothing = std::clamp(std::atoi(value.c_str()), 0, 2); }

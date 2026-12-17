@@ -4145,5 +4145,33 @@ starts on Normal, and the setter's call from the popup gets the chosen row's lev
 The popup shows two rows at a time and scrolls, as it did with its two. Checked (route `difficulty_select`, keyboard):
 the popup with Easy and Normal on Normal; Down to Hard, to Immortal (drawn in the game's font), a third Down wraps to
 Easy; Cross on Immortal logged "chosen row 3: level 2, Immortal" and the game loaded Wu Shi Map 01; Cross on Normal
-level 1. Not done yet: Immortal's own rules and keeping Immortal in the save (a reload sets Hard).
+level 1.
+
+Immortal's rules (the same day; the functions found by reading the decompiled code, `wushi-decomp`):
+- **Damage**: almost every hit goes through ApplyDamage `0x285298` (a0 the victim's record, a1 the amount, negative
+  heals, a2 the attacker's); a hero's record is `*0x6829A8` (player 1) or `*0x6829AC`. For a hero the amount is scaled
+  by 1.6 (a negative one, an animation's heal, by 0.2), not in Versus (the state's +0x88 game type 2). Two sites call
+  SetHealth `0x287070` directly and are left as they are: the script command "applydamage" `0x2873D8` and a trap's -20
+  `0x11C6F0`. A blocked hit deals no damage in this game (no chip damage to keep).
+- **Healing**: the health pickup `0x1B77C8` (a virtual method) sets the health through SetHealth; that call (its return
+  address in the pickup) gets the gain scaled by 0.2 for a hero. The statue's full restore and the health upgrade's
+  refill are left as they are.
+- **Experience**: the setter `0x174B80` (a0 player 1-based, a1 value; the state's +0x4BA4 + 0x60 per player) gets
+  its increases scaled by 0.35 (the shop's spending lowers it and is left alone); the kill and combo bank `0x1743F0`
+  adds directly, so its increase of each player is scaled after it runs. The "+N" text after a kill is made apart and
+  may show the unscaled number.
+- **What Hard already does** (`0x1DB300`'s globals): enemies get +50 health (`0x1F8988`) and attack power 150 % (base
+  100), the AI's delay 20 (`0x29D0E0`) and history expiry 60 (`0x113E30`), both moved by an AI level that `0x1D4320` sets
+  to 1 on Hard (saved at the state's +0xD8). A level of 3 in +0xD4 would leave the globals stale: never stored.
+- **The save**: a slot is the live state byte for byte (`0x1DAA18` copies in, the writers `0x1D2618` and `0x1D2B20`
+  copy out); +0x04..+0x84 is the slot label's buffer (`"%s.%3d.%02d:%02d:%02d"`), which nothing reads, zero after the
+  label. Before each save the state's +0x80 gets the marker `0x4C4D4D49` when Immortal is on (0 otherwise); a setter call
+  from anywhere but the popup (a load sets the saved level again, `0x1304C8`) turns Immortal on when the level is 2 and
+  the marker is there. The game's CRC covers it; the original game plays such a save as Hard.
+Checked: an Immortal new game (route `difficulty_select`, Down twice, Cross) in Wu Shi Map 01, where falling rubble hit
+Liu Kang: "hero damage 10 -> 16"; slots 2 and 3 of a copy of the test save marked (level 2, marker, `save_tool.py
+fix-crc`) and loaded: "level 2 set from 0x001304C8, Immortal". Not seen yet: a pickup's heal, experience, a save and
+reload made by the game (the user is to play it).
+The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies with Tarkata (id 14) never returned from
+`0x3082E8`, also with `MKSM_DIFFICULTIES=0`; with id 2 ("NULL (BANSHEE)") it returned and the game froze after. Open.
 

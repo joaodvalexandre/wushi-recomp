@@ -131,7 +131,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Camera Smoothing (`enhancements.camera_smoothing`, `MKSM_CAMERA_SMOOTHING=0|1|2`, the follow cameras' lerps
    softened); `MKSM_TRACE_CAMERA=1` logs them (`[mksm-camera]`).
    The new game's Select Difficulty popup lists Easy, Normal, Hard and Immortal (the game showed Normal and Hard;
-   Immortal is Hard with the port's rules, `MKSM_DIFFICULTIES=0` keeps the two rows; `MKSM_TRACE_DIFFICULTY=1` logs the
+   Immortal is Hard with the heroes taking 1.6 times the damage, pickups healing a fifth and experience at 0.35, kept in
+   the save as a marker at the slot's +0x80; `MKSM_DIFFICULTIES=0` keeps the game's two rows and rules; `MKSM_TRACE_DIFFICULTY=1` logs the
    choices, `[mksm-difficulty]`).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
