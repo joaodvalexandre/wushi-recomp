@@ -144,7 +144,15 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_SURVIVAL=0` (`game.survival`, the launcher's "Survival Mode" row) removes the row and the unlock;
    `MKSM_SPAWN_AT_ENTRY=1` (a test switch) places a loaded saved game's hero at the room's entry point instead of the
    saved position (for slots whose room was edited); `MKSM_SURVIVAL_TEST=1` (a test switch) opens the portal 5 s after
-   Foundry Map 1 starts, through the game's own activatetrigger command. `MKSM_MEM_GUARD=1` (a diagnostic,
+   Foundry Map 1 starts, through the game's own activatetrigger command.
+   The Select pause menu has a Photo Mode row after PC Settings (not in Versus; not with `MKSM_PC_OPTIONS=0`): the
+   scene stays paused, the menu and the HUD hide, the left stick moves the camera in the horizontal plane, the right
+   stick turns it, L1 and R1 lower and raise it, L2 and R2 zoom, the D-pad's Left and Right tilt and Up puts it back
+   (within 1200 units of where it was); Cross saves the next picture as a PNG at the picture's resolution in
+   `Pictures\WuShi Recomp` (the runtime's `ps2_picture_shots::requestPhoto`; `MKSM_PHOTO_DIR=<folder>` names another),
+   Square hides the controls' text, Triangle, Circle or Select (Esc) go back to the pause menu
+   (`MKSM_PHOTO_MODE=0`, `game.photo_mode`, the launcher's "Photo Mode" row, removes it; `MKSM_TRACE_PHOTO=1` logs it,
+   `[mksm-photo]`). `MKSM_MEM_GUARD=1` (a diagnostic,
    `src/z_mem_guard.cpp`) watches the CRI callback slot a wide overwrite of memory reached in two freezes and logs every
    thread's stack when it changes (`[mksm-guard]`, the guest memory in `logs\memguard-rdram.bin`).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
@@ -165,7 +173,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_CLASSIC=1` (`game.classic`) is Classic mode: the game as it was made, none of the port's enhancements (it sets
    `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0`, `MKSM_BOOT_MESSAGES=1`,
    `MKSM_PROMPTS=playstation`, `MKSM_PROMPT_ICONS=0`, `MKSM_SCORPION_UNFILTERED=0`, `MKSM_TEXTURES=classic` and
-   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0`, `MKSM_DIFFICULTIES=0`, `MKSM_SURVIVAL=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
+   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0`, `MKSM_DIFFICULTIES=0`, `MKSM_SURVIVAL=0`, `MKSM_PHOTO_MODE=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
    games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence. Diagnostics from the cloud

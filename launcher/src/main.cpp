@@ -476,6 +476,11 @@ namespace
                                "Survival portal, open once a saved game has beaten Shao Kahn and opened the portal in "
                                "the Foundry.",
                  !classicOn());
+        onOffRow("Photo Mode", "game.photo_mode",
+                 classicOn() ? kClassicHelp
+                             : "A Photo Mode row in the pause menu (Select): the scene stands still, the menu and the HUD "
+                               "hide, and a free camera takes photos of it, saved in Pictures\\WuShi Recomp.",
+                 !classicOn());
         onOffRow("Faster Loads", "game.load_turbo",
                  classicOn() ? kClassicHelp
                              : "While a room loads and the picture stands still, the game runs its frames faster, so "
@@ -507,7 +512,7 @@ namespace
         onOffRow("Classic mode", "game.classic",
                  "The game as it was made, without the port's enhancements: a 4:3 picture, the game's own textures, the "
                  "PlayStation button prompts, and none of the changes to its menus and text (Continue and Quit Game, the PC "
-                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads, the cutscenes without their bars, the camera enhancements, Immortal, Survival Mode or the hook menu. The "
+                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads, the cutscenes without their bars, the camera enhancements, Immortal, Survival Mode, Photo Mode or the hook menu. The "
                  "resolution and the window's settings stay as chosen.");
         ImGui::Spacing();
         heading("Launcher");

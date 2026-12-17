@@ -4332,3 +4332,32 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
 - **Continue's details at the right edge** (the user: too close to the row, hard to read): the character, the area and
   the progress are drawn right-aligned 32 px from the 4:3 picture's right edge, at 0.85 of a row's height, with a
   dark outline.
+
+## 2026-12-17 (Windows): Photo Mode, phase 1
+
+- **The research** (a read-only pass, the private notes' `photo-mode.md`): Select's pause is the game sitting in the
+  modal loop `0x1A9958(0x5D20E0)`: each frame the menu's input `0x190AC0`, then `0x19ACB0(mgr, 1)` (the eight panels
+  at `mgr+0x674` whose `+0xC` is 1, then `0x2F4900`, which draws the frozen scene again: no update, the view rebuilt
+  by `0x236B08` from the eye `0x6CBDD0`, the angles `0x6CBDE0` (4096 a turn) and the focal length `0x4F501C`, 320 /
+  tan(half the field)), until the exit flag `0x5D214C`. Continue's handler `0x1AA9C0` only sets that flag. The HUD and
+  the menu's boxes are sprites of one pool, queued by `0x30FC40`.
+- **The port**: a "Photo Mode" row after PC Settings (`addPausePcRow`, with Continue's handler; not in Versus, the
+  state's `+0x88` 2). Its handler's hook starts the free camera instead of closing the menu; while it is on,
+  `0x190AC0` is not run (the pad polled with `0x2C6B40`, presses taken from the held word `+0x24` against the frame
+  before: the pad's edge word `+0x28` lasts more than one frame, which took a photo with the Cross that chose the row
+  and toggled Square twice), `0x19ACB0`'s panels are marked not shown for the call and `0x30FC40` is skipped. The
+  left stick moves in the horizontal plane along the view's axes (read from the view matrix `0x661060`: the
+  translation in its last row, the axes in its columns), the right stick turns (pitch within 0.24 of a turn), L1 and R1
+  lower and raise, L2 and R2 zoom (focal 320 to 1815: 90 to 20 degrees), the D-pad tilts (an eighth of a turn) and Up
+  resets; the eye stays within 1200 units of where it was. Cross asks the runtime for the next picture presented as a
+  PNG (`ps2_picture_shots::requestPhoto`, toolkit `2593f23`: `LoadImageFromTexture` of the frame before the window's
+  overlays, resized to the shown aspect, written on a thread of its own) three frames after the controls' text is
+  hidden; "Photo saved" shows once it is written. Triangle, Circle or Select (Esc) put the camera and the focal length
+  back and the pause menu shows again, its cursor on Photo Mode.
+- **Verified** (Kung Lao's saved game, Tombs, 4:3, pad scripts `pause_photo_mode` plus presses): the menu and the HUD
+  gone, the scene paused; the right stick turned, the left stick moved, R1 raised, R2 and L2 zoomed, Left tilted, Up
+  reset, Square hid and showed the text; two Crosses made two PNGs of 1440 x 1080 (the native renderer at the monitor's
+  resolution), without the text; Circle and Triangle returned to the pause menu on Photo Mode, Down then moved to Exit
+  Game, Triangle closed the menu and play went on with the HUD. Not verified: Ko-op, a wide aspect, the default folder
+  `Pictures\WuShi Recomp` (the tests used `MKSM_PHOTO_DIR`), Versus without the row.
+- **The `continue` pad route** now presses Cross twice (Yes in Continue's new box).

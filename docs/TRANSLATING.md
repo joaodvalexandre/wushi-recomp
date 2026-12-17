@@ -115,6 +115,11 @@ delete_label = * Apagar
 | `survival_koop` | Ko-op |
 | `continue_title` | Continue last saved game? |
 | `continue_experience` | Experience |
+| `label_photo_mode` | Photo Mode |
+| `photo_controls_move` | `` ] Move    ` Look    @ $ Down / Up    # ^ Zoom `` (the button characters stay: the left stick, the right stick, L1, R1, L2, R2) |
+| `photo_controls_take` | `= Take Photo    * Hide    ~ Back` (Cross, Square, Triangle) |
+| `photo_saved` | Photo saved |
+| `photo_failed` | The photo could not be saved |
 
 ## Checking
 

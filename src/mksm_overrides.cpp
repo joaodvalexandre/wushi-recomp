@@ -13,9 +13,13 @@
 #include <atomic>
 #include <mutex>
 #include <windows.h>
+#include <shlobj.h> // SHGetKnownFolderPath (Photo Mode's folder)
+#undef small        // rpcndr.h's, a name of ours
 #include <dbghelp.h>
 #include <tlhelp32.h>
 #pragma comment(lib, "dbghelp.lib")
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "ole32.lib")
 #endif
 #include "game_overrides.h"
 #include "ps2_runtime.h"
@@ -36,6 +40,7 @@
 #include "runtime/ps2_pad.h"
 #include "runtime/ps2_pad_bindings.h"
 #include "runtime/ps2_pad_script.h"
+#include "ps2_picture_shots.h"
 #include "runtime/ps2_bringup_trace.h"
 #include "ps2_vu_translated.h"
 
@@ -46,6 +51,7 @@
 #include <chrono>
 #include <cstring>
 #include <cwchar>
+#include <ctime>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -534,6 +540,11 @@ namespace
         {"survival_koop", "Ko-op"},
         {"continue_title", "Continue last saved game?"},
         {"continue_experience", "Experience"},
+        {"label_photo_mode", "Photo Mode"},
+        {"photo_controls_move", "] Move    ` Look    @ $ Down / Up    # ^ Zoom"},
+        {"photo_controls_take", "= Take Photo    * Hide    ~ Back"},
+        {"photo_saved", "Photo saved"},
+        {"photo_failed", "The photo could not be saved"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -585,6 +596,11 @@ namespace
         kPortSurvivalKoop,
         kPortContinueTitle,
         kPortContinueExperience,
+        kPortLabelPhotoMode,
+        kPortPhotoControlsMove,
+        kPortPhotoControlsTake,
+        kPortPhotoSaved,
+        kPortPhotoFailed,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
@@ -2460,16 +2476,25 @@ namespace
         }
     }
 
-    // "PC Settings" after Options in the pause list's rows: the game fills its row buffer from the master table at each
-    // opening (0x1AB340, also 0x1A9958) and counts the rows into +0x64 (0x19AAD8), which sizes the box; the row is put
-    // in (and the count raised) whenever the list is drawn without it
+    namespace photomode
+    {
+        bool rowWanted(const uint8_t *rdram); // Photo Mode's row in the pause list (on, not in Versus)
+    }
+    constexpr uint32_t kPauseContinueHandler = 0x001AA9C0u; // Continue's handler, also Photo Mode's (its hook)
+    uint32_t g_pausePhotoRow = ~0u; // Photo Mode's index in the pause list, ~0 when it is not there
+
+    // "PC Settings" after Options in the pause list's rows, and "Photo Mode" after it: the game fills its row buffer
+    // from the master table at each opening (0x1AB340, also 0x1A9958) and counts the rows into +0x64 (0x19AAD8), which
+    // sizes the box; the rows are put in (and the count raised) whenever the list is drawn without them. PC Settings has
+    // the Options handler (a second row with it), Photo Mode Continue's (a row with it after Options), both hooked.
     void addPausePcRow(uint8_t *rdram)
     {
         if (!g_pauseRows || g_portTextBase == 0u || (readU32(rdram, kPauseListRows) & 0x1FFFFFFFu) != kPauseRowBuffer)
             return;
         const uint32_t label = g_portTextBase + kPortLabelPcSettings;
+        const uint32_t photoLabel = g_portTextBase + kPortLabelPhotoMode;
         uint32_t rows[kPauseRowsMax + 1u][2];
-        uint32_t count = 0, options = ~0u;
+        uint32_t count = 0, options = ~0u, pc = ~0u, photo = ~0u;
         for (; count < kPauseRowsMax; ++count)
         {
             rows[count][0] = readU32(rdram, kPauseRowBuffer + count * 8u);
@@ -2477,29 +2502,40 @@ namespace
             if (rows[count][0] == 0xFFFFFFFFu)
                 break;
             if (rows[count][1] == kOptionsRowHandler)
+                (options == ~0u ? options : pc) = count; // the second is ours already
+            else if (rows[count][1] == kPauseContinueHandler && options != ~0u)
+                photo = count;
+        }
+        if (count >= kPauseRowsMax || options == ~0u)
+            return; // no Options row, or no end mark: as it is
+        const uint32_t before = count;
+        const auto insert = [&](uint32_t at, uint32_t text, uint32_t handler) {
+            for (uint32_t i = count + 1u; i-- > at;) // the rows from there and the end mark, one down
             {
-                if (options != ~0u)
-                {
-                    // ours already (a text reload moves the port strings' ids: its label follows)
-                    g_pausePcRow = count;
-                    writeU32(rdram, kPauseRowBuffer + count * 8u, label);
-                    return;
-                }
-                options = count;
+                rows[i + 1u][0] = rows[i][0];
+                rows[i + 1u][1] = rows[i][1];
             }
-        }
-        if (count >= kPauseRowsMax - 1u || options == ~0u)
-            return; // no Options row, or no room: as it is
-        for (uint32_t i = count + 1u; i-- > options + 1u;) // the rows after Options and the end mark, one down
+            rows[at][0] = text;
+            rows[at][1] = handler;
+            ++count;
+        };
+        if (pc == ~0u && count < kPauseRowsMax - 1u)
+            insert(pc = options + 1u, label, kOptionsRowHandler);
+        else if (pc != ~0u)
+            rows[pc][0] = label; // a text reload moves the port strings' ids: the labels follow
+        if (photo != ~0u)
+            rows[photo][0] = photoLabel;
+        else if (pc != ~0u && count < kPauseRowsMax - 1u && photomode::rowWanted(rdram))
+            insert(photo = pc + 1u, photoLabel, kPauseContinueHandler);
+        g_pausePcRow = pc;
+        g_pausePhotoRow = photo;
+        for (uint32_t i = 0; i <= count; ++i)
         {
-            writeU32(rdram, kPauseRowBuffer + (i + 1u) * 8u, rows[i][0]);
-            writeU32(rdram, kPauseRowBuffer + (i + 1u) * 8u + 4u, rows[i][1]);
+            writeU32(rdram, kPauseRowBuffer + i * 8u, rows[i][0]);
+            writeU32(rdram, kPauseRowBuffer + i * 8u + 4u, rows[i][1]);
         }
-        writeU32(rdram, kPauseRowBuffer + (options + 1u) * 8u, label);
-        writeU32(rdram, kPauseRowBuffer + (options + 1u) * 8u + 4u, kOptionsRowHandler);
-        g_pausePcRow = options + 1u;
-        if (readU32(rdram, kPauseListPlaced) == count)
-            writeU32(rdram, kPauseListPlaced, count + 1u);
+        if (count != before && readU32(rdram, kPauseListPlaced) == before)
+            writeU32(rdram, kPauseListPlaced, count);
     }
 
     // The Options row's handler, for Options and PC Settings: which page the container shows
@@ -8529,6 +8565,392 @@ namespace
         }
     }
 
+    // Photo Mode (game.photo_mode, MKSM_PHOTO_MODE; the research in the private notes, photo-mode.md): a row of the
+    // Select pause menu after PC Settings (not in Versus). The pause is the game sitting in the modal loop 0x1A9958,
+    // which each frame reads the menu's input (0x190AC0), draws the panels and then the frozen scene again
+    // (0x19ACB0 -> 0x2F4900, the scene's view rebuilt from the camera globals 0x6CBDD0 / 0x6CBDE0 and the FOV 0x4F501C),
+    // and loops until its exit flag. The row has Continue's handler (0x1AA9C0, only the exit flag), hooked: on Photo
+    // Mode's row it sets photo instead, and the loop runs on with:
+    // - 0x190AC0 not run: the pad is read (0x2C6B40, as the menu's input does) and steers a free camera; Triangle,
+    //   Circle or Select (Esc) go back to the pause menu, the camera and the FOV as they were;
+    // - 0x19ACB0 with its panels marked not shown (+0xC) for the call: the scene alone, the menu kept as it was;
+    // - 0x30FC40 (the 2D sprite pool: the HUD, the menu's boxes) not run.
+    // Cross saves the next picture presented as a PNG in Pictures\WuShi Recomp (MKSM_PHOTO_DIR names another folder):
+    // the runtime's ps2_picture_shots::requestPhoto, a few frames after the controls' text is hidden, so it is not in
+    // the photo. Square hides the text. MKSM_TRACE_PHOTO=1 logs it ([mksm-photo]).
+    namespace photomode
+    {
+        constexpr uint32_t kMenuInputEnd = 0x00190CF8u;
+        constexpr uint32_t kPollPad = 0x002C6B40u;
+        constexpr uint32_t kPauseManager = 0x005D20E0u;
+        constexpr uint32_t kPanels = 0x674u, kPanelCount = 8u, kPanelShown = 0x0Cu;
+        constexpr uint32_t kViewMatrix = 0x00661060u;
+        constexpr uint32_t kEye = 0x006CBDD0u, kAngles = 0x006CBDE0u, kFov = 0x004F501Cu;
+        constexpr float kTurn = 4096.0f;              // the angles' units a turn
+        constexpr float kMoveSpeed = 6.0f;            // units a frame, the stick full
+        constexpr float kTurnSpeed = 14.0f;           // 4096ths a frame (about 74 degrees a second)
+        constexpr float kRange = 1200.0f;             // how far the eye goes from where it was
+        constexpr float kFocalMin = 320.0f / 1.0f;    // 90 degrees wide (320 / tan 45)
+        constexpr float kFocalMax = 320.0f / 0.1763f; // 20 degrees wide (320 / tan 10)
+        constexpr int kShotDelay = 3;                 // frames without the text before the photo is asked for
+        constexpr int kToastFrames = 120;
+
+        GuestHook g_rowHook{kPauseContinueHandler, 0x001AA9D8u, 0x3C03005Du, "the pause menu's Continue handler", nullptr, 0u};
+        GuestHook g_inputHook{0x00190AC0u, kMenuInputEnd, 0x27BDFFB0u, "the pause menu's input", nullptr, 0u};
+        GuestHook g_panelsHook{0x0019ACB0u, 0x0019ADF0u, 0x27BDFF90u, "the pause menu's panels", nullptr, 0u};
+        GuestHook g_spritesHook{0x0030FC40u, 0x0030FC98u, 0x27BDFFE0u, "the 2D sprites' queue", nullptr, 0u};
+
+        bool g_on = false;
+        bool g_trace = false;
+        bool g_photo = false;    // the free camera over the paused scene
+        bool g_hint = true;      // the controls' text shown
+        float g_eye[3] = {}, g_angles[3] = {}, g_fov = 0.0f;
+        float g_startEye[3] = {}, g_startAngles[3] = {}, g_startFov = 0.0f;
+        uint32_t g_hidden = 0;   // the panels marked not shown for the call (bits)
+        int g_shotDelay = -1;    // frames until the photo is asked for, -1 none
+        uint64_t g_shotAsked = 0; // the photo status's count when it was asked for, 0 none waiting
+        int g_toast = 0;         // frames the result stays
+        bool g_toastOk = false;
+        uint16_t g_lastHeld = 0; // the buttons held the frame before (the pad's own edges last more than a frame)
+        int g_cursorBack = 0;    // frames the pause list's cursor is put back on the row after leaving
+        std::filesystem::path g_folder;
+
+        bool rowWanted(const uint8_t *rdram)
+        {
+            if (!g_on)
+                return false;
+            const uint32_t state = readU32(rdram, 0x004D8E70u) & 0x1FFFFFFFu; // the game state (0x1DA828)
+            return !(state >= 0x00100000u && state < PS2_RAM_SIZE - 0x100u && readU32(rdram, state + 0x88u) == 2u);
+        }
+
+        std::filesystem::path photoFolder()
+        {
+            if (const char *dir = std::getenv("MKSM_PHOTO_DIR"); dir && *dir)
+                return std::filesystem::path(dir);
+            PWSTR pictures = nullptr;
+            std::filesystem::path folder;
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Pictures, 0, nullptr, &pictures)) && pictures)
+                folder = std::filesystem::path(pictures) / L"WuShi Recomp";
+            CoTaskMemFree(pictures);
+            if (folder.empty())
+                folder = mksm_settings::path().parent_path() / L"Photos";
+            return folder;
+        }
+
+        std::string nextPhotoPath()
+        {
+            std::error_code error;
+            std::filesystem::create_directories(g_folder, error);
+            const std::time_t now = std::time(nullptr);
+            std::tm local{};
+            localtime_s(&local, &now);
+            char stamp[64];
+            std::strftime(stamp, sizeof stamp, "WuShi Recomp %Y-%m-%d %H-%M-%S", &local);
+            std::filesystem::path path = g_folder / (std::string(stamp) + ".png");
+            for (int n = 2; std::filesystem::exists(path, error) && n < 100; ++n)
+                path = g_folder / (std::string(stamp) + " (" + std::to_string(n) + ").png");
+            return path.string();
+        }
+
+        void readCamera(const uint8_t *rdram, float eye[3], float angles[3], float &fov)
+        {
+            for (uint32_t i = 0; i < 3u; ++i)
+            {
+                eye[i] = hookmod::readFloat(rdram, kEye + 4u * i);
+                angles[i] = hookmod::readFloat(rdram, kAngles + 4u * i);
+            }
+            fov = hookmod::readFloat(rdram, kFov);
+        }
+
+        void writeCamera(uint8_t *rdram, const float eye[3], const float angles[3], float fov)
+        {
+            for (uint32_t i = 0; i < 3u; ++i)
+            {
+                hookmod::writeFloat(rdram, kEye + 4u * i, eye[i]);
+                hookmod::writeFloat(rdram, kAngles + 4u * i, angles[i]);
+            }
+            hookmod::writeFloat(rdram, kFov, fov);
+        }
+
+        void enter(uint8_t *rdram)
+        {
+            readCamera(rdram, g_startEye, g_startAngles, g_startFov);
+            std::memcpy(g_eye, g_startEye, sizeof g_eye);
+            std::memcpy(g_angles, g_startAngles, sizeof g_angles);
+            g_fov = g_startFov > 1.0f ? g_startFov : 700.0f;
+            g_photo = true;
+            g_hint = true;
+            g_shotDelay = -1;
+            g_shotAsked = 0;
+            g_toast = 0;
+            g_lastHeld = 0xFFFFu; // the press that chose the row counts only once let go
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-photo] on: eye %.1f %.1f %.1f, angles %.1f %.1f %.1f, focal %.1f\n", g_eye[0],
+                             g_eye[1], g_eye[2], g_angles[0], g_angles[1], g_angles[2], g_fov);
+        }
+
+        void leave(uint8_t *rdram)
+        {
+            writeCamera(rdram, g_startEye, g_startAngles, g_startFov);
+            g_photo = false;
+            g_shotDelay = -1;
+            g_cursorBack = 2;
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-photo] off\n");
+        }
+
+        // a stick's axis from its byte (128 the middle), with the game's dead zone (30), -1 .. 1
+        float axis(uint8_t value)
+        {
+            const float v = static_cast<float>(value) - 128.0f;
+            if (std::fabs(v) < 30.0f)
+                return 0.0f;
+            return std::clamp((v - std::copysign(30.0f, v)) / 97.0f, -1.0f, 1.0f);
+        }
+
+        // the sticks of a port (0x2C7840's bytes: the left stick at +0x0E, +0x0F, the right at +0x10, +0x11 of the
+        // port's block), zero when the port has no pad
+        std::array<float, 4> sticks(const uint8_t *rdram, uint32_t port)
+        {
+            if (((rdram[hookmod::kPxPad + 0x1Cu] >> port) & 1u) == 0u)
+                return {};
+            const uint8_t *block = rdram + hookmod::kPxPad + port * 0x98u + 0x24u;
+            return {axis(block[0x0E]), axis(block[0x0F]), axis(block[0x10]), axis(block[0x11])};
+        }
+
+        // the camera's axes from the view matrix the last frame was drawn with: forward and right in the world
+        void viewAxes(const uint8_t *rdram, float forward[3], float right[3])
+        {
+            float m[16];
+            for (uint32_t i = 0; i < 16u; ++i)
+                m[i] = hookmod::readFloat(rdram, kViewMatrix + 4u * i);
+            // the translation in the last row: points are rows (p * M), the camera's axes are the columns
+            const bool rows = std::fabs(m[12]) + std::fabs(m[13]) + std::fabs(m[14]) >=
+                              std::fabs(m[3]) + std::fabs(m[7]) + std::fabs(m[11]);
+            for (int i = 0; i < 3; ++i)
+            {
+                forward[i] = rows ? m[i * 4 + 2] : m[8 + i];
+                right[i] = rows ? m[i * 4 + 0] : m[i];
+            }
+        }
+
+        void steer(uint8_t *rdram)
+        {
+            std::array<float, 4> stick = sticks(rdram, 0u);
+            if (stick == std::array<float, 4>{})
+                stick = sticks(rdram, 1u);
+            const uint16_t held = hookmod::padHeld(rdram, 0u) | hookmod::padHeld(rdram, 1u);
+            float forward[3], right[3];
+            viewAxes(rdram, forward, right);
+            // the left stick in the horizontal plane
+            float fx = forward[0], fz = forward[2], rx = right[0], rz = right[2];
+            const float fl = std::sqrt(fx * fx + fz * fz), rl = std::sqrt(rx * rx + rz * rz);
+            if (fl > 1e-4f && rl > 1e-4f)
+            {
+                fx /= fl, fz /= fl, rx /= rl, rz /= rl;
+                const float ahead = -stick[1] * kMoveSpeed, aside = stick[0] * kMoveSpeed;
+                g_eye[0] += fx * ahead + rx * aside;
+                g_eye[2] += fz * ahead + rz * aside;
+            }
+            if (held & hookmod::kR1)
+                g_eye[1] -= kMoveSpeed;
+            if (held & hookmod::kL1)
+                g_eye[1] += kMoveSpeed;
+            // within the range of where it was
+            float d[3], length = 0.0f;
+            for (int i = 0; i < 3; ++i)
+                d[i] = g_eye[i] - g_startEye[i], length += d[i] * d[i];
+            length = std::sqrt(length);
+            if (length > kRange)
+                for (int i = 0; i < 3; ++i)
+                    g_eye[i] = g_startEye[i] + d[i] * (kRange / length);
+            // the right stick turns, the D-pad's left and right tilt, Up puts it back
+            g_angles[1] += stick[2] * kTurnSpeed;
+            g_angles[0] = std::clamp(g_angles[0] + stick[3] * kTurnSpeed, -kTurn * 0.24f, kTurn * 0.24f);
+            if (held & hookmod::kLeft)
+                g_angles[2] -= kTurnSpeed * 0.5f;
+            if (held & hookmod::kRight)
+                g_angles[2] += kTurnSpeed * 0.5f;
+            g_angles[2] = std::clamp(g_angles[2], -kTurn / 8.0f, kTurn / 8.0f);
+            // L2 and R2 zoom out and in
+            if (held & hookmod::kR2)
+                g_fov = std::min(g_fov * 1.02f, kFocalMax);
+            if (held & hookmod::kL2)
+                g_fov = std::max(g_fov / 1.02f, kFocalMin);
+            if (held & hookmod::kUp)
+            {
+                std::memcpy(g_eye, g_startEye, sizeof g_eye);
+                std::memcpy(g_angles, g_startAngles, sizeof g_angles);
+                g_fov = g_startFov;
+            }
+        }
+
+        // the menu's input, not run while the camera is free
+        void menuInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc != g_inputHook.address || !g_photo)
+            {
+                g_inputHook.original(rdram, ctx, runtime);
+                return;
+            }
+            callGameFunctionF(rdram, ctx, runtime, kPollPad, {hookmod::kPxPad});
+            const uint16_t held = hookmod::padHeld(rdram, 0u) | hookmod::padHeld(rdram, 1u);
+            const uint16_t pressed = held & ~g_lastHeld;
+            g_lastHeld = held;
+            if (pressed & (hookmod::kTriangle | hookmod::kCircle | hookmod::kSelect))
+                leave(rdram);
+            else
+            {
+                steer(rdram);
+                if ((pressed & hookmod::kSquare) && g_shotDelay < 0 && g_shotAsked == 0u)
+                    g_hint = !g_hint;
+                if ((pressed & hookmod::kCross) && g_shotDelay < 0 && g_shotAsked == 0u)
+                    g_shotDelay = kShotDelay;
+                writeCamera(rdram, g_eye, g_angles, g_fov);
+            }
+            ctx->pc = getRegU32(ctx, 31);
+        }
+
+        // the controls' text (with the buttons of the controller in use) and the photo's result
+        std::string withPrompts(const std::string &text)
+        {
+            const PromptStyle style = promptStyle();
+            std::string out;
+            for (char c : text)
+            {
+                const std::string with = promptIconFile(c, style, false).empty() ? promptFor(c, style, false) : std::string();
+                out += with.empty() ? std::string(1, c) : with;
+            }
+            return out;
+        }
+
+        void drawLine(uint8_t *rdram, R5900Context *ctx, int32_t y, uint32_t id)
+        {
+            const std::string text = withPrompts(gameText(rdram, g_portTextBase + id));
+            if (const uint32_t string = labelString(rdram, text))
+                callGameFunctionF(rdram, ctx, g_displayRuntime, kDrawCenteredText,
+                                  {320u, static_cast<uint32_t>(y), 0x7Fu, 1u, string});
+        }
+
+        void panelsBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            g_hidden = 0;
+            if (g_cursorBack > 0 && !g_photo)
+            {
+                --g_cursorBack; // the menu back on Photo Mode's row
+                if (g_pausePhotoRow != ~0u && (readU32(rdram, kPauseListRows) & 0x1FFFFFFFu) == kPauseRowBuffer)
+                    writeU32(rdram, kPauseListCursor, g_pausePhotoRow);
+            }
+            if (!g_photo || (getRegU32(ctx, 4) & 0x1FFFFFFFu) != kPauseManager)
+                return;
+            for (uint32_t i = 0; i < kPanelCount; ++i)
+            {
+                const uint32_t panel = readU32(rdram, kPauseManager + kPanels + 4u * i) & 0x1FFFFFFFu;
+                if (panel >= 0x00100000u && panel < PS2_RAM_SIZE - 0x60u && readU32(rdram, panel + kPanelShown) == 1u)
+                {
+                    writeU32(rdram, panel + kPanelShown, 0u);
+                    g_hidden |= 1u << i;
+                }
+            }
+            writeCamera(rdram, g_eye, g_angles, g_fov);
+            // the photo: asked for once the text has been gone for a few frames, the text back once it is written
+            if (g_shotDelay > 0)
+                --g_shotDelay;
+            else if (g_shotDelay == 0)
+            {
+                g_shotDelay = -1;
+                g_shotAsked = ps2_picture_shots::photoStatus().requested + 1u;
+                const std::string path = nextPhotoPath();
+                ps2_picture_shots::requestPhoto(path);
+                if (g_trace)
+                    std::fprintf(stderr, "[mksm-photo] asked for %s\n", path.c_str());
+            }
+            if (g_shotAsked != 0u)
+            {
+                const ps2_picture_shots::PhotoStatus status = ps2_picture_shots::photoStatus();
+                if (status.finished >= g_shotAsked)
+                {
+                    g_shotAsked = 0u;
+                    g_toast = kToastFrames;
+                    g_toastOk = status.ok;
+                    std::fprintf(stderr, "[mksm-photo] %s %s\n", status.ok ? "saved" : "could not save", status.path.c_str());
+                }
+            }
+            if (g_shotDelay >= 0 || g_shotAsked != 0u)
+                return; // nothing over the picture until the photo is taken
+            if (g_hint)
+            {
+                drawLine(rdram, ctx, 404, kPortPhotoControlsMove);
+                drawLine(rdram, ctx, 424, kPortPhotoControlsTake);
+            }
+            if (g_toast > 0)
+            {
+                --g_toast;
+                drawLine(rdram, ctx, 40, g_toastOk ? kPortPhotoSaved : kPortPhotoFailed);
+            }
+        }
+
+        void panelsAfter(uint8_t *rdram, R5900Context *)
+        {
+            for (uint32_t i = 0; i < kPanelCount; ++i)
+                if (g_hidden & (1u << i))
+                {
+                    const uint32_t panel = readU32(rdram, kPauseManager + kPanels + 4u * i) & 0x1FFFFFFFu;
+                    if (panel >= 0x00100000u && panel < PS2_RAM_SIZE - 0x60u)
+                        writeU32(rdram, panel + kPanelShown, 1u);
+                }
+            g_hidden = 0;
+        }
+
+        // the 2D sprites (the HUD, the menu's boxes), not queued while the camera is free
+        void sprites(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc == g_spritesHook.address && g_photo)
+            {
+                ctx->pc = getRegU32(ctx, 31);
+                return;
+            }
+            g_spritesHook.original(rdram, ctx, runtime);
+        }
+
+        // Continue's handler: on Photo Mode's row the free camera instead of closing the menu
+        void continueRow(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (ctx->pc == g_rowHook.address && g_pausePhotoRow != ~0u &&
+                (readU32(rdram, kPauseListRows) & 0x1FFFFFFFu) == kPauseRowBuffer &&
+                readU32(rdram, kPauseListCursor) == g_pausePhotoRow &&
+                readU32(rdram, kPauseRowBuffer + g_pausePhotoRow * 8u + 4u) == kPauseContinueHandler)
+            {
+                enter(rdram);
+                ctx->pc = getRegU32(ctx, 31);
+                return;
+            }
+            g_rowHook.original(rdram, ctx, runtime);
+        }
+
+        void install(PS2Runtime &runtime)
+        {
+            if (const char *setting = std::getenv("MKSM_PHOTO_MODE"); setting && std::strcmp(setting, "0") == 0)
+                return;
+            if (!g_pauseRows)
+            {
+                std::fprintf(stderr, "[mksm-photo] no PC rows in the pause menu (MKSM_PC_OPTIONS=0): no Photo Mode\n");
+                return;
+            }
+            g_trace = std::getenv("MKSM_TRACE_PHOTO") && std::strcmp(std::getenv("MKSM_TRACE_PHOTO"), "1") == 0;
+            if (!installGuestHook(runtime, g_rowHook, continueRow) || !installGuestHook(runtime, g_inputHook, menuInput) ||
+                !installGuestHook(runtime, g_panelsHook, panelsBefore, panelsAfter) ||
+                !installGuestHook(runtime, g_spritesHook, sprites))
+            {
+                std::fprintf(stderr, "[mksm-photo] the hooks could not be installed: no Photo Mode\n");
+                return;
+            }
+            g_folder = photoFolder();
+            g_on = true;
+            std::fprintf(stderr, "[mksm-photo] Photo Mode in the pause menu, photos to %s\n", g_folder.string().c_str());
+        }
+    }
+
     void survivalSessionOver() { survival::g_session = false; }
     void difficultyTextLoaded(uint8_t *rdram) { difficulty::textLoaded(rdram); }
     void difficultyBeforeSave(uint8_t *rdram)
@@ -8594,6 +9016,7 @@ namespace
         enhancedcam::install(runtime); // Camera Hold, Speed and Smoothing
         difficulty::install(runtime);  // Normal, Hard and Immortal
         survival::install(runtime);    // Survival Mode's unlock
+        photomode::install(runtime);   // Photo Mode in the pause menu (after the PC rows)
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);
         installStall(runtime);

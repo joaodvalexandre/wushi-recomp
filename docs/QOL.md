@@ -223,8 +223,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   (the user opened the portal with the axe and the barrels; the row greyed and passed by with the save from before,
   chosen with the save after). 2026-12-17: the session: Cross asks One Player or Ko-op, the game's character select
   and Select Difficulty follow and its start goes to Survival 2 (room 161), the heroes upgraded in each arena, the last
-  arena's exit back to the main menu; seen in a test run up to Level 1 (Liu Kang, Normal); the nine levels, Ko-op and
-  the end still to be played.
+  arena's exit back to the main menu; seen in a test run up to Level 1 (Liu Kang, Normal). Later 2026-12-17: straight
+  to the character select with Survival's own menu animations, back on the Survival row, and the select shows the
+  Versus roster (Baraka played Level 1 in a test with every fighter unlocked); the nine levels, Ko-op, the extras'
+  moves and the end still to be played (the user will test the whole game).
 - [ ] **Difficulties Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
   2026-12-15 by the user; no Easy, the user on 2026-12-18: the game is meant for Normal or Hard), always offered when
   starting a campaign or Survival. 2026-12-18: the new game's "Select Difficulty" popup lists Normal, Hard and Immortal,
@@ -282,8 +284,11 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 - [ ] **Photo Mode** in the campaign and Survival, solo and Ko-op (not in Versus or Fatality scenes) - new. From the
   Select pause menu: left stick moves, right stick turns, triggers zoom, two buttons raise and lower; accept takes a
   photo, one button hides the controls, back returns to the pause menu; an options page (filter, intensity,
-  vignette, tilt, quality, camera range, Reset Defaults). Photos as PNG in Pictures\<game>; **F12 screenshot** at any
-  time to the same folder. Free camera as above; PNG saving exists outside the game (`scripts/screenshot.ps1`).
+  vignette, tilt, quality, camera range, Reset Defaults). Photos as PNG in Pictures\<game>. No screenshot key outside
+  Photo Mode (the user, 2026-12-17: F keys stay debug-only, and Steam's overlay has its own). Phase 1 done
+  2026-12-17: the row (after PC Settings), the frozen scene without the menu and the HUD, the free camera (L1/R1 down
+  and up, the D-pad tilts, Up resets), Cross saves a PNG at the picture's resolution in Pictures\WuShi Recomp, Square
+  hides the text, Triangle/Circle back (`game.photo_mode`, the launcher's row). Phase 2: the options page.
 - [ ] Debug and cheat options (the user's list: free camera, enemy spawner, game modes, freeze) - part:
   `MKSM_DEBUG_MENU=1` opens the game's debug menu (map select, god mode, warp, reload).
 
