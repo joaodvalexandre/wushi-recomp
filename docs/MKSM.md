@@ -4320,6 +4320,15 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   Versus-only skills 11 and 12 (`0x1B8DF8` grants them in mode 2 only).
 - **The main menu's column a little higher**: with Continue, Survival Mode and Quit Game the side bar's foot left the
   picture; rows, star, curl and bar are lifted by 0.45 of a row step (`mainLift`; 0.8 put the bar's head on the title).
+- **Continue asks first** (the user: a box "Continue last saved game?" with as much of the save as possible): Cross
+  on Continue opens the main menu's No/Yes box (`0x131148`, as Quit Game), titled by the port string
+  `continue_title`; the list is moved 28 px down (its y `+0x38`, 205, and its title's distance above it `+0x40`, 35,
+  both from `0x376F40`) and Yes chosen (`+0x0C`); under the title the font draws the character, the area and the
+  progress, then the difficulty (the slot's `+0xD4`, 1 Normal, 2 Hard; Immortal with the `+0x80` marker) and player
+  1's experience (`+0x4BA4`), while the box's rows are drawn (`screenRenderAfter`). Yes closes the box and Continue
+  starts at the main menu's first update with input; No or Triangle returns to Continue. Under the box (see-through)
+  Continue is drawn idle without its details. Verified at 4:3: the box with "Kung Lao - Goro's Lair - 7%",
+  "Normal - Experience 900"; Yes loaded saved game 2; Triangle and No came back on Continue.
 - **Continue's details at the right edge** (the user: too close to the row, hard to read): the character, the area and
   the progress are drawn right-aligned 32 px from the 4:3 picture's right edge, at 0.85 of a row's height, with a
   dark outline.

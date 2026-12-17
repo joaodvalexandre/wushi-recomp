@@ -532,6 +532,8 @@ namespace
         {"label_survival_mode", "Survival Mode"},
         {"survival_one_player", "One Player"},
         {"survival_koop", "Ko-op"},
+        {"continue_title", "Continue last saved game?"},
+        {"continue_experience", "Experience"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -581,6 +583,8 @@ namespace
         kPortLabelSurvivalMode,
         kPortSurvivalOnePlayer,
         kPortSurvivalKoop,
+        kPortContinueTitle,
+        kPortContinueExperience,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
@@ -648,6 +652,7 @@ namespace
     uint32_t g_deleteTitle = 0;   // the strings the save deletion shows, 0 until the game text is loaded
     uint32_t g_quitTitle = 0;     // the title of Quit Game's dialog
     uint32_t g_survivalTitle = 0; // and of Survival Mode's (One Player or Ko-op)
+    uint32_t g_continueTitle = 0; // and of Continue's (No or Yes, the saved game's details under the title)
     uint32_t g_mainDialogTitle = 0; // the one the main menu's dialog shows now
     uint32_t g_deleteFooter = 0;
 
@@ -889,6 +894,7 @@ namespace
             g_deleteFooter = readU32(rdram, table + (g_portTextBase + kPortDeleteFooter) * 4u) & 0x1FFFFFFFu;
             g_quitTitle = readU32(rdram, table + (g_portTextBase + kPortQuitTitle) * 4u) & 0x1FFFFFFFu;
             g_survivalTitle = readU32(rdram, table + (g_portTextBase + kPortLabelSurvivalMode) * 4u) & 0x1FFFFFFFu;
+            g_continueTitle = readU32(rdram, table + (g_portTextBase + kPortContinueTitle) * 4u) & 0x1FFFFFFFu;
             pcOptionRowsTextLoaded(rdram);
             difficultyTextLoaded(rdram);
         }
@@ -1110,6 +1116,14 @@ namespace
     // Survival Mode asks One Player or Ko-op in the same box (g_quitDialog and g_quitAnswer set too): its two rows are
     // the No/Yes list's (0x131148, table 0x4AEED0) with other words (difficulty::listBefore); the answer is the row
     bool g_survivalDialog = false;
+    // Continue asks first (the user): "Continue last saved game?" with the saved game's details drawn under the title
+    // (the No/Yes list moved one row step down for them); Yes closes the box and Continue starts once the main menu
+    // takes input again
+    bool g_continueDialog = false;
+    bool g_continueConfirmed = false; // Yes: the main menu's next update with input starts Continue
+    bool g_mmBackOnContinue = false;  // the main menu comes back from Continue's box: on Continue again
+    bool g_renderingContinueBox = false;
+    constexpr int32_t kContinueBoxShift = 28; // the list's step down under the details (frame pixels)
     bool g_survivalLaunching = false; // the box's answer started the character select: the main menu's next update is
                                       // its leave, not a fresh menu
     bool survivalLaunch(uint8_t *rdram, R5900Context *ctx, uint32_t row, uint32_t pressedAddress);
@@ -1285,6 +1299,20 @@ namespace
         const uint32_t options = readU32(rdram, kConfirmDialog + kDialogOptions) & 0x1FFFFFFFu;
         const bool yes = (pressed & kButtonCross) != 0u && options != 0u && options < 0x02000000u - 0x10u &&
                          readU32(rdram, options + kOptionsChoice) == 1u;
+        if (g_quitAnswer && g_continueDialog)
+        {
+            // Yes: the box closes and Continue starts from the main menu; No or Triangle: back on Continue
+            writeU32(rdram, kConfirmDialog + kScreenNext, kMainMenuScreen);
+            writeU32(rdram, kConfirmDialog + kScreenTransition, 1u);
+            writeU32(rdram, kMainMenuScreen + kScreenTransition, 0u);
+            writeU32(rdram, kMainMenuScreen + kScreenEntryDelay, 1u);
+            g_continueConfirmed = yes;
+            g_quitAnswer = false;
+            g_continueDialog = false;
+            if (yes)
+                std::fprintf(stderr, "[mksm] Continue: confirmed\n");
+            return;
+        }
         if (g_quitAnswer && g_survivalDialog)
         {
             // One Player (row 0) or Ko-op (row 1) with Cross: straight into the game's character select, as the main
@@ -3818,6 +3846,7 @@ namespace
     bool mainShape(uint8_t *rdram, R5900Context *ctx, const ClipShape &shape, const MenuLabel *known, bool star,
                    bool replace);
     void mainRenderBegin(uint8_t *rdram, R5900Context *ctx, uint32_t screen);
+    void drawContinueDetails(uint8_t *rdram, R5900Context *ctx); // Continue's box
     void mainRenderEnd(uint8_t *rdram, R5900Context *ctx);
     bool mainContinueOn();
 
@@ -4189,6 +4218,7 @@ namespace
                 g_quitTitleSaved = readU32(rdram, entry);
                 writeU32(rdram, entry, g_mainDialogTitle); // Quit Game's or Survival Mode's box, for this draw only
             }
+        g_renderingContinueBox = (getRegU32(ctx, 4) & 0x1FFFFFFFu) == kConfirmDialog && g_continueDialog;
         mainRenderBegin(rdram, ctx, getRegU32(ctx, 4) & 0x1FFFFFFFu);
         g_renderingOptions = g_fePc && (getRegU32(ctx, 4) & 0x1FFFFFFFu) == kOptionsScreen;
         if (!g_renderingOptions)
@@ -4217,6 +4247,11 @@ namespace
 
     void screenRenderAfter(uint8_t *rdram, R5900Context *ctx)
     {
+        if (g_renderingContinueBox)
+        {
+            g_renderingContinueBox = false;
+            drawContinueDetails(rdram, ctx);
+        }
         if (g_quitTitleSaved != 0u)
         {
             if (const uint32_t entry = textEntry(rdram, kTextDialogTitle))
@@ -4529,7 +4564,8 @@ namespace
     bool g_mmFromChild = false;     // the main menu went forward to one of its screens (it keeps its cursor on return)
     float g_mmQuitLevel = 0.0f;     // its highlight
     bool g_mmEnabled = false;       // a saved game can be continued
-    bool g_mmLaunching = false;     // Cross on Continue: Continue starts after this update
+    bool g_mmLaunching = false;     // Continue starts after this update
+    bool g_mmContinueAsking = false; // Cross on Continue: its box opens after this update
     bool g_mmClosing = false;       // the menu closes for Continue
     bool g_mmSurvivalClosing = false; // the menu closes for Survival's character select (Load Game's select animation)
     bool g_mmLoadEnabled = true;    // a slot is used: Load Game can be chosen (greyed and skipped otherwise)
@@ -4555,6 +4591,10 @@ namespace
     float mainExtraSteps() { return survivalRow() ? 3.0f : 2.0f; } // Continue, Quit Game and Survival Mode
     uint32_t g_mmProgress = 0;
     uint32_t g_mmMap = 0xFFFFFFFFu;
+    uint32_t g_mmDifficulty = 0;    // the saved game's level (1 Normal, 2 Hard), Immortal with the port's marker
+    bool g_mmImmortal = false;
+    uint32_t g_mmExperience = 0;
+    int g_mmSlot = 0;
 
     // the game text naming the area of a map, as the Load Game list's Level column does (0x12E528); 0 for none
     uint32_t mapAreaText(uint32_t map)
@@ -4682,6 +4722,10 @@ namespace
         g_mmPlayer = readU32(record, kSaveSlotPlayerOffset);
         g_mmProgress = readU32(record, kSaveSlotProgressOffset);
         g_mmMap = readU32(record, kSaveSlotMapOffset);
+        g_mmDifficulty = readU32(record, 0xD4u); // the state's level, as a load sets it again (0x130470)
+        g_mmImmortal = g_mmDifficulty == 2u && readU32(record, 0x80u) == 0x4C4D4D49u; // "IMML", difficulty::kMarker
+        g_mmExperience = readU32(record, 0x4BA4u); // player 1's
+        g_mmSlot = slot;
         return true;
     }
 
@@ -4840,7 +4884,8 @@ namespace
     void drawContinueRow(uint8_t *rdram, R5900Context *ctx)
     {
         const FeBox &first = g_mmBoxes[0];
-        g_mmLevel = g_mmOnContinue ? std::min(1.0f, g_mmLevel + kFeLevelStep) : 0.0f;
+        // idle under a box of the main menu (it is see-through), its details in Continue's box itself
+        g_mmLevel = g_mmOnContinue && !g_quitDialog ? std::min(1.0f, g_mmLevel + kFeLevelStep) : 0.0f;
         const float fade = mainFade(g_mmBoxes);
         if (!first.seen || fade <= 0.0f || mainStep() == 0.0f || g_mmClosing)
             return;
@@ -4849,7 +4894,7 @@ namespace
             alpha = std::max(1u, alpha * 2u / 5u); // greyed out
         const std::string label = gameText(rdram, kTextContinue);
         drawLabelText(rdram, ctx, label, first.left, first.top + mainLift(mainStep()), first.height, false, alpha);
-        if (!g_mmEnabled || !g_mmOnContinue || g_mmPlayer > 0x100u || g_mmProgress > 100u)
+        if (!g_mmEnabled || !g_mmOnContinue || g_quitDialog || g_mmPlayer > 0x100u || g_mmProgress > 100u)
             return;
         // at the picture's right edge while it has the cursor, as the Load Game list shows the saved game: its
         // character, where it is and its progress, a little smaller than the rows, outlined dark to read over the sky
@@ -4944,7 +4989,7 @@ namespace
             }
             // a fresh main menu (the boot, the title screen, the end of a game) starts on Continue; back from one of its
             // own screens it keeps the row it left
-            if (!launching && !backDrawn && !g_mmOnQuit && g_mmEnabled && !g_mmFromChild)
+            if (!launching && !backDrawn && !g_mmOnQuit && g_mmEnabled && (!g_mmFromChild || g_mmBackOnContinue))
             {
                 g_mmOnContinue = true;
                 g_mmLevel = 1.0f;
@@ -4964,6 +5009,7 @@ namespace
                 playScreenState(rdram, ctx, self, 4u);
             }
             g_mmBackOnQuit = false;
+            g_mmBackOnContinue = false;
             g_mmBackOnSurvival = false;
             if (!launching)
                 g_mmReturnToSurvival = false;
@@ -4976,6 +5022,15 @@ namespace
         const uint32_t page = screenPage(rdram, self);
         if (page != 0u && page != 2u)
             return; // the game reads no input during its select and leave animations
+        if (g_continueConfirmed)
+        {
+            g_continueConfirmed = false; // Yes in Continue's box: Continue starts now (the menu is back and takes input)
+            if (g_mmEnabled && g_mmOnContinue)
+            {
+                feSetPad(rdram, 0u, 0u);
+                g_mmLaunching = true;
+            }
+        }
         if (g_mmOnContinue && !g_mmEnabled)
             g_mmOnContinue = false;
         if (g_mmOnSurvival && !g_mmSurvivalUnlocked)
@@ -5103,7 +5158,7 @@ namespace
             {
                 // the game sees no input this update; Continue starts after it (the cursor stays on row 0)
                 feSetPad(rdram, 0u, 0u);
-                g_mmLaunching = true;
+                g_mmContinueAsking = true; // its box first
             }
             else
                 feSetPad(rdram, 0u, 0u);
@@ -5194,6 +5249,80 @@ namespace
     }
 
     // Survival Mode asks One Player or Ko-op in the same box, titled "Survival Mode"
+    void continueAsk(uint8_t *rdram, R5900Context *ctx)
+    {
+        const uint32_t self = kMainMenuScreen;
+        if (textEntry(rdram, kTextDialogTitle) == 0u || g_continueTitle == 0u || g_deleteRow >= 0)
+        {
+            g_mmLaunching = true; // no box to ask with: as before
+            continueLaunch(rdram, ctx);
+            g_mmLaunching = false;
+            return;
+        }
+        playMenuSound(rdram, ctx, kSoundAccept);
+        g_survivalDialog = false;
+        g_continueDialog = true;
+        g_mainDialogTitle = g_continueTitle;
+        writeU32(rdram, self + kScreenEntryDelay, 0xFFFFFFFFu);
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00374D40u, {0x005C2520u});
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00377FD8u, {self, kConfirmDialog, 2u});
+        callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00131148u, {kConfirmDialog});
+        // the list (0x131148: at y 205, its title 35 above it, +0x38 and +0x40) one step down, the title kept, and
+        // Yes chosen
+        const uint32_t list = readU32(rdram, kConfirmDialog + kDialogOptions) & 0x1FFFFFFFu;
+        if (list >= 0x00100000u && list < 0x02000000u - 0x44u)
+        {
+            const int32_t y = static_cast<int32_t>(readU32(rdram, list + 0x38u));
+            const int32_t above = static_cast<int32_t>(readU32(rdram, list + 0x40u));
+            if (y > 100 && y < 300 && above > 0 && above < 100)
+            {
+                writeU32(rdram, list + 0x38u, static_cast<uint32_t>(y + kContinueBoxShift));
+                writeU32(rdram, list + 0x40u, static_cast<uint32_t>(above + kContinueBoxShift));
+            }
+            else
+                std::fprintf(stderr, "[mksm] Continue's box: the list at %d, its title %d above: not moved\n", y, above);
+            writeU32(rdram, list + kOptionsChoice, 1u);
+        }
+        g_quitDialog = true;
+        g_quitAnswer = true;
+        g_mmBackOnContinue = true;
+    }
+
+    // the saved game's details in Continue's box, under its title: the character, where and how far; the difficulty
+    // and the experience (smaller, centred on the box)
+    void drawContinueDetails(uint8_t *rdram, R5900Context *ctx)
+    {
+        const uint32_t list = readU32(rdram, kConfirmDialog + kDialogOptions) & 0x1FFFFFFFu;
+        if (list < 0x00100000u || list >= 0x02000000u - 0x44u || g_mmPlayer > 0x100u || g_mmProgress > 100u ||
+            g_fontLinesLast.dialog.empty()) // the box open (its rows were drawn)
+            return;
+        const float titleY = static_cast<float>(static_cast<int32_t>(readU32(rdram, list + 0x38u)) -
+                                                static_cast<int32_t>(readU32(rdram, list + 0x40u)));
+        std::string first = gameText(rdram, kCharacterNames + g_mmPlayer);
+        if (const uint32_t area = mapAreaText(g_mmMap))
+            first += "  -  " + gameText(rdram, area);
+        first += "  -  " + std::to_string(g_mmProgress) + "%";
+        std::string second;
+        if (g_mmImmortal)
+            second = gameText(rdram, g_portTextBase + kPortDifficultyImmortal);
+        else if (g_mmDifficulty == 1u || g_mmDifficulty == 2u)
+            second = gameText(rdram, g_mmDifficulty == 1u ? 368u : 369u); // Normal, Hard
+        if (!second.empty())
+            second += "  -  ";
+        second += gameText(rdram, g_portTextBase + kPortContinueExperience) + " " + std::to_string(g_mmExperience);
+        const auto centred = [&](const std::string &text, float top, float scale, uint32_t rgb) {
+            const uint32_t string = labelString(rdram, text);
+            if (string == 0u)
+                return;
+            const float width = static_cast<float>(static_cast<int32_t>(
+                                    callGameFunctionF(rdram, ctx, g_displayRuntime, kFontMeasure, {string, kFontFlags}))) *
+                                scale;
+            fontText(rdram, ctx, text, 320.0f - width * 0.5f, top, scale, rgb, 128u);
+        };
+        centred(first, titleY + 23.0f, 0.85f, 0x7C7C7Du);
+        centred(second, titleY + 42.0f, 0.75f, 0x6A6A6Au);
+    }
+
     void survivalAsk(uint8_t *rdram, R5900Context *ctx)
     {
         const uint32_t self = kMainMenuScreen;
@@ -5300,6 +5429,11 @@ namespace
         {
             g_mmSurvivalAsking = false;
             survivalAsk(rdram, ctx);
+        }
+        if (g_mmContinueAsking)
+        {
+            g_mmContinueAsking = false;
+            continueAsk(rdram, ctx);
         }
         if (g_mmLaunching)
         {

@@ -113,6 +113,8 @@ delete_label = * Apagar
 | `label_survival_mode` | Survival Mode |
 | `survival_one_player` | One Player |
 | `survival_koop` | Ko-op |
+| `continue_title` | Continue last saved game? |
+| `continue_experience` | Experience |
 
 ## Checking
 
