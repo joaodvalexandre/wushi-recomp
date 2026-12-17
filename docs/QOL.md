@@ -216,8 +216,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 - [ ] **Nine-level Survival Mode** (single player or Ko-op, shared difficulty) - new; the survival maps exist in the
   room table (area 5: Survival 2 to 32). A "Survival Mode" row on the main menu under Versus Mode (the user,
   2026-12-18; greyed while locked), then One Player or Ko-op, a fighter from the unlocked Versus ones, then the
-  difficulty (Normal, Hard, Immortal); the framed rules are confirmed inside Level 1. It starts locked: a
-  secret found in Story Mode and a save unlock it for every save.
+  difficulty (Normal, Hard, Immortal); the framed rules are confirmed inside Level 1. It starts locked and unlocks
+  for every save once any saved game has beaten Shao Kahn (the user, 2026-12-18: not the game's own hidden way,
+  a long walk no player would guess).
 - [ ] **Difficulties Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
   2026-12-15 by the user; no Easy, the user on 2026-12-18: the game is meant for Normal or Hard), always offered when
   starting a campaign or Survival. 2026-12-18: the new game's "Select Difficulty" popup lists Normal, Hard and Immortal,
