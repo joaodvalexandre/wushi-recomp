@@ -268,6 +268,40 @@ if (-not (Test-Path -LiteralPath $discordHeader) -or (Get-Content -LiteralPath $
     [System.IO.File]::WriteAllText($discordHeader, $discordText)
 }
 $overrides += $discordHeader
+# The lines of Discord's Rich Presence (config\discord_lines.json: an object of string lists, "cutscene" and
+# "exploring", the player's activity outside a boss fight) are compiled into the game: each list becomes a C++ array
+# (ending with nullptr) in a header beside the override module, which src\presence_state.h reads when it is there
+# (its own tables without it). Bytes outside printable ASCII are written as octal escapes (UTF-8 kept as it is).
+function ConvertTo-CppString([string]$text) {
+    $out = New-Object System.Text.StringBuilder
+    foreach ($b in [System.Text.Encoding]::UTF8.GetBytes($text)) {
+        if ($b -ge 0x20 -and $b -le 0x7E -and $b -ne 0x22 -and $b -ne 0x5C -and $b -ne 0x3F) { [void]$out.Append([char]$b) }
+        else { [void]$out.Append('\' + [Convert]::ToString($b, 8).PadLeft(3, '0')) }
+    }
+    '"' + $out.ToString() + '"'
+}
+$linesFile = Join-Path $RepoRoot 'config\discord_lines.json'
+$linesText = "// written by scripts\build.ps1 from config\discord_lines.json`n#define MKSM_DISCORD_LINES 1`n" +
+    "namespace mksm_presence_lines`n{`n"
+$linesJson = $null
+if (Test-Path -LiteralPath $linesFile) {
+    try { $linesJson = [System.IO.File]::ReadAllText($linesFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json }
+    catch { throw "config\discord_lines.json is not valid JSON: $($_.Exception.Message)" }
+}
+foreach ($kind in @(@('cutscene', 'kCutscene'), @('exploring', 'kExploring'))) {
+    $items = @()
+    if ($linesJson -and $linesJson.PSObject.Properties[$kind[0]]) {
+        $items = @($linesJson.($kind[0]) | Where-Object { $_ -is [string] -and $_.Trim() -ne '' } |
+            ForEach-Object { ConvertTo-CppString $_.Trim() })
+    }
+    $linesText += "    inline constexpr const char *$($kind[1])[] = {" + (($items + 'nullptr') -join ', ') + "};`n"
+}
+$linesText += "}`n"
+$linesHeader = Join-Path $bld 'discord_lines.h'
+if (-not (Test-Path -LiteralPath $linesHeader) -or (Get-Content -LiteralPath $linesHeader -Raw) -ne $linesText) {
+    [System.IO.File]::WriteAllText($linesHeader, $linesText)
+}
+$overrides += $linesHeader
 # Comparing the 13,000 generated files takes a minute, so it is done after a generation (the stamp written at the
 # end of a complete sync disappears with the regenerated folder); otherwise only the override module is synced.
 if ($needGenerate -or -not (Test-Path -LiteralPath $syncStamp)) {

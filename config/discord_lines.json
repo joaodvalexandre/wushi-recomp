@@ -1,0 +1,28 @@
+{
+  "_about": [
+    "The lines Discord's Rich Presence shows after the level, outside a boss fight (\"Wasteland - Exploring\").",
+    "scripts/build.ps1 compiles this file into the game (discord_lines.h beside the override module): edit it and build.",
+    "cutscene: while a cutscene or a movie plays; exploring: in play. A new line is picked each time a cutscene starts or play resumes, and every 5 minutes of play.",
+    "A line longer than 80 bytes is cut at its last space before; an empty list uses the tables in src/presence_state.h."
+  ],
+  "cutscene": [
+    "Fate unfolds",
+    "Watching a scene",
+    "The story continues",
+    "Destiny calls",
+    "The plot thickens",
+    "Secrets are revealed",
+    "A pause before battle"
+  ],
+  "exploring": [
+    "Exploring",
+    "Searching for secrets",
+    "Venturing onward",
+    "Scouting ahead",
+    "Clearing the path",
+    "Ready for Kombat",
+    "Fighting through the horde",
+    "Roaming the realms",
+    "Keeping the guard up"
+  ]
+}

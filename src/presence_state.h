@@ -6,12 +6,15 @@
 // z_discord_presence.cpp (not compiled on its own).
 #pragma once
 
+#if __has_include("discord_lines.h")
+#include "discord_lines.h" // config/discord_lines.json as C++ arrays, written by scripts/build.ps1
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -130,27 +133,43 @@ namespace mksm_presence
 
     // What the boss line says, from one poll to the next (the user, 2026-12-17): "Fighting <names>" while a fight is
     // on (the game's boss bar drawn, or for the bosses fought without it, one of them hit), every boss of it named;
-    // when the fight stops (the bar gone a moment at "finish him") and a cutscene starts (its black bars), "Defeated
+    // when the fight stops (the bar gone a moment at "finish him") and a cutscene starts (its black bars), or a
+    // script's battle ("inbossbattle") ends with the player alive, "Defeated
     // <names>" for kDefeatedMs, then nothing (the user: a fixed time); a fight with no cutscene after it ends 5 s after
     // its last sight; the player's death ends it with nothing. A new level forgets it.
     class BossTracker
     {
     public:
         static constexpr uint64_t kDefeatedMs = 30000u; // Discord shows a change within 15 s: at least 15 s seen
+        static constexpr uint64_t kDownMs = 20000u;     // a retried fight counts again this long after the death at the latest
         std::string update(const std::string &level, const std::vector<std::string> &fighting, bool cutscene,
-                           bool playerAlive, uint64_t nowMs)
+                           bool scripted, bool playerAlive, uint64_t nowMs)
         {
             if (level != m_level)
             {
                 *this = BossTracker();
                 m_level = level;
             }
+            // the player down ends the fight without a defeat; it stays so while the boss's bar is still drawn
+            // or a scene plays (the game sets the health back to 1 for the boss's finishing scene, before the
+            // Game Over), until play goes on without a fight
             if (!playerAlive)
+            {
+                m_down = true;
+                m_downAt = nowMs;
+            }
+            else if (m_down && !cutscene && (fighting.empty() || nowMs - m_downAt >= kDownMs))
+                m_down = false;
+            if (m_down)
             {
                 m_fought.clear();
                 m_defeated = false;
+                m_scripted = scripted;
                 return {};
             }
+            // a script's battle ends when its flag drops with the player alive: the bosses are beaten
+            const bool scriptEnded = m_scripted && !scripted;
+            m_scripted = scripted;
             if (!fighting.empty() && !cutscene)
             {
                 m_defeated = false;
@@ -162,7 +181,7 @@ namespace mksm_presence
             }
             if (!m_defeated && !m_fought.empty())
             {
-                if (cutscene)
+                if (cutscene || scriptEnded)
                 {
                     m_defeated = true;
                     m_defeatedAt = nowMs;
@@ -188,15 +207,15 @@ namespace mksm_presence
     private:
         std::string m_level;
         std::vector<std::string> m_fought;
-        bool m_defeated = false;
-        uint64_t m_lastFight = 0, m_defeatedAt = 0;
+        bool m_defeated = false, m_scripted = false, m_down = false;
+        uint64_t m_lastFight = 0, m_defeatedAt = 0, m_downAt = 0;
     };
 
     // The lines for what the player is doing outside a boss fight (the user, 2026-12-17: a dynamic text for the
-    // cutscenes and the play). The built-in ones below; the file discord_lines.txt beside settings.ini replaces them
-    // (z_discord_presence.cpp writes it with these on the first start and reads it again whenever it changes). One
-    // is picked when the state begins, never the one just shown of its kind; a cutscene keeps its line to its end,
-    // play changes it every kExploringMs.
+    // cutscenes and the play), kept in config/discord_lines.json: scripts/build.ps1 writes its lists as the arrays
+    // mksm_presence_lines::kCutscene and kExploring into discord_lines.h beside the override module, which
+    // gameLines() reads; the tables below only when there is no header (the standalone tests) or a list is empty. One is picked when the state begins, never
+    // the one just shown of its kind; a cutscene keeps its line to its end, play changes it every kExploringMs.
     inline constexpr const char *kCutsceneLines[] = {
         "Fate unfolds",          "Watching a scene",       "The story continues",   "Destiny calls",
         "A new chapter begins",  "The plot thickens",      "Secrets are revealed",  "The Elder Gods watch",
@@ -216,7 +235,7 @@ namespace mksm_presence
         std::vector<std::string> cutscene, exploring;
     };
 
-    inline LineTables defaultLines()
+    inline LineTables tableLines()
     {
         LineTables t;
         t.cutscene.assign(std::begin(kCutsceneLines), std::end(kCutsceneLines));
@@ -224,91 +243,46 @@ namespace mksm_presence
         return t;
     }
 
-    // The file's text: "[cutscene]" and "[exploring]" sections (any case), a line per row, "#" for a comment, blank
-    // rows skipped, spaces trimmed, a row longer than kMaxLineBytes cut at its last space before; a section with no
-    // line keeps the built-in ones.
-    inline LineTables parseLines(const std::string &text)
+    // A line as kept: spaces trimmed, cut at its last space before kMaxLineBytes when longer
+    inline std::string keptLine(std::string line)
     {
-        LineTables parsed;
-        std::vector<std::string> *section = nullptr;
-        size_t at = 0;
-        while (at <= text.size())
+        const size_t first = line.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos)
+            return {};
+        line = line.substr(first, line.find_last_not_of(" \t\r\n") - first + 1);
+        if (line.size() > kMaxLineBytes)
         {
-            size_t end = text.find('\n', at);
-            if (end == std::string::npos)
-                end = text.size();
-            std::string row = text.substr(at, end - at);
-            at = end + 1;
-            const size_t first = row.find_first_not_of(" \t\r");
-            if (first == std::string::npos || row[first] == '#')
-                continue;
-            row = row.substr(first, row.find_last_not_of(" \t\r") - first + 1);
-            if (row.front() == '[' && row.back() == ']')
-            {
-                std::string name = row.substr(1, row.size() - 2);
-                for (char &c : name)
-                    c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-                section = name == "cutscene" ? &parsed.cutscene : name == "exploring" ? &parsed.exploring : nullptr;
-                continue;
-            }
-            if (!section)
-                continue;
-            if (row.size() > kMaxLineBytes)
-            {
-                const size_t space = row.rfind(' ', kMaxLineBytes);
-                row.resize(space != std::string::npos && space > 0 ? space : kMaxLineBytes);
-            }
-            section->push_back(row);
+            const size_t space = line.rfind(' ', kMaxLineBytes);
+            line.resize(space != std::string::npos && space > 0 ? space : kMaxLineBytes);
         }
-        const LineTables builtIn = defaultLines();
-        if (parsed.cutscene.empty())
-            parsed.cutscene = builtIn.cutscene;
-        if (parsed.exploring.empty())
-            parsed.exploring = builtIn.exploring;
-        return parsed;
+        return line;
     }
 
-    // The file as the game writes it the first time
-    inline std::string formatLines(const LineTables &t)
+    // The lines of a list ending with nullptr (discord_lines.h), empty ones skipped; the fallback when none is left
+    inline std::vector<std::string> linesOf(const char *const *list, const std::vector<std::string> &fallback)
     {
-        std::string out =
-            "# The lines Discord's Rich Presence shows after the level, outside a boss fight (\"Wasteland - Exploring\").\n"
-            "# One line per row; a new one is picked each time a cutscene starts or play resumes, and every 5 minutes of\n"
-            "# play. Add, change or remove rows freely: the game reads this file again when it is saved. \"#\" starts a\n"
-            "# comment. An empty section uses the game's built-in lines; delete the file to get them back here.\n"
-            "\n[cutscene]\n";
-        for (const std::string &line : t.cutscene)
-            out += line + "\n";
-        out += "\n[exploring]\n";
-        for (const std::string &line : t.exploring)
-            out += line + "\n";
-        return out;
+        std::vector<std::string> lines;
+        for (; list && *list; ++list)
+            if (std::string line = keptLine(*list); !line.empty())
+                lines.push_back(std::move(line));
+        return lines.empty() ? fallback : lines;
     }
 
-    // The lines in use, shared by the presence's thread (which loads the file) and the room watcher's (which picks)
-    class LineStore
+    // The lines the game uses: config/discord_lines.json as the build compiled it in, else the tables
+    inline const LineTables &gameLines()
     {
-    public:
-        void set(LineTables lines)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            m_lines = std::make_shared<const LineTables>(std::move(lines));
-        }
-        std::shared_ptr<const LineTables> get() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            return m_lines;
-        }
-
-    private:
-        mutable std::mutex m_mutex;
-        std::shared_ptr<const LineTables> m_lines = std::make_shared<const LineTables>(defaultLines());
-    };
-
-    inline LineStore &lineStore()
-    {
-        static LineStore *const s = new LineStore;
-        return *s;
+#ifdef MKSM_DISCORD_LINES
+        static const LineTables lines = [] {
+            const LineTables tables = tableLines();
+            LineTables built;
+            built.cutscene = linesOf(mksm_presence_lines::kCutscene, tables.cutscene);
+            built.exploring = linesOf(mksm_presence_lines::kExploring, tables.exploring);
+            return built;
+        }();
+#else
+        static const LineTables lines = tableLines();
+#endif
+        return lines;
     }
 
     class ActivityLines
@@ -335,7 +309,7 @@ namespace mksm_presence
             }
             return lines[m_last[kind]];
         }
-        std::string line(bool cutscene, uint64_t nowMs) { return line(cutscene, nowMs, *lineStore().get()); }
+        std::string line(bool cutscene, uint64_t nowMs) { return line(cutscene, nowMs, gameLines()); }
 
     private:
         int m_kind = -1;

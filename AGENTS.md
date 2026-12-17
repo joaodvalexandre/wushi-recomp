@@ -186,16 +186,17 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Discord's Rich Presence (`discord.presence`, `MKSM_DISCORD=0` off, the launcher's "Discord Rich Presence" row): "In
    the menus", or the characters and the level ("Kung Lao", "Wu-Shi Academy"; "Liu Kang & Kung Lao", player one
    first; "Scorpion 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"), in Story and Ko-op with what the player is doing:
-   a line of play or of a cutscene (or a movie) from `discord_lines.txt` beside `settings.ini` (`[cutscene]` and `[exploring]`,
-   a line per row: written with the built-in `kCutsceneLines` and `kExploringLines` on the first start, read again
-   when it changes; "Exploring", "Fate unfolds", ...: a new one at each change, play's every 5 min), "Fighting Sub-Zero" while the game draws a boss bar,
-   "Defeated Sub-Zero" for 30 s when a cutscene follows the fight; no mode and no pause, from the room watcher
+   a line of play or of a cutscene (or a movie) from `config/discord_lines.json` (`cutscene` and `exploring`, lists of
+   lines: `scripts/build.ps1` writes them into the build as `discord_lines.h`, the built-in `kCutsceneLines` and
+   `kExploringLines` without it; "Exploring", "Fate unfolds", ...: a new one at each change, play's every 5 min; none
+   on the loading screen), "Fighting Sub-Zero" while the game draws a boss bar,
+   "Defeated Sub-Zero" for 30 s when a cutscene follows the fight (not when the player dies); no mode and no pause, from the room watcher
    (`src/presence_state.h`: the level by the room, as the Load Game list groups them), sent by the toolkit's
-   `ps2_discord_rpc.h` at most once every 15 s; the application id is read at build time from the git-ignored
+   `ps2_discord_rpc.h` at most once every 4 s (a state held 1.5 s); the application id is read at build time from the git-ignored
    `config/discord_app_id.txt` (never commit it or write it in a document; without it nothing starts),
    `MKSM_DISCORD_APP_ID=<id>` overrides it, `MKSM_DISCORD_LARGE_IMAGE=<key>` (default `logo`),
    `MKSM_DISCORD_SMALL_IMAGES=1` the per-mode small images, `MKSM_TRACE_DISCORD=1` logs each activity
-   (`[mksm-discord]`, also without an id). Diagnostics from the cloud
+   (`[mksm-discord]` with the seconds since the start, also without an id; `[mksm-boss]` the boss bar and the player's health). Diagnostics from the cloud
    runs: `PS2X_TRACE_GUEST_WRITES=1` (what wrote near a bad branch target), `PS2X_TRACE_EE_TRANSFERS=1`
    (the EE's thread-switch unwinds a second).
    The routes to the places tests need are kept in `tools/pad_routes.txt` (`tools/pad_route.py`); add a route there

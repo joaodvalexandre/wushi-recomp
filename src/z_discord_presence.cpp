@@ -17,7 +17,6 @@
 // Started by the override module's install (startDiscordPresence), after settings.ini was read. The file name sorts
 // after sub_*: the runner compiles src/ in unity batches in name order (AGENTS.md).
 #include "presence_state.h"
-#include "settings_file.h"
 #include "runtime/ps2_discord_rpc.h"
 
 #include <chrono>
@@ -25,9 +24,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -50,11 +46,12 @@ namespace
     constexpr const char *kLargeImage = "logo";
     constexpr const char *kLargeText = "MKSM";
     constexpr bool kDiscordSmallImages = false;
-    // How often the game's state is looked at (the client itself sends at most one activity every 15 s, the newest).
-    constexpr std::chrono::milliseconds kPoll{1000};
-    constexpr std::chrono::milliseconds kSettle{3000};
-    // How often discord_lines.txt is looked at for a change
-    constexpr std::chrono::milliseconds kLinesCheck{3000};
+    // How often the game's state is looked at, how long a state must hold before it is shown (a passing one, the
+    // boss bar hidden a moment, is not), and the shortest time between two activities sent: 4 s, Discord's limit of 5
+    // in 20 s (the client's 15 s left a short cutscene's line to arrive in the play after it, seen 2026-12-17)
+    constexpr std::chrono::milliseconds kPoll{500};
+    constexpr std::chrono::milliseconds kSettle{1500};
+    constexpr std::chrono::milliseconds kSendInterval{4000};
 
     bool envFlag(const char *name, bool fallback)
     {
@@ -88,9 +85,9 @@ namespace
             if (!id.empty())
             {
                 m_client = std::make_unique<ps2_discord_rpc::Client>(id, first);
+                m_client->setUpdateInterval(kSendInterval);
                 m_client->start();
             }
-            loadLines(true);
             mksm_presence::store().setActive(true);
             std::fprintf(stderr, "[mksm] Discord Rich Presence%s\n",
                          id.empty() ? ": no application id, traced only" : " on");
@@ -132,37 +129,11 @@ namespace
 
         static void trace(const ps2_discord_rpc::Activity &a)
         {
-            std::fprintf(stderr, "[mksm-discord] %s | %s | %s\n", a.details.c_str(), a.state.c_str(),
+            // the time since the presence started (about the game's start), to match the lines with its pictures
+            static const auto start = std::chrono::steady_clock::now();
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            std::fprintf(stderr, "[mksm-discord] %6.1f s %s | %s | %s\n", seconds, a.details.c_str(), a.state.c_str(),
                          a.smallImage.empty() ? "-" : a.smallImage.c_str());
-        }
-
-        // discord_lines.txt beside settings.ini (presence_state.h, parseLines): written with the built-in lines when it
-        // does not exist, read again when its time changes
-        void loadLines(bool first)
-        {
-            std::error_code error;
-            if (first)
-                m_linesPath = mksm_settings::path().parent_path() / "discord_lines.txt";
-            if (first && !std::filesystem::exists(m_linesPath, error))
-            {
-                std::ofstream out(m_linesPath, std::ios::binary);
-                out << mksm_presence::formatLines(mksm_presence::defaultLines());
-                if (out)
-                    std::fprintf(stderr, "[mksm] Discord lines written: %s\n", m_linesPath.string().c_str());
-            }
-            const auto time = std::filesystem::last_write_time(m_linesPath, error);
-            if (error || (!first && time == m_linesTime))
-                return;
-            m_linesTime = time;
-            std::ifstream in(m_linesPath, std::ios::binary);
-            std::stringstream text;
-            text << in.rdbuf();
-            if (!in)
-                return;
-            const mksm_presence::LineTables lines = mksm_presence::parseLines(text.str());
-            std::fprintf(stderr, "[mksm] Discord lines %s: %zu for the cutscenes, %zu for play\n",
-                         first ? "read" : "read again", lines.cutscene.size(), lines.exploring.size());
-            mksm_presence::lineStore().set(lines);
         }
 
         void run()
@@ -174,11 +145,6 @@ namespace
                 if (m_stop)
                     break;
                 const auto now = std::chrono::steady_clock::now();
-                if (now - m_linesCheckedAt >= kLinesCheck)
-                {
-                    m_linesCheckedAt = now;
-                    loadLines(false);
-                }
                 const uint64_t version = mksm_presence::store().version();
                 if (version != m_seen)
                 {
@@ -203,9 +169,6 @@ namespace
         }
 
         std::unique_ptr<ps2_discord_rpc::Client> m_client;
-        std::filesystem::path m_linesPath;
-        std::filesystem::file_time_type m_linesTime{};
-        std::chrono::steady_clock::time_point m_linesCheckedAt;
         std::string m_largeImage;
         bool m_smallImages = false;
         bool m_trace = false;

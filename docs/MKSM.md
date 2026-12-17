@@ -4605,12 +4605,37 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   scene", "Destiny calls", ...) and `kExploringLines` (16: "Exploring", "Searching for secrets", "Ready for kombat",
   ...) in `presence_state.h`; `ActivityLines` picks one when the state begins, never the one just shown of its kind,
   a cutscene keeps it, play changes it every 5 min (tested).
-  The lines are a file the player edits (the user): `discord_lines.txt` beside `settings.ini`, sections
-  `[cutscene]` and `[exploring]`, a line per row, `#` comments, a row cut at 80 bytes, an empty section keeping the
-  built-in lines (`parseLines`, tested); the presence writes it with the built-in tables when it is missing and reads
-  it again when its time changes (every 3 s). A new game's run wrote it ("12 for the cutscenes, 16 for play"), showed
-  "Goro's Lair - Pressing forward" and "The tale goes on" in the opening cutscene; the file rewritten during the run
-  with one play line was read again ("1 for play") and shown: "Goro's Lair - Testing the lines".
+  The lines are a file the user edits, compiled into the game (the user: "the builder uses it when compiling the
+  game", "an object file"): `config/discord_lines.json`, the lists `cutscene` and `exploring` (an `_about` member
+  for the reader); `scripts/build.ps1` writes them as `mksm_presence_lines::kCutscene` and `kExploring` into
+  `discord_lines.h` beside the override module (every byte outside printable ASCII, `"`, `\` and `?` as an octal
+  escape; a JSON error stops the build), `gameLines()` reads them, a row cut at 80 bytes at a space, an empty list
+  keeping the built-in table (tested without the header). A first form read `discord_lines.txt` beside
+  `settings.ini` at run time (written on the first start, read again when changed); replaced the same day.
 - **Versus' score verified**: a Versus run (Liu Kang player 1, Kung Lao player 2, Rooftops) logged "Liu Kang 0 - 0
   Kung Lao", then "Liu Kang 0 - 1 Kung Lao" when Kung Lao won the round on time ("KUNG LAO WINS" on screen): the
   record `*0x4D8E1C`'s `+0x0C` and `+0x10` follow the heroes `+0xCC` and `+0xD0` as read.
+- **The boss line, third form; the lines in time** (the user in the Sub-Zero fight: no "Fighting Sub-Zero", and play
+  lines during the cutscenes). Two faults:
+  - Discord was late: the client sent at most once every 15 s, so a line came up to 15 s after its state (the
+    cutscene's line during the next play). Now the presence polls every 500 ms, gives a state held 1.5 s, and the
+    client sends at most once every 4 s (`setUpdateInterval`; Discord allows 5 updates in 20 s).
+  - The bar's index was read wrong: the finder reads its records through the table `*(0x67C89C + n*0xC)`
+    (`FUN_00283e08(0x67C890, n)`), n = the stored index + 1, not as contiguous records; and "drawn" is the bar
+    sprite's (the callback's `a0`) `+0x70` at 0 after the call. Sub-Zero's fight (Wasteland Map 13, reached by the
+    debug Map Select) draws the game's generic "SUB-ZERO" bar ("inbossbattle" stays clear there): logged "bar drawn:
+    index 2 type 0x45 health 835/850" and the presence "Kung Lao | Wasteland - Fighting Sub-Zero". With
+    "inbossbattle" set, the shown bosses of the records 3..13 are fought and the flag's drop with the player alive
+    is their defeat (not seen in a run yet).
+  - The player's death: record 1's health goes to 0 for a moment, then the game sets it to 1 for the boss's
+    finishing scene, before the Game Over, while the bar is still drawn for a moment; the first form took that
+    scene for the fight's end ("Defeated Sub-Zero" when the scripted player lost). `BossTracker` now keeps the
+    player down (no fight, no defeat) until play goes on without a bar and without a scene (or 20 s later); a run
+    where Sub-Zero won showed "Fighting Sub-Zero", then a cutscene's line, no defeat.
+  - The loading screen showed a play line: the game's 2D frame is 512 wide (`*0x4F500C`) exactly while the loading
+    screen is drawn (traced: the boot's and a new game's loads, 640 in play, in the pause menu and in the scenes);
+    there the presence shows the characters and the level alone. A new game's run (`[mksm-discord]` with the
+    seconds): 38.0 s "Liu Kang | Goro's Lair" (the loading screen, 36.5-42.7 s), 45.0 s "Goro's Lair - Watching a
+    scene" (the opening scene from 44 s), 84.1 s "Goro's Lair - Fighting through the horde" (play); an earlier run
+    also gave the short camera scene after it (96-104 s) a cutscene line. A won fight against Sub-Zero is still to
+    be seen with this form (the scripted presses lose).

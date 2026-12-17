@@ -6769,11 +6769,13 @@ namespace
     // index at 0x4C11EC (a half word, -1 for none) and draws it with the HUD on (*0x4BBDC8), not at "finish him" and
     // once hit (its health under its top). Its callback is wrapped: after it, the boss it shows (with the same tests)
     // is noted with the time; the callback does not run in the cutscenes, and the game shows no bar for a boss turned
-    // ally (Sub-Zero after his fight). The records: 20 of 0x33C0 bytes from 0x5E3A80 (1 and 2 the players), the type
-    // at +0x1E0E (named by the game text 0x67C + type), shown +0x70 0, the actor at +0x210 with its health at +0x398
-    // and its top at +0x3A0; "finish him": health 1 with the bit 0x400000 of the word at *(actor + 0xE0) + 0x10.
+    // ally (Sub-Zero after his fight). The records: the n-th (1 and 2 the players, the finder looks at 1..13) is
+    // the pointer at 0x67C89C + n * 0xC (0x283E08 on the list 0x67C890; the bar shows record index + 1), the type at
+    // +0x1E0E (named by the game text 0x67C + type), shown +0x70 0, the actor at +0x210 with its health at +0x398 and
+    // its top at +0x3A0; "finish him": health 1 with the bit 0x400000 of the word at *(actor + 0xE0) + 0x10. Whether
+    // the bar is drawn is the game's own decision: its sprite (the callback's argument) shown (+0x70 0) after it.
     constexpr uint32_t kBossBarCallback = 0x00189A80u, kBossBarIndex = 0x004C11ECu, kHudOn = 0x004BBDC8u;
-    constexpr uint32_t kCharacterRecords = 0x005E3A80u, kCharacterRecordSize = 0x33C0u;
+    constexpr uint32_t kCharacterList = 0x0067C89Cu, kCharacterListStep = 0xCu;
     PS2Runtime::RecompiledFunction g_originalBossBar = nullptr;
     std::atomic<uint32_t> g_bossBarType{0};      // the type the bar showed last
     std::atomic<int64_t> g_bossBarAt{0};         // when (menuClockMs)
@@ -6789,7 +6791,9 @@ namespace
     {
         if (index >= 20u)
             return false;
-        const uint32_t rec = kCharacterRecords + index * kCharacterRecordSize;
+        const uint32_t rec = readU32(rdram, kCharacterList + index * kCharacterListStep);
+        if (rec < 0x00100000u || rec >= 0x02000000u - 0x3400u)
+            return false;
         std::memcpy(&out.type, rdram + rec + 0x1E0Eu, sizeof(out.type));
         const uint32_t actor = readU32(rdram, rec + 0x210u);
         if (rdram[rec + 0x276Au] != 0u || actor < 0x00100000u || actor >= 0x02000000u)
@@ -6805,12 +6809,27 @@ namespace
 
     void bossBarWatched(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
+        const uint32_t sprite = getRegU32(ctx, 4);
         g_originalBossBar(rdram, ctx, runtime);
         int16_t index = -1;
         std::memcpy(&index, rdram + kBossBarIndex, sizeof(index));
         BossRecord boss;
-        if (index > 0 && readU32(rdram, kHudOn) != 0u && readBossRecord(rdram, static_cast<uint32_t>(index), boss) &&
-            boss.shown && boss.health > 0 && !boss.finish && boss.health < boss.top)
+        static const bool trace = std::getenv("MKSM_TRACE_DISCORD") != nullptr;
+        if (trace)
+        {
+            static std::string last;
+            BossRecord r;
+            const bool read = index >= 0 && readBossRecord(rdram, static_cast<uint32_t>(index) + 1u, r);
+            const bool drawn = sprite >= 0x00100000u && sprite < 0x02000000u && rdram[sprite + 0x70u] == 0u;
+            char line[200];
+            std::snprintf(line, sizeof line, "bar %s: index %d%s type 0x%02X health %d/%d finish %d",
+                          drawn ? "drawn" : "hidden", index, read ? "" : " (no record)", r.type, r.health, r.top,
+                          r.finish ? 1 : 0);
+            if (last != line)
+                std::fprintf(stderr, "[mksm-boss] %s\n", line), last = line;
+        }
+        if (index >= 0 && sprite >= 0x00100000u && sprite < 0x02000000u && rdram[sprite + 0x70u] == 0u &&
+            readBossRecord(rdram, static_cast<uint32_t>(index) + 1u, boss))
         {
             g_bossBarType = boss.type;
             g_bossBarAt = menuClockMs();
@@ -6829,40 +6848,54 @@ namespace
         return mksm_presence::titleCase(mksm_presence::fromGameText(gameText(rdram, kCharacterNames + type)));
     }
 
-    // The bosses being fought now: the one the game's bar showed in the last half second, and Kitana, Mileena and
-    // Jade (0x41..0x43, fought together in the Evil Monastery, with no bar: its meter 0x18ABD8 is the objective's)
-    // while one of them is shown, alive and hit, the HUD on. MKSM_TRACE_DISCORD=1 logs the bar's boss and the
-    // cutscene's start and end ([mksm-boss]).
+    // The bosses being fought now. In a battle a level's script marks with "inbossbattle" (*0x4D8E88, cleared at a
+    // room load; such a battle has no generic bar: the finder returns -1 while it is set; Sub-Zero's in Wasteland Map
+    // 13), every boss character shown and alive; otherwise the one the game's bar showed in the last half second, and
+    // Kitana, Mileena and Jade (0x41..0x43, fought together in the Evil Monastery, with no bar: its meter 0x18ABD8 is
+    // the objective's) while one of them is shown, alive and hit, the HUD on. MKSM_TRACE_DISCORD=1 logs the changes
+    // ([mksm-boss]: the bar's boss or the scripted battle's, the cutscene).
+    constexpr uint32_t kInBossBattle = 0x004D8E88u;
     std::vector<std::string> bossesFighting(uint8_t *rdram, bool cutscene, bool trace)
     {
+        static constexpr uint16_t kBossTypes[] = {0x1E, 0x24, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B,
+                                                  0x3E, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x47};
         std::vector<std::string> names;
-        const bool bar = menuClockMs() - g_bossBarAt.load() <= 500;
+        const bool scripted = readU32(rdram, kInBossBattle) != 0u;
+        const bool bar = !scripted && menuClockMs() - g_bossBarAt.load() <= 500;
+        std::vector<uint16_t> types;
         if (bar)
-            names.push_back(characterName(rdram, g_bossBarType.load()));
-        if (readU32(rdram, kHudOn) != 0u)
+            types.push_back(static_cast<uint16_t>(g_bossBarType.load()));
+        bool trioHit = false;
+        std::vector<uint16_t> trio;
+        for (uint32_t i = 3u; i <= 13u; ++i)
         {
-            std::vector<uint16_t> trio;
-            bool hit = false;
-            for (uint32_t i = 3u; i <= 13u; ++i)
+            BossRecord boss;
+            if (!readBossRecord(rdram, i, boss) || !boss.shown || boss.health <= 0 || boss.finish ||
+                std::find(std::begin(kBossTypes), std::end(kBossTypes), boss.type) == std::end(kBossTypes))
+                continue;
+            if (scripted && std::find(types.begin(), types.end(), boss.type) == types.end())
+                types.push_back(boss.type);
+            if (!scripted && boss.type >= 0x41u && boss.type <= 0x43u)
             {
-                BossRecord boss;
-                if (readBossRecord(rdram, i, boss) && boss.type >= 0x41u && boss.type <= 0x43u && boss.shown &&
-                    boss.health > 0 && !boss.finish)
-                {
-                    hit = hit || boss.health < boss.top;
-                    if (std::find(trio.begin(), trio.end(), boss.type) == trio.end())
-                        trio.push_back(boss.type);
-                }
+                trioHit = trioHit || boss.health < boss.top;
+                if (std::find(trio.begin(), trio.end(), boss.type) == trio.end())
+                    trio.push_back(boss.type);
             }
-            if (hit)
-                for (const uint16_t type : trio)
-                    names.push_back(characterName(rdram, type));
         }
+        if (trioHit && readU32(rdram, kHudOn) != 0u)
+            for (const uint16_t type : trio)
+                if (std::find(types.begin(), types.end(), type) == types.end())
+                    types.push_back(type);
+        for (const uint16_t type : types)
+            names.push_back(characterName(rdram, type));
         static std::string lastTrace;
         if (trace)
         {
-            const std::string line = (bar ? "bar: " + names.front() : std::string("no bar")) +
-                                     (cutscene ? ", cutscene" : "");
+            std::string line = scripted ? "scripted battle:" : bar ? "bar:" : "no fight";
+            for (const std::string &name : names)
+                line += " " + name;
+            if (cutscene)
+                line += ", cutscene";
             if (line != lastTrace)
                 std::fprintf(stderr, "[mksm-boss] %s\n", line.c_str()), lastTrace = line;
         }
@@ -6887,6 +6920,8 @@ namespace
         wasFrontEnd = frontEnd;
         const bool loading =
             !frontEnd && seenFrontEnd && map == frontEndMap && now - leftFrontEnd < std::chrono::seconds(8);
+        // the loading screen: the game's 2D frame is 512 wide while it is drawn (0x2FAE40), 640 otherwise
+        const bool loadingScreen = readU32(rdram, 0x004F500Cu) == 512u;
         std::string area, hero1, hero2;
         if (map < 256u)
         {
@@ -6925,13 +6960,24 @@ namespace
         static mksm_presence::BossTracker bosses;
         static const bool traceBoss = std::getenv("MKSM_TRACE_DISCORD") != nullptr;
         std::string activity;
-        if (mode <= 1u && !frontEnd && !loading)
+        if (mode <= 1u && !frontEnd && !loading && !loadingScreen)
         {
-            const uint32_t player = readU32(rdram, kCharacterRecords + kCharacterRecordSize + 0x210u);
-            const bool playerAlive = player >= 0x00100000u && player < 0x02000000u &&
-                                     static_cast<int32_t>(readU32(rdram, player + 0x398u)) > 0;
+            // the player alive: health above 0 and not at "finish him" (a boss's finishing scene of the player, before
+            // the Game Over, is a cutscene with the player's health 1)
+            BossRecord player;
+            const bool playerAlive = readBossRecord(rdram, 1u, player) && player.health > 0 && !player.finish;
+            if (traceBoss)
+            {
+                static int lastHealth = -1000, lastFinish = -1;
+                if (player.health != lastHealth && (player.health <= 1 || lastHealth <= 1) ||
+                    lastFinish != (player.finish ? 1 : 0))
+                    std::fprintf(stderr, "[mksm-boss] player health %d/%d finish %d\n", player.health, player.top,
+                                 player.finish ? 1 : 0);
+                lastHealth = player.health, lastFinish = player.finish ? 1 : 0;
+            }
             const bool cutscene = readU32(rdram, 0x0051AE9Cu) != 0u;
-            activity = bosses.update(area, bossesFighting(rdram, cutscene, traceBoss), cutscene, playerAlive,
+            activity = bosses.update(area, bossesFighting(rdram, cutscene, traceBoss), cutscene,
+                                     readU32(rdram, kInBossBattle) != 0u, playerAlive,
                                      static_cast<uint64_t>(menuClockMs()));
             if (activity.empty())
             {

@@ -125,29 +125,52 @@ int main()
         using V = std::vector<std::string>;
         const V none, sub = {"Sub-Zero"};
         BossTracker t;
-        EQ(t.update("Wasteland", none, false, true, 0), "");                       // reached, no bar
-        EQ(t.update("Wasteland", sub, false, true, 1000), "Fighting Sub-Zero");      // the bar
-        EQ(t.update("Wasteland", none, false, true, 2000), "Fighting Sub-Zero");     // the bar gone a moment
-        EQ(t.update("Wasteland", none, true, true, 3000), "Defeated Sub-Zero");      // the cutscene
-        EQ(t.update("Wasteland", none, false, true, 20000), "Defeated Sub-Zero");    // after it, still the fixed time
-        EQ(t.update("Wasteland", none, false, true, 33000), "");                     // 30 s: gone; the ally has no bar
-        EQ(t.update("Wasteland", none, false, true, 40000), "");
+        EQ(t.update("Wasteland", none, false, false, true, 0), "");                       // reached, no bar
+        EQ(t.update("Wasteland", sub, false, false, true, 1000), "Fighting Sub-Zero");      // the bar
+        EQ(t.update("Wasteland", none, false, false, true, 2000), "Fighting Sub-Zero");     // the bar gone a moment
+        EQ(t.update("Wasteland", none, true, false, true, 3000), "Defeated Sub-Zero");      // the cutscene
+        EQ(t.update("Wasteland", none, false, false, true, 20000), "Defeated Sub-Zero");    // after it, still the fixed time
+        EQ(t.update("Wasteland", none, false, false, true, 33000), "");                     // 30 s: gone; the ally has no bar
+        EQ(t.update("Wasteland", none, false, false, true, 40000), "");
         // a death is no defeat
         BossTracker d;
-        EQ(d.update("Netherrealm", {"Scorpion"}, false, true, 0), "Fighting Scorpion");
-        EQ(d.update("Netherrealm", none, false, false, 1000), "");
-        EQ(d.update("Netherrealm", none, true, true, 2000), "");                     // the death's cutscene
-        EQ(d.update("Netherrealm", {"Scorpion"}, false, true, 9000), "Fighting Scorpion");
+        EQ(d.update("Netherrealm", {"Scorpion"}, false, false, true, 0), "Fighting Scorpion");
+        EQ(d.update("Netherrealm", none, false, false, false, 1000), "");
+        EQ(d.update("Netherrealm", none, true, false, true, 2000), "");                     // the death's cutscene
+        EQ(d.update("Netherrealm", none, false, false, true, 8000), "");                    // reloaded, play
+        EQ(d.update("Netherrealm", {"Scorpion"}, false, false, true, 9000), "Fighting Scorpion");
         // a fight without a cutscene after it ends 5 s after the bar
         BossTracker q;
-        EQ(q.update("Foundry", {"Kintaro"}, false, true, 0), "Fighting Kintaro");
-        EQ(q.update("Foundry", none, false, true, 4000), "Fighting Kintaro");
-        EQ(q.update("Foundry", none, false, true, 6000), "");
+        EQ(q.update("Foundry", {"Kintaro"}, false, false, true, 0), "Fighting Kintaro");
+        EQ(q.update("Foundry", none, false, false, true, 4000), "Fighting Kintaro");
+        EQ(q.update("Foundry", none, false, false, true, 6000), "");
+        // a script's battle (Sub-Zero's): fighting from its start, defeated when its flag drops, the ally after it
+        BossTracker s;
+        EQ(s.update("Wasteland", sub, false, true, true, 0), "Fighting Sub-Zero");
+        EQ(s.update("Wasteland", sub, false, true, true, 9000), "Fighting Sub-Zero");
+        EQ(s.update("Wasteland", none, false, false, true, 10000), "Defeated Sub-Zero");
+        EQ(s.update("Wasteland", none, true, false, true, 12000), "Defeated Sub-Zero"); // its cutscene
+        EQ(s.update("Wasteland", none, false, false, true, 41000), "");                 // 30 s
+        // the death as the game makes it: the health 0, then 1 for the boss's finishing scene while its bar is
+        // still drawn, the scene, the Game Over; no defeat, and the retried fight counts again
+        BossTracker k;
+        EQ(k.update("Wasteland", sub, false, false, true, 0), "Fighting Sub-Zero");
+        EQ(k.update("Wasteland", sub, false, false, false, 500), "");
+        EQ(k.update("Wasteland", sub, false, false, true, 1000), "");                       // health 1, the bar drawn
+        EQ(k.update("Wasteland", none, false, false, true, 1500), "");
+        EQ(k.update("Wasteland", none, true, false, true, 2000), "");                       // the finishing scene
+        EQ(k.update("Wasteland", sub, false, false, true, 30000), "Fighting Sub-Zero");      // the retry, bar at once
+        EQ(k.update("Wasteland", none, true, false, true, 31000), "Defeated Sub-Zero");
+        // a death in a script's battle: no defeat, the flag cleared by the room's reload
+        BossTracker sd;
+        EQ(sd.update("Wasteland", sub, false, true, true, 0), "Fighting Sub-Zero");
+        EQ(sd.update("Wasteland", sub, false, true, false, 1000), "");
+        EQ(sd.update("Wasteland", none, false, false, true, 8000), "");
         // three at once
         BossTracker m;
-        EQ(m.update("Evil Monastery", {"Kitana", "Mileena", "Jade"}, false, true, 0), "Fighting Kitana, Mileena & Jade");
-        EQ(m.update("Evil Monastery", {"Kitana", "Jade"}, false, true, 1000), "Fighting Kitana & Jade");
-        EQ(m.update("Evil Monastery", none, true, true, 2000), "Defeated Kitana, Mileena & Jade");
+        EQ(m.update("Evil Monastery", {"Kitana", "Mileena", "Jade"}, false, false, true, 0), "Fighting Kitana, Mileena & Jade");
+        EQ(m.update("Evil Monastery", {"Kitana", "Jade"}, false, false, true, 1000), "Fighting Kitana & Jade");
+        EQ(m.update("Evil Monastery", none, true, false, true, 2000), "Defeated Kitana, Mileena & Jade");
     }
 
     // the lines of the cutscenes and the play: kept while the state lasts, a new one at each change, never the same
@@ -175,19 +198,19 @@ int main()
         }
     }
 
-    // discord_lines.txt: sections, comments, blank rows, trimming, long rows, the built-in lines for a missing one
+    // the lists of config/discord_lines.json as the build writes them: trimmed, long lines cut, empty ones skipped,
+    // the tables for an empty list
     {
-        const LineTables l = parseLines("# a comment\r\n[Cutscene]\r\n  The gods speak  \r\n\r\n# no\r\nKahn laughs\r\n"
-                                        "[other]\r\nignored\r\n");
-        CHECK(l.cutscene.size() == 2u);
-        EQ(l.cutscene[0], "The gods speak");
-        EQ(l.cutscene[1], "Kahn laughs");
-        CHECK(l.exploring.size() == sizeof(kExploringLines) / sizeof(kExploringLines[0]));
-        const LineTables r = parseLines(formatLines(defaultLines()));
-        CHECK(r.cutscene == defaultLines().cutscene && r.exploring == defaultLines().exploring);
-        const LineTables longRow = parseLines("[exploring]\n" + std::string(70, 'a') + " " + std::string(30, 'b') + "\n");
-        EQ(longRow.exploring[0], std::string(70, 'a'));
-        EQ(parseLines("[exploring]\nOnly one\n").exploring[0], "Only one");
+        const char *const list[] = {"  The gods speak  ", "", "   ", "Kahn laughs", nullptr};
+        const std::vector<std::string> l = linesOf(list, {"fallback"});
+        CHECK(l.size() == 2u);
+        EQ(l[0], "The gods speak");
+        EQ(l[1], "Kahn laughs");
+        const char *const none[] = {nullptr};
+        CHECK(linesOf(none, {"fallback"}) == std::vector<std::string>{"fallback"});
+        EQ(keptLine(std::string(70, 'a') + " " + std::string(30, 'b')), std::string(70, 'a'));
+        EQ(keptLine(std::string(90, 'c')), std::string(80, 'c'));
+        CHECK(gameLines().cutscene == tableLines().cutscene); // no discord_lines.h here: the tables
         ActivityLines one;
         LineTables single;
         single.exploring = {"Only one"};

@@ -370,9 +370,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
       (the application's), the characters ("Kung Lao"; Ko-op "Liu Kang & Kung Lao", player one first; Versus
       "Scorpion 1 - 0 Sub-Zero"), the level by the room as the Load Game list groups them ("Goro's Lair",
       "Wu-Shi Academy", ..., the arenas by name, "Survival - Level 3"); what the player is doing ("Wasteland -
-      Exploring", "Fate unfolds" and the other lines of `discord_lines.txt` beside settings.ini, which
-      the player edits, read again when saved (written with the built-in tables on the first start), "Fighting Sub-Zero" while the game's boss bar shows, "Defeated Sub-Zero"
-      for 30 s after the fight's cutscene starts; several bosses named together); no mode, no pause, no Photo
+      Exploring", "Fate unfolds" and the other lines of `config/discord_lines.json`, which the user edits and the
+      build compiles in; none on the loading screen), "Fighting Sub-Zero" while the game's boss bar shows, "Defeated Sub-Zero"
+      for 30 s after the fight's cutscene starts (not after the player's death); several bosses named together); no mode, no pause, no Photo
       Mode; tested by `tools/tests/presence_test.cpp`. Seen in the user's Discord profile, the boss line too.
     - [x] what the game is doing, read by the room watcher: the front end (`*0x52B01C == 1`), the heroes (the
       record's `+0xCC`, `+0xD0`, names in title case), the mode word, paused (a menu of play), Photo Mode; a state
