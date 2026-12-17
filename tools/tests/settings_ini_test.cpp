@@ -93,7 +93,8 @@ int main()
     CHECK(parseText("[\n]\n").values.empty());
     CHECK(parseText("[]\nx=1\n").unknown.size() == 1);
 
-    // renderText: every setting once, comments, sections, the environment variable named, defaults for missing keys
+    // renderText: every setting once, comments, sections, the environment variable named, defaults for missing keys;
+    // a hidden setting (the launcher's secrets) only once it is not at its default
     {
         const std::string text = renderText({});
         CHECK(text.rfind("# Wu Shi Recomp settings.", 0) == 0);
@@ -101,6 +102,11 @@ int main()
         {
             const std::string key = setting.key;
             const std::string name = key.substr(key.find('.') + 1u);
+            if (setting.hidden)
+            {
+                CHECK(text.find("\n" + name + " = ") == std::string::npos);
+                continue;
+            }
             CHECK(text.find("\n" + name + " = " + setting.defaultValue + "\n") != std::string::npos);
             if (*setting.environment)
                 CHECK(text.find(std::string("(") + setting.environment + ")") != std::string::npos);

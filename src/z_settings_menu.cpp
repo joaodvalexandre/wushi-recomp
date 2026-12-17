@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -1027,6 +1028,8 @@ namespace mksm_settings_menu
         // Keys outside the menu, for debugging only (MKSM_DEBUG_KEYS=1; a player's game has no function keys, the user,
         // 2026-12-14): F4 steps through the aspect ratios (as the menu's Aspect ratio row; not in Classic mode), F11
         // switches fullscreen. Both are saved to settings.ini at once.
+        void stepAspect();
+
         void pictureKeys()
         {
             static bool started = false;
@@ -1035,6 +1038,23 @@ namespace mksm_settings_menu
                 started = true;
                 if (mksm_settings::value("display.fullscreen") == "1")
                     setFullscreen(true);
+            }
+            // the test switch MKSM_ASPECT_STEP=<seconds>: F4's step made on a timer, for pad-script runs
+            static const double stepEvery = [] {
+                const char *setting = std::getenv("MKSM_ASPECT_STEP");
+                return setting ? std::atof(setting) : 0.0;
+            }();
+            if (stepEvery > 0.0 && !classicMode())
+            {
+                using Clock = std::chrono::steady_clock;
+                static Clock::time_point next = Clock::now() + std::chrono::duration_cast<Clock::duration>(
+                                                                    std::chrono::duration<double>(stepEvery));
+                if (Clock::now() >= next)
+                {
+                    next = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(stepEvery));
+                    stepAspect();
+                    std::fprintf(stderr, "[mksm-aspect] stepped to %s\n", mksm_settings::value("display.aspect").c_str());
+                }
             }
             static const bool debugKeys = [] {
                 const char *setting = std::getenv("MKSM_DEBUG_KEYS");
@@ -1053,20 +1073,24 @@ namespace mksm_settings_menu
             if (rl::IsKeyPressed(rl::KEY_F4) && classicMode())
                 showNotice("Classic mode: 4:3");
             else if (rl::IsKeyPressed(rl::KEY_F4))
+                stepAspect();
+        }
+
+        // F4's step through the aspect ratios (saved), also made every n seconds by the test switch MKSM_ASPECT_STEP=<n>
+        void stepAspect()
+        {
+            static const std::pair<const char *, const char *> kAspects[] = {
+                {"4:3", "4:3"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"window", "Fill window"}};
+            const std::string current = mksm_settings::value("display.aspect");
+            size_t next = 0;
+            for (size_t i = 0; i < std::size(kAspects); ++i)
+                if (current == kAspects[i].first)
+                    next = (i + 1) % std::size(kAspects);
+            if (mksm_live::applyAspect(kAspects[next].first))
             {
-                static const std::pair<const char *, const char *> kAspects[] = {
-                    {"4:3", "4:3"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"window", "Fill window"}};
-                const std::string current = mksm_settings::value("display.aspect");
-                size_t next = 0;
-                for (size_t i = 0; i < std::size(kAspects); ++i)
-                    if (current == kAspects[i].first)
-                        next = (i + 1) % std::size(kAspects);
-                if (mksm_live::applyAspect(kAspects[next].first))
-                {
-                    mksm_settings::setValue("display.aspect", kAspects[next].first);
-                    mksm_settings::save();
-                    showNotice(std::string("Aspect ratio: ") + kAspects[next].second);
-                }
+                mksm_settings::setValue("display.aspect", kAspects[next].first);
+                mksm_settings::save();
+                showNotice(std::string("Aspect ratio: ") + kAspects[next].second);
             }
         }
 

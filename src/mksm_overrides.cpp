@@ -32,6 +32,7 @@
 #include "menu_mouse.h"
 #include "button_map.h"
 #include "text_pack.h"
+#include "presence_state.h"
 #include "settings_live.h"
 #include "settings_file.h"
 #include "runtime/gs/gs_texture_replacements.h"
@@ -1898,8 +1899,24 @@ namespace
         float left, right, top, bottom;
         std::pair<float, float> anchor;
         std::chrono::steady_clock::time_point at;
+        bool stretch = false; // Ko-op's top bar: what lies in it is placed by topStretchX, each piece at its own x
     };
     std::vector<WideRegion> g_wideRegions;
+
+    // OpenShao's TopStretch for Ko-op's shared top bar: x' = c + k (x - c) + c (1 - k) clamp((x - c) / h), h the bar's
+    // half width (225 of 640). Beyond h a piece keeps its 4:3 size at its edge (as a side's pieces do); within, the bar
+    // stretches between them
+    float topStretchX(float k, float width, float px)
+    {
+        const float c = width * 0.5f, h = width * (225.0f / 640.0f);
+        return c + k * (px - c) + c * (1.0f - k) * std::clamp((px - c) / h, -1.0f, 1.0f);
+    }
+    // a piece inside the bar moved as a whole (text, a rectangle): its middle goes where the stretch puts it
+    std::pair<float, float> topStretchAnchor(float k, float width, float left, float right)
+    {
+        const float middle = (left + right) * 0.5f;
+        return {k, topStretchX(k, width, middle) - k * middle};
+    }
     // the strings the port queued lately (their centre and top): they keep their own anchor, not a dialog's they lie in
     // (the main menu's rows behind the Quit box)
     struct WidePortText
@@ -1928,21 +1945,22 @@ namespace
         return false;
     }
 
-    void noteWideRegion(float left, float right, float top, float bottom, std::pair<float, float> anchor)
+    void noteWideRegion(float left, float right, float top, float bottom, std::pair<float, float> anchor,
+                        bool stretch = false)
     {
         const auto now = std::chrono::steady_clock::now();
         for (WideRegion &region : g_wideRegions)
             if (std::fabs(region.left - left) < 1.0f && std::fabs(region.right - right) < 1.0f &&
                 std::fabs(region.top - top) < 1.0f && std::fabs(region.bottom - bottom) < 1.0f)
             {
-                region.anchor = anchor, region.at = now;
+                region.anchor = anchor, region.at = now, region.stretch = stretch;
                 return;
             }
         g_wideRegions.erase(std::remove_if(g_wideRegions.begin(), g_wideRegions.end(),
                                            [&](const WideRegion &r) { return now - r.at > std::chrono::milliseconds(200); }),
                             g_wideRegions.end());
         if (g_wideRegions.size() < 64u)
-            g_wideRegions.push_back({left, right, top, bottom, anchor, now});
+            g_wideRegions.push_back({left, right, top, bottom, anchor, now, stretch});
     }
 
     const WideRegion *wideRegionOf(float left, float right, float top, float bottom)
@@ -5987,7 +6005,7 @@ namespace
             g_textDrawSide != 0 && k != 1.0f
                 ? (g_textDrawSide < 0 ? std::pair<float, float>{k, 0.0f} : std::pair<float, float>{k, 640.0f * (1.0f - k)})
             : startScreenOpen() ? startScreenTextAnchor(k, left, right, top, glyphs)
-            : region          ? region->anchor
+            : region          ? (region->stretch && k != 1.0f ? topStretchAnchor(k, 640.0f, left, right) : region->anchor)
                               : wideAnchor(rdram, left, right, 640.0f);
         if (anchor.first == 1.0f)
             return;
@@ -6036,11 +6054,20 @@ namespace
             return soloHudSide(callback, middle, width);
         if (mode != 1u && mode != 2u)
             return 0;
-        if (mode == 1u && callback >= 0x00186D50u && callback < 0x00186F90u)
-            return kHudStretch; // Ko-op's shared top bar (pieces at 95, 244, 395, 545)
-        if (mode == 2u && callback >= 0x001872D0u && callback < 0x00187860u)
-            return -1; // Versus: player 1's bar
-        if (mode == 2u && callback >= 0x00187860u && callback < 0x00187E80u)
+        // Ko-op's shared top bar (its frame's pieces at 95, 244, 395, 545), with what is drawn in it: the health fill
+        // across both halves (75..566), the two blue bars (75..253, 388..566) and the portraits in the end circles
+        // (0x17C930 at 24..71, 0x17C998 at 568..615), all placed by the frame's own stretch so that they stay in it
+        if (mode == 1u && ((callback >= 0x00186D50u && callback < 0x00186F90u) || callback == 0x00188830u ||
+                           callback == 0x0018F410u || callback == 0x0018F4D0u ||
+                           (callback >= 0x0017C8C8u && callback <= 0x0017CA68u)))
+            return kHudStretch;
+        // Versus: each fighter's bar, its health fill (green: 0x188F18 at 72..290, 0x1893C0 at 351..569) and its blue
+        // bar (0x18B268 at 74..202, 0x18B3A0 at 439..567), which otherwise stayed in the 4:3 box, out of the frame
+        if (mode == 2u && ((callback >= 0x001872D0u && callback < 0x00187860u) || callback == 0x00188F18u ||
+                           callback == 0x0018B268u))
+            return -1; // player 1's
+        if (mode == 2u && ((callback >= 0x00187860u && callback < 0x00187E80u) || callback == 0x001893C0u ||
+                           callback == 0x0018B3A0u))
             return 1; // player 2's
         // a player's pieces (the corner pieces of one-player play, Ko-op's bar fills and names): by their side
         const bool corner = soloHudSide(callback, width * 0.5f, width) != 0 || callback == 0x00188830u ||
@@ -6173,7 +6200,7 @@ namespace
             const float height = static_cast<float>(static_cast<int32_t>(readU32(rdram, kScreenWidthAddress + 4u)));
             const float half = height > 300.0f ? height * 0.25f : height > 0.0f ? height * 0.5f : 112.0f; // a field's half
             const float textTop = (top - 2048.0f + half) * 2.0f + 16.0f, textBottom = (bottom - 2048.0f + half) * 2.0f + 16.0f;
-            noteWideRegion(left - 8.0f, right + 8.0f, textTop - 28.0f, textBottom + 28.0f, anchor);
+            noteWideRegion(left - 8.0f, right + 8.0f, textTop - 28.0f, textBottom + 28.0f, anchor, hudStretch);
             traceWide("hud-region", static_cast<uint32_t>(side), static_cast<uint32_t>(g_wideRegions.size()), 0u, left - 8.0f, right + 8.0f, textTop - 28.0f, textBottom + 28.0f);
         }
         else if (right - left >= width * 0.95f)
@@ -6235,9 +6262,7 @@ namespace
                 return startScreenX(k, px);
             if (hudStretch)
             {
-                // OpenShao's TopStretch: x' = c + k (x - c) + c (1 - k) clamp((x - c) / h), h the bar's half width
-                const float c = width * 0.5f, h = width * (225.0f / 640.0f);
-                return c + k * (px - c) + c * (1.0f - k) * std::clamp((px - c) / h, -1.0f, 1.0f);
+                return topStretchX(k, width, px);
             }
             if (!twoSided)
                 return px * anchor.first + anchor.second;
@@ -6322,6 +6347,13 @@ namespace
         const std::pair<float, float> anchor = region ? region->anchor : wideAnchor(rdram, std::min(x0, x1), std::max(x0, x1));
         if (anchor.first == 1.0f)
             return;
+        if (region && region->stretch)
+        {
+            // each end where the bar's stretch puts it (a health fill keeps its share of the bar)
+            ctx->r[4] = _mm_set_epi64x(0, static_cast<int64_t>(std::lround(topStretchX(anchor.first, screenWidth, x0))));
+            ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>(std::lround(topStretchX(anchor.first, screenWidth, x1))));
+            return;
+        }
         ctx->r[4] = _mm_set_epi64x(0, static_cast<int64_t>(std::lround(x0 * anchor.first + anchor.second)));
         ctx->r[6] = _mm_set_epi64x(0, static_cast<int64_t>(std::lround(x1 * anchor.first + anchor.second)));
     }
@@ -6721,8 +6753,58 @@ namespace
         return text;
     }
 
+    // Discord's Rich Presence (presence_state.h, z_discord_presence.cpp), read with the room while the presence runs:
+    // the front end runs while *0x52B01C is 1 (its loop 0x141648, state 8 of the game state machine 0x5E12C8, calls
+    // 0x129148 while it is; set by 0x378328, cleared when a start callback leaves the screen stack); the heroes are the
+    // record's +0xCC (player 1) and +0xD0 (player 2) character ids (the start callbacks 0x131028, 0x12FDF0, 0x12FED8
+    // write them; in one-player play +0xD0 is the unseen monk), named by the game text 0x67C + id; paused is a menu of
+    // play drawn in the last 250 ms. Map 0 is also the value before any room loads: play only after the front end.
+    constexpr uint32_t kFrontEndRunning = 0x0052B01Cu;
+    void presenceWatch(uint8_t *rdram, uint32_t map, uint32_t preferences, uint32_t mode, bool &seenFrontEnd)
+    {
+        if (!mksm_presence::store().active())
+            return;
+        const bool frontEnd = readU32(rdram, kFrontEndRunning) == 1u;
+        seenFrontEnd = seenFrontEnd || frontEnd;
+        // the front end's flag drops before the room is in: the map is still the one before (map 0 at the first
+        // start) for a few seconds, so the menus stay until the map changes, or 8 s (a Continue into the same map)
+        static uint32_t frontEndMap = 0xFFFFFFFFu;
+        static bool wasFrontEnd = false;
+        static std::chrono::steady_clock::time_point leftFrontEnd;
+        const auto now = std::chrono::steady_clock::now();
+        if (frontEnd)
+            frontEndMap = map;
+        else if (wasFrontEnd)
+            leftFrontEnd = now;
+        wasFrontEnd = frontEnd;
+        const bool loading =
+            !frontEnd && seenFrontEnd && map == frontEndMap && now - leftFrontEnd < std::chrono::seconds(8);
+        std::string area, hero1, hero2;
+        if (map < 256u)
+        {
+            const uint32_t record = readU32(rdram, kRoomTable + 4u * map);
+            if (record >= 0x00100000u && record < 0x02000000u)
+                area = mksm_presence::areaOfRoom(guestString(rdram, readU32(rdram, record + 0x1Cu)));
+        }
+        const auto hero = [&](uint32_t offset)
+        {
+            const uint32_t id = readU32(rdram, preferences + offset);
+            return id < 256u ? mksm_presence::titleCase(mksm_presence::fromGameText(gameText(rdram, kCharacterNames + id)))
+                              : std::string();
+        };
+        const bool recordValid = preferences >= 0x00100000u && preferences < 0x02000000u;
+        if (recordValid)
+            hero1 = hero(0xCCu);
+        if (recordValid && mode != 0u)
+            hero2 = hero(0xD0u);
+        mksm_presence::store().setWatched(frontEnd || !seenFrontEnd || loading, map, area,
+                                          mode <= 3u ? static_cast<mksm_presence::Mode>(mode) : mksm_presence::Mode::Story,
+                                          hero1, hero2, !frontEnd && menuOpen());
+    }
+
     void roomTraceLoop(PS2Runtime *runtime, bool log)
     {
+        bool seenFrontEnd = false; // the presence: the front end was seen once
         const auto start = std::chrono::steady_clock::now();
         uint32_t last = 0xFFFFFFFFu;
         uint32_t lastMode = 0xFFFFFFFFu;
@@ -6759,6 +6841,7 @@ namespace
                                  name.empty() ? "-" : name.c_str());
                 }
             }
+            presenceWatch(runtime->memory().getRDRAM(), map, preferences, mode, seenFrontEnd);
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }
@@ -8555,7 +8638,7 @@ namespace
         constexpr uint32_t kNextRoom = 0x00642AB0u, kEntryPoint = 0x004D8EF8u;
         constexpr uint32_t kPendingRoom = 0x004D8EF4u, kRoomRequest = 0x004D8EECu;
         constexpr uint32_t kFirstArena = 161u, kLastArena = 190u;
-        constexpr uint32_t kArenas[] = {161u, 162u, 163u, 164u, 165u, 166u, 187u, 191u, 190u};
+        constexpr const auto &kArenas = mksm_presence::kSurvivalRooms; // the nine levels, the presence's list too
         bool g_session = false;
         bool isArena(uint32_t room)
         {
@@ -8849,6 +8932,7 @@ namespace
             std::memcpy(g_angles, g_startAngles, sizeof g_angles);
             g_fov = g_startFov > 1.0f ? g_startFov : 700.0f;
             g_photo = true;
+            mksm_presence::store().setPhoto(true); // Discord's Rich Presence
             g_hint = true;
             g_shotDelay = -1;
             g_shotAsked = 0;
@@ -8865,6 +8949,7 @@ namespace
         {
             writeCamera(rdram, g_startEye, g_startAngles, g_startFov);
             g_photo = false;
+            mksm_presence::store().setPhoto(false);
             g_shotDelay = -1;
             g_cursorBack = 2;
             applyLook();
@@ -9294,6 +9379,7 @@ namespace
         ps2_bringup::setCodeRange(kGameCodeStart, kGameCodeEnd);
         ps2_bringup::install(runtime); // PS2X_TRACE_CALLS, PS2X_TRACE_WATCH, PS2X_PROFILE
         startDisplayTrace(runtime);
+        mksm_presence::startDiscordPresence(); // Discord's Rich Presence (z_discord_presence.cpp), fed by the room watcher
         startRoomTrace(runtime);
         startThreadWatch(runtime);
         if (const char *v = std::getenv("MKSM_MEM_GUARD"); v && std::strcmp(v, "1") == 0)

@@ -358,8 +358,26 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   of its own, nothing happens when Discord is not running), from a host thread, never from the game thread. Needs a
   Discord application (its ID, name and icon come from the Discord developer portal).
   - [ ] **First, simple:** "Playing Mortal Kombat: Shaolin Monks" with the game's icon and the time played, set once at start.
+    Written (`src/z_discord_presence.cpp` on the toolkit's `runtime/ps2_discord_rpc.h`, started by
+    `MKSM_DISCORD_APP_ID`); never seen in Discord: the application does not exist yet.
   - [ ] **Later, detailed:** the area and room being played (the room manager at 0x5E32C0 holds the current map; the room table at 0x4E1260 has its name, as Map Select shows it), the fighter, the mode (Story, Ko-op, Versus,
     Survival); updated a few times a minute at most; a switch in the settings menu.
+    Written 2026-12-17 by an agent, then merged, reviewed and run (docs/MKSM.md, "Discord Rich Presence, detailed"):
+    - [x] the toolkit's client: a small image, `Client::update()` from any thread, at most one activity every 15 s
+      (the newest), the current one again after a reconnect, READY waited for with a time limit (toolkit
+      `dfbdc71`; its tests pass, the fake Discord now also on Windows).
+    - [x] the wording, `src/presence_state.h` (`presenceText`): "In the menus"; the area and "Kung Lao - Story",
+      "Liu Kang & Kung Lao - Ko-op", "Scorpion vs Sub-Zero - Versus", "Kung Lao - Practice"; "Survival - Level 3"
+      (by the room, 161..190); "(paused)"; "Photo Mode"; tested by `tools/tests/presence_test.cpp`.
+    - [x] what the game is doing, read by the room watcher: the front end (`*0x52B01C == 1`), the heroes (the
+      record's `+0xCC`, `+0xD0`, names in title case), the mode word, paused (a menu of play), Photo Mode; a state
+      shown once it has held 3 s, the menus kept while the first room loads. Seen with `MKSM_TRACE_DISCORD=1`:
+      menus, "Wu Shi | Kung Lao - Story", Photo Mode, "(paused)", "Liu Kang & Kung Lao - Ko-op".
+    - [x] the setting `discord.presence` (`MKSM_DISCORD`, on by default) and the launcher's row "Discord Rich
+      Presence" on the Game page.
+    - [ ] the application: its id in `kDiscordAppId` (`src/z_discord_presence.cpp`, empty now: the owner is
+      creating it), its Rich Presence assets `logo` and, for the small images (`kDiscordSmallImages`), `story`,
+      `koop`, `versus`, `survival`; then a run with Discord open.
 - [x] ~~**Launcher with "Add to Steam"**~~ (added 2026-12-09, the user's request) - done (2026-12-11): the launcher's
   Steam page adds "Mortal Kombat: Shaolin Monks" to the signed-in account with pictures made from the HD pack,
   closing and reopening Steam when it runs; tried by the user on their library (docs/MKSM.md). The description below

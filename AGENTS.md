@@ -11,7 +11,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
 |---|---|
 | `ps2x-toolkit/` | the recompiler and runtime, submodule from [joaodvalexandre/ps2x-toolkit](https://github.com/joaodvalexandre/ps2x-toolkit) (private), at the commit this repository records for it (`scripts/common.ps1` reads it, `$ToolkitCommit`); its own tests in `ps2xTest`, `ps2xIOP/tests` and `ps2xVuTranslator` (`scripts\build.cmd -Tests` runs them) |
 | `config/recomp.toml` | the recompiler configuration for `SLES_535.24` (`@ELF@`, `@MAP@`, `@OUT@` are filled by the build) |
-| `src/` | the game override module, copied next to the generated code: `mksm_overrides.cpp` (bindings, replacements, diagnostics), `vu1_runtime.cpp` (runs the translated VU1 programs), `vu0_runtime.cpp` (the translated VU0 microprograms), `trace_gs_dump.cpp` (`MKSM_GS_DUMP`), `z_discord_presence.cpp` (`MKSM_DISCORD_APP_ID`), `z_settings.cpp` (`settings.ini`), `z_settings_menu.cpp`
+| `src/` | the game override module, copied next to the generated code: `mksm_overrides.cpp` (bindings, replacements, diagnostics), `vu1_runtime.cpp` (runs the translated VU1 programs), `vu0_runtime.cpp` (the translated VU0 microprograms), `trace_gs_dump.cpp` (`MKSM_GS_DUMP`), `z_discord_presence.cpp` (Discord's Rich Presence, fed by `presence_state.h`, its wording tested by `tools/tests/presence_test.cpp`), `z_settings.cpp` (`settings.ini`), `z_settings_menu.cpp`
   (the F2 overlay menu). The runner compiles the folder in unity batches in name order: give a new file a name that sorts after `sub_*`, or every batch shifts and the whole game recompiles |
 | `scripts/` | `build.cmd` (everything), `run.cmd` (run with a time limit) |
 | `game/` | the extracted PAL disc (git-ignored): `SLES_535.24`, `SYSTEM.CNF`, `IOP\`, the data files |
@@ -163,8 +163,10 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at
-   their side, the shared top bar `0x186D50` stretched from both edges, OpenShao's TopStretch) and in Versus (each
-   fighter's bar at its side); the tutorial band of the message manager (`0x196AA0`) reaches from the left edge to its
+   their side, the shared top bar `0x186D50` stretched from both edges, OpenShao's TopStretch, with everything drawn
+   in it: the health fill, the blue bars, the portraits and the names) and in Versus (each fighter's bar, health fill
+   and blue bar at its side); `MKSM_ASPECT_STEP=<seconds>` (a test switch) steps the aspect ratio on a timer as the
+   debug key F4 does; the tutorial band of the message manager (`0x196AA0`) reaches from the left edge to its
    portrait's panel, which keeps the right edge, and its text keeps the left edge; and their text too, tagged when a HUD widget queues it
    (the bar `0x1882B8`, the OSD widgets `0x170AA8`..`0x173D68`); the message manager's text in the bottom right corner (the
    "Activate" prompt) keeps the right edge (`MKSM_TRACE_FONT_QUEUE=1` logs each string queued with its callers, producer,
@@ -181,7 +183,13 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0`, `MKSM_DIFFICULTIES=0`, `MKSM_SURVIVAL=0`, `MKSM_PHOTO_MODE=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
    games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
-   `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence. Diagnostics from the cloud
+   Discord's Rich Presence (`discord.presence`, `MKSM_DISCORD=0` off, the launcher's "Discord Rich Presence" row): "In
+   the menus", or the area, the heroes and the mode ("Wu Shi", "Kung Lao - Story"; "Survival - Level 3"; paused,
+   Photo Mode), from the room watcher (`src/presence_state.h`), sent by the toolkit's `ps2_discord_rpc.h` at most once
+   every 15 s; the application id is `kDiscordAppId` in `src/z_discord_presence.cpp` (empty until the Discord
+   application exists: nothing starts), `MKSM_DISCORD_APP_ID=<id>` overrides it, `MKSM_DISCORD_LARGE_IMAGE=<key>`
+   (default `logo`), `MKSM_DISCORD_SMALL_IMAGES=1` the per-mode small images, `MKSM_TRACE_DISCORD=1` logs each
+   activity (`[mksm-discord]`, also without an id). Diagnostics from the cloud
    runs: `PS2X_TRACE_GUEST_WRITES=1` (what wrote near a bad branch target), `PS2X_TRACE_EE_TRANSFERS=1`
    (the EE's thread-switch unwinds a second).
    The routes to the places tests need are kept in `tools/pad_routes.txt` (`tools/pad_route.py`); add a route there

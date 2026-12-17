@@ -4475,3 +4475,89 @@ to`) and closed the page onto the PC Settings row, Right then Triangle restored 
 "Cancel", "Default", "Accept" with the keyboard's keycaps; a pointer click on Aspect Ratio pressed Right
 (`[mksm-mouse] ... pressed right`, 4:3 -> 16:10). On the pause menu's PC page a click on Scaling stepped it to Sharp
 with the page open. Not checked: the game's Audio and Gameplay pages with a click, a gamepad by hand.
+
+## 2026-12-17 (Windows): Discord Rich Presence, detailed
+
+Written by an agent beside the main session's runs: **nothing was built or run in the game**. Checked only with
+standalone builds (MSVC, headers only): the toolkit's Discord client tests and `tools/tests/presence_test.cpp`.
+
+- **The toolkit's client** (`runtime/ps2_discord_rpc.h`, branch `discord-presence` of ps2x-toolkit, not yet the
+  recorded commit here): `Activity` gains `smallImage` and `smallText`; `Client::update(activity)` from any thread,
+  sent by the client's own thread at most once every 15 s on a connection (Discord takes about 5 in 20 s), the newest
+  after the wait, an equal one ignored, the current one again after a reconnect. The client's thread is the only one
+  that reads or writes the connection: on Windows the pipe is opened without overlapped I/O, so a write from another
+  thread would wait behind a blocked read; it polls for what Discord sent (`PeekNamedPipe`, `poll()`) every 200 ms
+  between its waits. Its tests' fake Discord now also runs on Windows (a named pipe), so the connection cases run
+  there too: 9/9 (handshake, pong, silent stop, an update sent, two quick updates sending only the newest after the
+  interval).
+- **What the game is doing** (`src/presence_state.h`, a mutex-guarded state with a version): the room watcher's host
+  thread (every 100 ms, only while the presence runs) reads:
+  - the front end: `*0x52B01C == 1` while the front end's loop runs (state 8 of the game state machine `0x5E12C8`,
+    update `0x141648`: `while (*0x52B01C == 1) 0x129148()`; set by `0x378328`, cleared by the screen stack when a
+    start callback leaves it). The machine's current state is also at `0x5E12C8 + 0x688` (`0x37AC10`), not used. The
+    room manager's map is 0 both for Tombs - Map 1 and before any room loads, so play is reported only after the
+    front end was seen once.
+  - the heroes: the record `*0x4D8E70` (the save slot structure) keeps player 1's character id at `+0xCC` and player
+    2's at `+0xD0`, written by the start callbacks `0x131028` (One Player), `0x12FDF0` (Ko-op), `0x12FED8` (Versus);
+    in one-player play `0x1D4320` puts the unseen monk in `+0xD0`, so only `+0xCC` is read there. Names: game text
+    `0x67C` (1660) + id, as the Load Game list names a saved game's player. In play the actors' type half words
+    (player 1 `0x5E8C4E`, actor `0x5E6E40 + 0x1E0E`; player 2 `0x5EC00E`), written from the record by `0x2F6E68` in
+    the hero setup `0x1CF0E0`, would be a cross-check: not used.
+  - the mode word (`+0x88`: Story, Ko-op, Versus, Practice), the area (the room's name without " - Map NN"),
+    Survival by the room (161, 162, 163, 164, 165, 166, 187, 191, 190: levels 1 to 9), paused (a menu of play drawn
+    in the last 250 ms, `menuOpen()`), and Photo Mode (its enter and leave).
+- **The wording** (`presenceText`, tested): "In the menus"; details the area, state "Kung Lao - Story", "Liu Kang &
+  Kung Lao - Ko-op", "Scorpion vs Sub-Zero - Versus", "Kung Lao - Practice"; in Survival details the heroes and state
+  "Survival - Level 3"; " (paused)" added; "Photo Mode" instead while it is on. Large image `logo` with the text
+  "MKSM"; small images `story`, `koop`, `versus`, `survival` only with `kDiscordSmallImages` or
+  `MKSM_DISCORD_SMALL_IMAGES=1`.
+- **The presence** (`src/z_discord_presence.cpp`): started by the override module's install, after `settings.ini`
+  was read (before, a global constructor started it, which could run before the settings loader); looks at the state
+  every second and hands a changed activity to the client. `discord.presence` (`MKSM_DISCORD`, default 1; the
+  launcher's "Discord Rich Presence" row on the Game page). The application id `kDiscordAppId` is empty until the
+  owner creates the Discord application: nothing starts without `MKSM_DISCORD_APP_ID`. `MKSM_TRACE_DISCORD=1` logs
+  each activity (`[mksm-discord] details | state | small image`), also without an id: a run with it shows the wording
+  without Discord. A standalone run of the presence with a scripted state logged "In the menus", "Wu Shi | Kung Lao -
+  Story", "(paused)", "Photo Mode" and "Liu Kang & Kung Lao | Survival - Level 3".
+- **Not verified**: none of the addresses above in a run (the front end flag, the record's ids after a Load Game or
+  Continue, the names' text), the build of the game and the launcher with these changes, and Discord showing it.
+  Next: a run with `MKSM_TRACE_DISCORD=1` through the routes `continue` (Story), Ko-op, Versus, Survival and Photo
+  Mode; then the application's id and assets, and a run with Discord open.
+
+Merged into the build tree later the same day (toolkit `dfbdc71` on master, the game's commit with it). The review
+(read-only, a second agent) found no blocking bug; fixed from it: a state is handed to Discord only once it has held
+3 s (Discord takes one activity per 15 s, so a pause menu open for a second showed "(paused)" for 15 s); after the
+front end the menus stay until the map changes or 8 s pass (the room manager still held map 0, "Tombs", while the
+first room loaded); the client waits for READY by polling with a 10 s limit, so that quitting never waits behind a
+read Discord does not answer; Survival's arena list is one list (`survival::kArenas` is
+`mksm_presence::kSurvivalRooms`); the launcher's Restore defaults on the Game page covers all its rows. The hero names
+are the game's capitals, written in title case ("Kung Lao", "Sub-Zero"). `tools/tests/settings_ini_test.cpp` failed 3
+checks since the hidden settings: it now expects them absent from the file at their defaults. Built with `-Tests`
+(toolkit 613 passed, launcher 425), the standalone tests pass (settings 373, presence 58, menu mouse 173). Run without
+an application id, `MKSM_TRACE_DISCORD=1`: Continue then the pause menu and Photo Mode logged "In the menus", "Wu Shi |
+Kung Lao - Story", "Wu Shi | Photo Mode", "... (paused)", "... Story"; a Ko-op new game "Wu Shi | Liu Kang & Kung Lao -
+Ko-op". Not seen in Discord yet: the application's id and assets are the owner's.
+
+## 2026-12-17: the Ko-op and Versus HUD at wide aspects
+
+The user: the Ko-op top bar "doesn't look good" at 16:9, and the Versus HUD to review. Traced with `MKSM_TRACE_WIDE=1`
+(the Start menu brings Ko-op's HUD up; a Versus fight by main menu, three Downs, Cross, both players' Cross):
+
+- **Ko-op**: the frame (`0x186D50`) was stretched from both edges (OpenShao's TopStretch), but what is drawn in it is
+  drawn by other callbacks, placed by other rules: the health fill `0x188830` (75..566, one piece across both halves)
+  counted as one side's piece and moved right whole, so the green began after Liu Kang's name; the portraits
+  `0x17C930` (24..71) and `0x17C998` (568..615) fell to the list rules and stood far inside the circles; the names and
+  experience followed a region squeezed to the middle. Now the fill, the blue bars `0x18F410`/`0x18F4D0` and the
+  portraits are placed by the frame's stretch too (`topStretchX`; beyond the bar's middle 450 pixels it is the side's
+  rigid move, so the circles and portraits keep their 4:3 size at the edges), and the text and rectangles in a region
+  of the bar are moved to where the stretch puts their middle (`WideRegion::stretch`).
+- **Versus**: the frames (`0x1872D0`.., `0x187860`..) kept their sides, but the health fills `0x188F18`/`0x1893C0` and
+  the blue bars `0x18B268`/`0x18B3A0` stayed in the 4:3 box and stuck out of the frames toward the timer; they are now
+  on their player's side.
+- `MKSM_ASPECT_STEP=<seconds>`: the debug key F4's step through the aspect ratios (`stepAspect` in
+  `z_settings_menu.cpp`, saved to settings.ini) made on a timer, for pad-script runs (a script cannot press F4).
+
+Verified in pictures (window maximized): Ko-op at 4:3 (the reference), 16:9, 16:10 and 21:9: the bar from edge to
+edge, green from circle to circle, portraits in the circles, names and experience beside them; Versus at 16:9, 16:10
+and 21:9: fills and blue bars inside their frames, the timer in the middle. One-player play is unchanged (its rules
+were not touched).

@@ -486,6 +486,9 @@ namespace
                              : "While a room loads and the picture stands still, the game runs its frames faster, so "
                                "the load takes a second or two instead of four to six.",
                  !classicOn());
+        onOffRow("Discord Rich Presence", "discord.presence",
+                 "While the Discord app runs on this PC, your Discord profile shows what you are playing: the menus, or "
+                 "the area, the heroes and the mode, and the time played. Nothing is sent anywhere else.");
         ImGui::Spacing();
         heading("Enhancements");
         onOffRow("Cinematic Bars", "enhancements.cinematic_bars",
@@ -520,7 +523,10 @@ namespace
         onOffRow("Reopen when the game closes", "launcher.reopen_after_game",
                  "The launcher comes back when the game closes, also when Steam started the game.");
         if (restoreButton())
-            restoreDefaults({"game.language", "game.classic", "launcher.close_on_play", "launcher.reopen_after_game"});
+            restoreDefaults({"game.language", "game.scorpion_unfiltered", "game.difficulties", "game.survival",
+                             "game.photo_mode", "game.load_turbo", "discord.presence", "enhancements.cinematic_bars",
+                             "enhancements.camera_hold", "enhancements.camera_speed", "enhancements.camera_smoothing",
+                             "game.classic", "launcher.close_on_play", "launcher.reopen_after_game"});
     }
 
     // ---- controls: the keys and gamepad buttons of each of the game's actions (control_actions.h) -------------------
