@@ -4561,3 +4561,29 @@ Verified in pictures (window maximized): Ko-op at 4:3 (the reference), 16:9, 16:
 edge, green from circle to circle, portraits in the circles, names and experience beside them; Versus at 16:9, 16:10
 and 21:9: fills and blue bars inside their frames, the timer in the middle. One-player play is unchanged (its rules
 were not touched).
+
+## 2026-12-17 (Windows): the presence's wording redone, the level names, the boss being fought
+
+Asked by the user: the game's name (Discord's own line), the characters, the level, the boss while it is fought; no
+mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 1 - 0 Sub-Zero".
+
+- **The level.** The room table's names are not the levels: "Wu Shi - Map 01..07" (rooms `0x60..0x66`) are Goro's
+  Lair, on Shang Tsung's island. The Load Game list's Level column (`0x12E528`, `mapAreaText` here) groups the rooms
+  by ranges; `mksm_presence::levelOfRoom` uses the same ranges with the game's own level names (game text 52..61, as
+  the Outworld map's level list): Soul Tombs `0x00..0x1E`, Wasteland `0x20..0x30`, Foundry `0x40..0x4A`, Goro's Lair
+  `0x60..0x66`, Wu-Shi Academy `0x67..0x73`, Living Forest `0x80..0x93`, Netherrealm `0xA0`, Evil Monastery
+  `0xC0..0xC7` (the Load Game list says "Monastery", text 54). Other rooms keep the room table's name (the Versus
+  arenas, "Rooftops"); Survival's arenas are "Survival - Level n".
+- **The boss** (a read-only agent's reading of the boss health bar, then a run): the bar `0x189A80` (layout table
+  `0x4C00E8`) asks its finder `0x189910` each frame: of the character records (20 of `0x33C0` bytes from `0x5E3A80`;
+  1 and 2 the players), the first of 1..13 shown (`+0x70` 0), not swapped out (`+0x276A` 0), with a type (`+0x1E0E`)
+  in the list at `0x1899A4` (0x1E Orochi Hellbeast, 0x24 Oni Warlord, 0x34 Scorpion, 0x36 Kano, 0x37 Inferno
+  Scorpion, 0x38 Baraka, 0x39 Goro, 0x3A Kintaro, 0x3B Reptile, 0x3E Shang Tsung, 0x40 Shao Kahn, 0x44 Ermac, 0x45
+  Sub-Zero, 0x47 Johnny Cage); none while the script command "inbossbattle" (`*0x4D8E88`, cleared at a room load)
+  is set. Health: the actor `*(rec + 0x210)`, `+0x398` now, `+0x3A0` its top; the bar hides with the HUD
+  (`*0x4BBDC8` 0, the cameras and cutscenes) and until the first hit (health at its top). `bossInFight` polls the
+  same (records 3..13, alive, HUD on, hit once or "inbossbattle" set), in Story and Ko-op, named by text `0x67C` +
+  type. Run with Discord open (Map Select to Wasteland Map 13): "Kung Lao | Wasteland", then from the first hit
+  "Wasteland - Fighting Sub-Zero", seen in the user's Discord profile; the player's death ended it ("Wasteland").
+  Not seen: a won fight (a beaten boss is inferred to be dead or hidden, not traced).
+- Presence tests: 60 checks.

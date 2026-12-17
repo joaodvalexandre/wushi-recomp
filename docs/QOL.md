@@ -366,9 +366,12 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
     - [x] the toolkit's client: a small image, `Client::update()` from any thread, at most one activity every 15 s
       (the newest), the current one again after a reconnect, READY waited for with a time limit (toolkit
       `dfbdc71`; its tests pass, the fake Discord now also on Windows).
-    - [x] the wording, `src/presence_state.h` (`presenceText`): "In the menus"; the area and "Kung Lao - Story",
-      "Liu Kang & Kung Lao - Ko-op", "Scorpion vs Sub-Zero - Versus", "Kung Lao - Practice"; "Survival - Level 3"
-      (by the room, 161..190); "(paused)"; "Photo Mode"; tested by `tools/tests/presence_test.cpp`.
+    - [x] the wording, `src/presence_state.h` (`presenceText`), redone with the user on 2026-12-17: the game's name
+      (the application's), the characters ("Kung Lao"; Ko-op "Liu Kang & Kung Lao", player one first; Versus
+      "Scorpion 1 - 0 Sub-Zero"), the level by the room as the Load Game list groups them ("Goro's Lair",
+      "Wu-Shi Academy", ..., the arenas by name, "Survival - Level 3"); the boss while its fight is on
+      ("Wasteland - Fighting Sub-Zero", from the first hit, as the game's boss bar); no mode, no pause, no Photo
+      Mode; tested by `tools/tests/presence_test.cpp`. Seen in the user's Discord profile, the boss line too.
     - [x] what the game is doing, read by the room watcher: the front end (`*0x52B01C == 1`), the heroes (the
       record's `+0xCC`, `+0xD0`, names in title case), the mode word, paused (a menu of play), Photo Mode; a state
       shown once it has held 3 s, the menus kept while the first room loads. Seen with `MKSM_TRACE_DISCORD=1`:

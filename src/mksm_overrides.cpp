@@ -6757,9 +6757,43 @@ namespace
     // the front end runs while *0x52B01C is 1 (its loop 0x141648, state 8 of the game state machine 0x5E12C8, calls
     // 0x129148 while it is; set by 0x378328, cleared when a start callback leaves the screen stack); the heroes are the
     // record's +0xCC (player 1) and +0xD0 (player 2) character ids (the start callbacks 0x131028, 0x12FDF0, 0x12FED8
-    // write them; in one-player play +0xD0 is the unseen monk), named by the game text 0x67C + id; paused is a menu of
-    // play drawn in the last 250 ms. Map 0 is also the value before any room loads: play only after the front end.
+    // write them; in one-player play +0xD0 is the unseen monk), named by the game text 0x67C + id; the level by the
+    // room (mksm_presence::levelOfRoom), else the room table's name. Map 0 is also the value before any room loads: play only after the front end.
     constexpr uint32_t kFrontEndRunning = 0x0052B01Cu;
+
+    // The boss being fought, by the game's own test (the boss health bar 0x189A80 and its finder 0x189910): the
+    // character records (20 of 0x33C0 bytes from 0x5E3A80; 1 and 2 the players, so 3..13 here) for one shown (+0x70
+    // 0), not swapped out (+0x276A 0), of a boss type (+0x1E0E, the finder's list at 0x1899A4), whose actor (+0x210)
+    // is alive (health +0x398 above 0); the HUD on (*0x4BBDC8, off in the cameras and cutscenes); and the fight begun:
+    // hit once (health under its top, +0x3A0, as the bar shows) or a script's "inbossbattle" (*0x4D8E88). Named by the
+    // game text 0x67C + type. Empty when there is none (a beaten boss is dead or hidden).
+    std::string bossInFight(uint8_t *rdram)
+    {
+        static constexpr uint16_t kBossTypes[] = {0x1E, 0x24, 0x34, 0x36, 0x37, 0x38, 0x39,
+                                                  0x3A, 0x3B, 0x3E, 0x40, 0x44, 0x45, 0x47};
+        if (readU32(rdram, 0x004BBDC8u) == 0u)
+            return {};
+        const bool scripted = readU32(rdram, 0x004D8E88u) != 0u;
+        for (uint32_t i = 3u; i <= 13u; ++i)
+        {
+            const uint32_t rec = 0x005E3A80u + i * 0x33C0u;
+            if (rdram[rec + 0x70u] != 0u || rdram[rec + 0x276Au] != 0u)
+                continue;
+            uint16_t type = 0;
+            std::memcpy(&type, rdram + rec + 0x1E0Eu, sizeof(type));
+            if (std::find(std::begin(kBossTypes), std::end(kBossTypes), type) == std::end(kBossTypes))
+                continue;
+            const uint32_t actor = readU32(rdram, rec + 0x210u);
+            if (actor < 0x00100000u || actor >= 0x02000000u)
+                continue;
+            const int32_t health = static_cast<int32_t>(readU32(rdram, actor + 0x398u));
+            const int32_t top = static_cast<int32_t>(readU32(rdram, actor + 0x3A0u));
+            if (health <= 0 || (!scripted && health >= top))
+                continue;
+            return mksm_presence::titleCase(mksm_presence::fromGameText(gameText(rdram, kCharacterNames + type)));
+        }
+        return {};
+    }
     void presenceWatch(uint8_t *rdram, uint32_t map, uint32_t preferences, uint32_t mode, bool &seenFrontEnd)
     {
         if (!mksm_presence::store().active())
@@ -6783,8 +6817,9 @@ namespace
         if (map < 256u)
         {
             const uint32_t record = readU32(rdram, kRoomTable + 4u * map);
-            if (record >= 0x00100000u && record < 0x02000000u)
-                area = mksm_presence::areaOfRoom(guestString(rdram, readU32(rdram, record + 0x1Cu)));
+            area = mksm_presence::levelOfRoom(map);
+            if (area.empty() && record >= 0x00100000u && record < 0x02000000u)
+                area = mksm_presence::placeOfRoom(guestString(rdram, readU32(rdram, record + 0x1Cu)));
         }
         const auto hero = [&](uint32_t offset)
         {
@@ -6797,9 +6832,23 @@ namespace
             hero1 = hero(0xCCu);
         if (recordValid && mode != 0u)
             hero2 = hero(0xD0u);
+        // Versus' score: the rounds won, in the record *0x4D8E1C (0x1DB120), +0x0C for the fighter whose player field
+        // (+0x68) is 1 and +0x10 for the other, as the HUD's win rings read them (0x18ECB8)
+        int wins1 = -1, wins2 = -1;
+        if (mode == 2u)
+        {
+            const uint32_t rounds = readU32(rdram, 0x004D8E1Cu);
+            if (rounds >= 0x00100000u && rounds < 0x02000000u)
+            {
+                const uint32_t a = readU32(rdram, rounds + 0x0Cu), b = readU32(rdram, rounds + 0x10u);
+                if (a < 10u && b < 10u)
+                    wins1 = static_cast<int>(a), wins2 = static_cast<int>(b);
+            }
+        }
+        const std::string boss = mode <= 1u && !frontEnd ? bossInFight(rdram) : std::string();
         mksm_presence::store().setWatched(frontEnd || !seenFrontEnd || loading, map, area,
                                           mode <= 3u ? static_cast<mksm_presence::Mode>(mode) : mksm_presence::Mode::Story,
-                                          hero1, hero2, !frontEnd && menuOpen());
+                                          hero1, hero2, wins1, wins2, boss);
     }
 
     void roomTraceLoop(PS2Runtime *runtime, bool log)
@@ -8932,7 +8981,6 @@ namespace
             std::memcpy(g_angles, g_startAngles, sizeof g_angles);
             g_fov = g_startFov > 1.0f ? g_startFov : 700.0f;
             g_photo = true;
-            mksm_presence::store().setPhoto(true); // Discord's Rich Presence
             g_hint = true;
             g_shotDelay = -1;
             g_shotAsked = 0;
@@ -8949,7 +8997,6 @@ namespace
         {
             writeCamera(rdram, g_startEye, g_startAngles, g_startFov);
             g_photo = false;
-            mksm_presence::store().setPhoto(false);
             g_shotDelay = -1;
             g_cursorBack = 2;
             applyLook();

@@ -184,12 +184,15 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
    Discord's Rich Presence (`discord.presence`, `MKSM_DISCORD=0` off, the launcher's "Discord Rich Presence" row): "In
-   the menus", or the area, the heroes and the mode ("Wu Shi", "Kung Lao - Story"; "Survival - Level 3"; paused,
-   Photo Mode), from the room watcher (`src/presence_state.h`), sent by the toolkit's `ps2_discord_rpc.h` at most once
-   every 15 s; the application id is `kDiscordAppId` in `src/z_discord_presence.cpp` (empty until the Discord
-   application exists: nothing starts), `MKSM_DISCORD_APP_ID=<id>` overrides it, `MKSM_DISCORD_LARGE_IMAGE=<key>`
-   (default `logo`), `MKSM_DISCORD_SMALL_IMAGES=1` the per-mode small images, `MKSM_TRACE_DISCORD=1` logs each
-   activity (`[mksm-discord]`, also without an id). Diagnostics from the cloud
+   the menus", or the characters and the level ("Kung Lao", "Wu-Shi Academy"; "Liu Kang & Kung Lao", player one
+   first; "Scorpion 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"; "Wasteland - Fighting Sub-Zero" while a boss fight
+   is on, by the game's own boss bar test), no mode and no pause, from the room watcher
+   (`src/presence_state.h`: the level by the room, as the Load Game list groups them), sent by the toolkit's
+   `ps2_discord_rpc.h` at most once every 15 s; the application id is read at build time from the git-ignored
+   `config/discord_app_id.txt` (never commit it or write it in a document; without it nothing starts),
+   `MKSM_DISCORD_APP_ID=<id>` overrides it, `MKSM_DISCORD_LARGE_IMAGE=<key>` (default `logo`),
+   `MKSM_DISCORD_SMALL_IMAGES=1` the per-mode small images, `MKSM_TRACE_DISCORD=1` logs each activity
+   (`[mksm-discord]`, also without an id). Diagnostics from the cloud
    runs: `PS2X_TRACE_GUEST_WRITES=1` (what wrote near a bad branch target), `PS2X_TRACE_EE_TRANSFERS=1`
    (the EE's thread-switch unwinds a second).
    The routes to the places tests need are kept in `tools/pad_routes.txt` (`tools/pad_route.py`); add a route there

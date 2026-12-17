@@ -1,7 +1,7 @@
 // Discord Rich Presence (docs/QOL.md, section 7): what the player is doing, shown by the local Discord client:
-// "In the menus", or the area and the heroes with the game mode ("Wu Shi", "Kung Lao - Story"; "Liu Kang & Kung Lao -
-// Ko-op"; "Survival - Level 3"; paused; Photo Mode), with the time played. Host side only: the game's side writes
-// what it is doing into presence_state.h's store (the room watcher and Photo Mode, mksm_overrides.cpp); a thread of
+// "In the menus", or the characters and the level ("Kung Lao", "Wu-Shi Academy"; "Liu Kang & Kung Lao"; "Scorpion
+// 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"), with the time played. Host side only: the game's side writes what it is
+// doing into presence_state.h's store (the room watcher, mksm_overrides.cpp); a thread of
 // its own here turns it into the activity (presenceText) and hands it to the client (runtime/ps2_discord_rpc.h), which
 // talks to Discord's IPC pipe on its own thread, at most one update every 15 s, never blocking the game, silent when
 // Discord is not running.

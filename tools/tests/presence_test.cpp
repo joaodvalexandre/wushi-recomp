@@ -36,13 +36,18 @@ static State play(const char *area, Mode mode, const char *hero1, const char *he
 
 int main()
 {
-    // the area of a room's name
-    EQ(areaOfRoom("Wu Shi - Map 06"), "Wu Shi");
-    EQ(areaOfRoom("Tombs - Map 1"), "Tombs");
-    EQ(areaOfRoom("Goro's Lair"), "Goro's Lair");
-    EQ(areaOfRoom("Shao Kahn - Arena - Map 2"), "Shao Kahn - Arena");
-    EQ(areaOfRoom("  Foundry - Map 1 "), "Foundry");
-    EQ(areaOfRoom(""), "");
+    // the level of a story room, by the Load Game list's ranges
+    EQ(levelOfRoom(0x00u), "Soul Tombs");
+    EQ(levelOfRoom(0x1Eu), "Soul Tombs");
+    EQ(levelOfRoom(0x21u), "Wasteland");
+    EQ(levelOfRoom(0x4Au), "Foundry");
+    EQ(levelOfRoom(0x65u), "Goro's Lair"); // "Wu Shi - Map 06" in the room table
+    EQ(levelOfRoom(0x67u), "Wu-Shi Academy");
+    EQ(levelOfRoom(0x93u), "Living Forest");
+    EQ(levelOfRoom(0xA0u), "Netherrealm");
+    EQ(levelOfRoom(0xA1u), "");                       // Survival 2
+    EQ(levelOfRoom(0xC3u), "Evil Monastery");
+    EQ(levelOfRoom(180u), "");                        // Rooftops, an arena
 
     // the game's text as UTF-8
     EQ(fromGameText("Kung Lao"), "Kung Lao");
@@ -61,6 +66,14 @@ int main()
     CHECK(survivalLevel(190u) == 9);
     CHECK(survivalLevel(6u) == 0);
 
+    // the map's name
+    EQ(placeOfRoom("Wu Shi - Map 06"), "Wu Shi - Map 6");
+    EQ(placeOfRoom("Forest - Map 10"), "Forest - Map 10");
+    EQ(placeOfRoom("Rooftops"), "Rooftops");
+    EQ(placeOfRoom("Survival 2 -"), "Survival 2");
+    EQ(placeOfRoom("  Foundry - Map 1 "), "Foundry - Map 1");
+    EQ(placeOfRoom(""), "");
+
     // the menus
     {
         const Text t = presenceText(State{});
@@ -68,76 +81,64 @@ int main()
         EQ(t.state, "");
         EQ(t.smallImage, "");
     }
-    // Story
+    // the characters, then the map; no mode
     {
-        const Text t = presenceText(play("Wu Shi", Mode::Story, "Kung Lao"));
-        EQ(t.details, "Wu Shi");
-        EQ(t.state, "Kung Lao - Story");
+        const Text t = presenceText(play("Wu-Shi Academy", Mode::Story, "Kung Lao"));
+        EQ(t.details, "Kung Lao");
+        EQ(t.state, "Wu-Shi Academy");
         EQ(t.smallImage, "story");
-        EQ(t.smallText, "Story");
     }
-    // Story keeps one hero even when the second slot holds the unseen monk
-    EQ(presenceText(play("Wu Shi", Mode::Story, "Kung Lao", "Liu Kang")).state, "Kung Lao - Story");
-    // Ko-op
+    // one hero in one-player play, even when the second slot holds the unseen monk
+    EQ(presenceText(play("Wu-Shi Academy", Mode::Story, "Kung Lao", "Liu Kang")).details, "Kung Lao");
+    // Ko-op: player one first
+    EQ(presenceText(play("Goro's Lair", Mode::Koop, "Liu Kang", "Kung Lao")).details, "Liu Kang & Kung Lao");
+    EQ(presenceText(play("Goro's Lair", Mode::Koop, "", "Kung Lao")).details, "Kung Lao");
+    // Versus: the score, when known
     {
-        const Text t = presenceText(play("Wu Shi", Mode::Koop, "Liu Kang", "Kung Lao"));
-        EQ(t.state, "Liu Kang & Kung Lao - Ko-op");
-        EQ(t.smallImage, "koop");
-        EQ(t.smallText, "Ko-op");
+        State v = play("Rooftops", Mode::Versus, "Scorpion", "Sub-Zero");
+        EQ(presenceText(v).details, "Scorpion vs Sub-Zero");
+        EQ(presenceText(v).state, "Rooftops");
+        v.wins1 = 1;
+        v.wins2 = 0;
+        EQ(presenceText(v).details, "Scorpion 1 - 0 Sub-Zero");
+        EQ(presenceText(play("Rooftops", Mode::Practice, "Scorpion", "Sub-Zero")).details, "Scorpion");
     }
-    // Versus and Practice
-    {
-        const Text t = presenceText(play("The Wastelands", Mode::Versus, "Scorpion", "Sub-Zero"));
-        EQ(t.details, "The Wastelands");
-        EQ(t.state, "Scorpion vs Sub-Zero - Versus");
-        EQ(t.smallImage, "versus");
-        const Text p = presenceText(play("The Wastelands", Mode::Practice, "Scorpion", "Sub-Zero"));
-        EQ(p.state, "Scorpion - Practice");
-        EQ(p.smallImage, "versus");
-        EQ(p.smallText, "Practice");
-    }
-    // no names known: the mode alone; no area: "Playing"
-    EQ(presenceText(play("", Mode::Story, "")).details, "Playing");
-    EQ(presenceText(play("Wu Shi", Mode::Story, "")).state, "Story");
-    EQ(presenceText(play("Wu Shi", Mode::Koop, "", "Kung Lao")).state, "Kung Lao - Ko-op");
+    // no names, no map
+    EQ(presenceText(play("", Mode::Story, "")).details, "");
+    EQ(presenceText(play("", Mode::Story, "")).state, "Playing");
     // Survival, by its room
     {
-        const Text t = presenceText(play("Survival", Mode::Story, "Kung Lao", "Liu Kang", 163u));
+        const Text t = presenceText(play("Survival 4", Mode::Story, "Kung Lao", "Liu Kang", 163u));
         EQ(t.details, "Kung Lao");
         EQ(t.state, "Survival - Level 3");
         EQ(t.smallImage, "survival");
-        EQ(t.smallText, "Survival");
-        const Text k = presenceText(play("Survival", Mode::Koop, "Liu Kang", "Kung Lao", 190u));
-        EQ(k.details, "Liu Kang & Kung Lao");
-        EQ(k.state, "Survival - Level 9");
-        EQ(k.smallText, "Survival, Ko-op");
-        EQ(presenceText(play("Survival", Mode::Story, "", "", 161u)).details, "Survival Mode");
+        EQ(presenceText(play("Survival 31", Mode::Koop, "Liu Kang", "Kung Lao", 190u)).state, "Survival - Level 9");
     }
-    // paused, Photo Mode
+    // a boss while the fight is on
     {
-        State s = play("Wu Shi", Mode::Story, "Kung Lao");
-        s.paused = true;
-        EQ(presenceText(s).state, "Kung Lao - Story (paused)");
-        s.photo = true;
-        EQ(presenceText(s).state, "Photo Mode");
-        EQ(presenceText(s).details, "Wu Shi");
+        State s = play("Living Forest", Mode::Story, "Kung Lao");
+        s.boss = "Reptile";
+        EQ(presenceText(s).state, "Living Forest - Fighting Reptile");
+        EQ(presenceText(s).details, "Kung Lao");
+        s.boss.clear();
+        EQ(presenceText(s).state, "Living Forest");
     }
 
     // the store: a version per change, none for the same state
     {
         Store store;
         CHECK(store.version() == 0u);
-        store.setWatched(false, 6u, "Wu Shi", Mode::Story, "Kung Lao", "", false);
+        store.setWatched(false, 6u, "Wu-Shi Academy", Mode::Story, "Kung Lao", "");
         CHECK(store.version() == 1u);
-        store.setWatched(false, 6u, "Wu Shi", Mode::Story, "Kung Lao", "", false);
+        store.setWatched(false, 6u, "Wu-Shi Academy", Mode::Story, "Kung Lao", "");
         CHECK(store.version() == 1u);
-        store.setPhoto(true);
+        store.setWatched(false, 180u, "Rooftops", Mode::Versus, "Scorpion", "Sub-Zero", 1, 0);
         CHECK(store.version() == 2u);
         const State s = store.get();
-        CHECK(s.photo);
-        EQ(s.area, "Wu Shi");
-        store.setWatched(true, 6u, "Wu Shi", Mode::Story, "Kung Lao", "", false);
-        CHECK(store.get().photo); // the watcher leaves Photo Mode's part alone
+        CHECK(s.wins1 == 1 && s.wins2 == 0);
+        EQ(s.area, "Rooftops");
+        store.setWatched(true, 6u, "Wu-Shi Academy", Mode::Story, "Kung Lao", "");
+        CHECK(store.version() == 3u);
         EQ(presenceText(store.get()).details, "In the menus");
     }
 

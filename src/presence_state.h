@@ -1,6 +1,6 @@
 // What the game is doing, for Discord's Rich Presence (src/z_discord_presence.cpp, docs/QOL.md): the front end or
-// play, the area, the game mode, the heroes, paused, Photo Mode. Written by the game's side (the room watcher's host
-// thread and the Photo Mode hooks of mksm_overrides.cpp), read by the presence's own thread: a mutex-guarded state with
+// play, the level, the game mode, the heroes, Versus' score, the boss being fought. Written by the game's side (the room watcher's host
+// thread in mksm_overrides.cpp), read by the presence's own thread: a mutex-guarded state with
 // a version that changes with it. presenceText() is the wording, a pure function. No Windows and no runtime
 // dependencies, so that tools/tests/presence_test.cpp builds it alone; included by mksm_overrides.cpp and
 // z_discord_presence.cpp (not compiled on its own).
@@ -37,19 +37,38 @@ namespace mksm_presence
         return 0;
     }
 
-    // The area of a room's name as the room table has it ("Wu Shi - Map 06" -> "Wu Shi"): the last " - Map ..." part
-    // taken away, spaces trimmed.
-    inline std::string areaOfRoom(const std::string &roomName)
+    // A room outside the levels by the room table's name: an arena's name as it is ("Rooftops"), "Map 06" -> "Map 6",
+    // the trailing " -" of the unfinished names dropped
+    inline std::string placeOfRoom(const std::string &roomName)
     {
-        std::string area = roomName;
-        const size_t at = area.rfind(" - ");
-        if (at != std::string::npos && area.compare(at + 3, 3, "Map") == 0)
-            area.erase(at);
-        const size_t first = area.find_first_not_of(' ');
+        std::string place = roomName;
+        const size_t first = place.find_first_not_of(' ');
         if (first == std::string::npos)
             return {};
-        const size_t last = area.find_last_not_of(' ');
-        return area.substr(first, last - first + 1);
+        place = place.substr(first, place.find_last_not_of(' ') - first + 1);
+        if (place.size() >= 2u && place.compare(place.size() - 2u, 2u, " -") == 0)
+            place.erase(place.size() - 2u);
+        const size_t map = place.rfind("Map 0");
+        if (map != std::string::npos && map + 5u < place.size())
+            place.erase(map + 4u, 1u);
+        return place;
+    }
+
+    // The level a story room belongs to, as the player knows it: the Load Game list's Level column (0x12E528) groups
+    // the rooms by these ranges (mksm_overrides.cpp, mapAreaText), named here by the game's own level names (game
+    // text 52..61, as the Outworld map's level list has them); the room table's names do not say it ("Wu Shi - Map 06"
+    // is in Goro's Lair, on Shang Tsung's island). Empty for any other room (the arenas, Survival).
+    inline const char *levelOfRoom(uint32_t room)
+    {
+        struct Range { uint32_t first, count; const char *name; };
+        static constexpr Range kLevels[] = {
+            {0x00u, 0x1Fu, "Soul Tombs"},     {0x20u, 0x11u, "Wasteland"},     {0x40u, 0x0Bu, "Foundry"},
+            {0x60u, 0x07u, "Goro's Lair"}, {0x67u, 0x0Du, "Wu-Shi Academy"}, {0x80u, 0x14u, "Living Forest"},
+            {0xA0u, 0x01u, "Netherrealm"},    {0xC0u, 0x08u, "Evil Monastery"}};
+        for (const Range &range : kLevels)
+            if (room - range.first < range.count)
+                return range.name;
+        return "";
     }
 
     // A name from the game's text (one byte a character, Latin-1) as UTF-8 for Discord: control characters (the
@@ -99,17 +118,18 @@ namespace mksm_presence
     struct State
     {
         bool frontEnd = true;      // the front end's menus (and the boot, until the front end was seen once)
-        std::string area;          // the room's area ("Wu Shi"), empty when unknown
+        std::string area;          // the room's level or arena ("Wu-Shi Academy"), empty when unknown
         uint32_t room = 0;         // the room manager's map number
         Mode mode = Mode::Story;
         std::string hero1, hero2;  // the heroes' names (UTF-8), empty when unknown; hero2 only in two-player modes
-        bool paused = false;       // a menu of play is up (the pause menu, the Start menu, a box waiting)
-        bool photo = false;        // Photo Mode
+        int wins1 = -1, wins2 = -1; // Versus: the rounds each fighter won, -1 unknown
+        std::string boss;          // the boss being fought (UTF-8), empty when none
 
         bool operator==(const State &o) const
         {
             return frontEnd == o.frontEnd && area == o.area && room == o.room && mode == o.mode && hero1 == o.hero1 &&
-                   hero2 == o.hero2 && paused == o.paused && photo == o.photo;
+                   hero2 == o.hero2 && wins1 == o.wins1 && wins2 == o.wins2 &&
+                   boss == o.boss;
         }
         bool operator!=(const State &o) const { return !(*this == o); }
     };
@@ -140,29 +160,27 @@ namespace mksm_presence
             t.details = "In the menus";
             return t;
         }
+        // the place on the first line, the characters on the second (the user, 2026-12-17): player one first, then
+        // player two; Versus with the score, "Scorpion 1 - 0 Sub-Zero"
         const bool twoHeroes = (s.mode == Mode::Koop || s.mode == Mode::Versus) && !s.hero2.empty();
         std::string heroes = s.hero1;
-        if (twoHeroes)
-            heroes = s.hero1.empty() ? s.hero2 : s.hero1 + (s.mode == Mode::Versus ? " vs " : " & ") + s.hero2;
+        if (twoHeroes && s.hero1.empty())
+            heroes = s.hero2;
+        else if (twoHeroes && s.mode == Mode::Versus && s.wins1 >= 0 && s.wins2 >= 0)
+            heroes = s.hero1 + " " + std::to_string(s.wins1) + " - " + std::to_string(s.wins2) + " " + s.hero2;
+        else if (twoHeroes)
+            heroes = s.hero1 + (s.mode == Mode::Versus ? " vs " : " & ") + s.hero2;
+        // Discord's lines: the application's name (its own), the characters, the level; no mode, no pause (the user)
         const int level = survivalLevel(s.room);
-        if (level > 0)
-        {
-            t.details = heroes.empty() ? std::string("Survival Mode") : heroes;
-            t.state = "Survival - Level " + std::to_string(level);
-            t.smallImage = "survival";
-            t.smallText = s.mode == Mode::Koop ? "Survival, Ko-op" : "Survival";
-        }
-        else
-        {
-            t.details = s.area.empty() ? std::string("Playing") : s.area;
-            t.state = heroes.empty() ? std::string(modeName(s.mode)) : heroes + " - " + modeName(s.mode);
-            t.smallImage = s.mode == Mode::Koop ? "koop" : s.mode == Mode::Story ? "story" : "versus";
-            t.smallText = modeName(s.mode);
-        }
-        if (s.photo)
-            t.state = "Photo Mode";
-        else if (s.paused)
-            t.state += " (paused)";
+        t.details = heroes;
+        t.state = level > 0 ? "Survival - Level " + std::to_string(level) : s.area;
+        if (t.state.empty())
+            t.state = "Playing";
+        // a boss while the fight is on (the user: the boss's room alone is not enough, it may be beaten)
+        if (!s.boss.empty() && level == 0)
+            t.state += " - Fighting " + s.boss;
+        t.smallImage = level > 0 ? "survival" : s.mode == Mode::Koop ? "koop" : s.mode == Mode::Story ? "story" : "versus";
+        t.smallText = level > 0 ? "Survival" : modeName(s.mode);
         return t;
     }
 
@@ -170,9 +188,10 @@ namespace mksm_presence
     class Store
     {
     public:
-        // What the room watcher reads from the game's memory (everything but Photo Mode).
+        // What the room watcher reads from the game's memory.
         void setWatched(bool frontEnd, uint32_t room, const std::string &area, Mode mode, const std::string &hero1,
-                        const std::string &hero2, bool paused)
+                        const std::string &hero2, int wins1 = -1, int wins2 = -1,
+                        const std::string &boss = std::string())
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             State next = m_state;
@@ -182,15 +201,9 @@ namespace mksm_presence
             next.mode = mode;
             next.hero1 = hero1;
             next.hero2 = hero2;
-            next.paused = paused;
-            set(next);
-        }
-
-        void setPhoto(bool on)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            State next = m_state;
-            next.photo = on;
+            next.wins1 = wins1;
+            next.wins2 = wins2;
+            next.boss = boss;
             set(next);
         }
 
