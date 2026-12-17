@@ -214,8 +214,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
     2. If it holds: lockstep Ko-op, direct connection and an invite code. 3. A relay. 4. Rollback for Versus.
     If determinism cannot be reached: host streaming.
 - [ ] **Nine-level Survival Mode** (single player or Ko-op, shared difficulty) - new; the survival maps exist in the
-  room table (area 5: Survival 2 to 32). Game Mode > Survival Mode, single player or Ko-op, a fighter from
-  the unlocked Versus ones, then the difficulty; the framed rules are confirmed inside Level 1. It starts locked: a
+  room table (area 5: Survival 2 to 32). A "Survival Mode" row on the main menu under Versus Mode (the user,
+  2026-12-18; greyed while locked), then One Player or Ko-op, a fighter from the unlocked Versus ones, then the
+  difficulty (Normal, Hard, Immortal); the framed rules are confirmed inside Level 1. It starts locked: a
   secret found in Story Mode and a save unlock it for every save.
 - [ ] **Difficulties Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
   2026-12-15 by the user; no Easy, the user on 2026-12-18: the game is meant for Normal or Hard), always offered when
