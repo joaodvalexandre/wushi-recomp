@@ -4291,3 +4291,20 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   `0x13B4C8` reads the main menu's row (`0x5CA5AC`): left on Versus Mode (the row under Survival Mode's highlight),
   it set up two cursors for one player (the user); the row is now written first. Ko-op with one controller plays
   the game's error sound and leaves the box up, as the game's Ko-op row does.
+- **Survival Mode's own way out and back** (the user: a frame showed Single Player, the return landed on Single Player,
+  and a second Single Player press then started Survival). The main menu plays Load Game's select animation for it
+  (state 13; the rows' select states are 7 + 2 * row, from `0x135528`), whose label is drawn as Survival Mode at its
+  place, then carried by the bar; Load Game itself is drawn fading as the other rows. The game's cursor stays on the
+  row (0 or 1) while the select is up: the select reads `0x5CA5AC` as it runs (written back to Versus Mode, it ran as
+  Versus' select). The main menu is neither updated nor drawn while the box or the select is up, so its first update
+  after the launch is the return (the old "launching" flag, set at the launch, hid it); the return is now found by
+  the main menu being drawn again more than 15 frames after the launch, before that frame is drawn: the session
+  flag is cleared, the cursor goes to Versus Mode under Survival Mode's highlight, the bar's label on the way back in
+  is drawn as Survival Mode, every game row stays idle, the star and the curl are hidden, and Load Game's highlight
+  (state 4) is played once the menu takes input again (after its own way back in). Verified at 4:3 with shots every
+  0.1 s (One Player, the select, Triangle back; Cross then opens the Survival box again).
+- **The main menu's column a little higher**: with Continue, Survival Mode and Quit Game the side bar's foot left the
+  picture; rows, star, curl and bar are lifted by 0.45 of a row step (`mainLift`; 0.8 put the bar's head on the title).
+- **Continue's details at the right edge** (the user: too close to the row, hard to read): the character, the area and
+  the progress are drawn right-aligned 32 px from the 4:3 picture's right edge, at 0.85 of a row's height, with a
+  dark outline.

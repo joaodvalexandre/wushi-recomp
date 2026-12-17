@@ -1114,6 +1114,10 @@ namespace
                                       // its leave, not a fresh menu
     bool survivalLaunch(uint8_t *rdram, R5900Context *ctx, uint32_t row, uint32_t pressedAddress);
     bool g_mmBackOnSurvival = false;
+    uint64_t g_mmLastRender = 0;   // the frame of the last main menu render
+    bool g_mmSurvivalBackDrawn = false; // the return from Survival was set up by the render: the next update keeps it
+    bool g_mmReturnToSurvival = false; // Survival's character select was opened: back on the main menu (the select
+                                       // cancelled, a session left or over), the cursor goes to Survival Mode
     bool g_quitDialogRendered = false;
     uint32_t g_quitTitleSaved = 0;
     uint32_t g_dialogTitleOriginal = 0;
@@ -1160,6 +1164,7 @@ namespace
     // so it goes back to the main menu its own way (sound, animation, the save buffer freed; Continue is then greyed).
     bool g_backToMainMenu = false;
     bool g_mainHighlightAgain = false; // the main menu highlights its cursor row again once it takes input
+    bool g_survivalHighlightAgain = false; // Survival Mode's highlight (Load Game's, state 4) once it takes input
     struct
     {
         uint32_t pressedAddress, pressed;
@@ -3782,7 +3787,7 @@ namespace
     // the Continue row of the main menu (below)
     bool mainShape(uint8_t *rdram, R5900Context *ctx, const ClipShape &shape, const MenuLabel *known, bool star,
                    bool replace);
-    void mainRenderBegin(uint32_t screen);
+    void mainRenderBegin(uint8_t *rdram, R5900Context *ctx, uint32_t screen);
     void mainRenderEnd(uint8_t *rdram, R5900Context *ctx);
     bool mainContinueOn();
 
@@ -4154,7 +4159,7 @@ namespace
                 g_quitTitleSaved = readU32(rdram, entry);
                 writeU32(rdram, entry, g_mainDialogTitle); // Quit Game's or Survival Mode's box, for this draw only
             }
-        mainRenderBegin(getRegU32(ctx, 4) & 0x1FFFFFFFu);
+        mainRenderBegin(rdram, ctx, getRegU32(ctx, 4) & 0x1FFFFFFFu);
         g_renderingOptions = g_fePc && (getRegU32(ctx, 4) & 0x1FFFFFFFu) == kOptionsScreen;
         if (!g_renderingOptions)
             return;
@@ -4496,6 +4501,7 @@ namespace
     bool g_mmEnabled = false;       // a saved game can be continued
     bool g_mmLaunching = false;     // Cross on Continue: Continue starts after this update
     bool g_mmClosing = false;       // the menu closes for Continue
+    bool g_mmSurvivalClosing = false; // the menu closes for Survival's character select (Load Game's select animation)
     bool g_mmLoadEnabled = true;    // a slot is used: Load Game can be chosen (greyed and skipped otherwise)
     uint32_t g_mmPlayer = 0;        // the saved game Continue loads: its character and progress
     // Survival Mode (docs/QOL.md): a row under Versus Mode, the game's rows below it (Load Game, Options, Kontent) and
@@ -4512,7 +4518,10 @@ namespace
     constexpr uint32_t kSurvivalUnlockFileOffset = 4u + 0x2Cu, kSurvivalUnlockFileBit = 1u << 31;
     bool survivalRow() { return g_mmOn && g_survivalRowOn; }
     // the row steps a game row of the main menu is moved down by: Continue above all, Survival Mode above Load Game
-    float mainRowShift(int row, float step) { return step + (survivalRow() && row >= 3 ? step : 0.0f); }
+    // the whole column (rows, star, side bar) lifted by half a row step: the longer bar keeps its foot on the picture,
+    // its head under the title
+    float mainLift(float step) { return g_mmOn ? -0.45f * step : 0.0f; }
+    float mainRowShift(int row, float step) { return step + (survivalRow() && row >= 3 ? step : 0.0f) + mainLift(step); }
     float mainExtraSteps() { return survivalRow() ? 3.0f : 2.0f; } // Continue, Quit Game and Survival Mode
     uint32_t g_mmProgress = 0;
     uint32_t g_mmMap = 0xFFFFFFFFu;
@@ -4701,18 +4710,24 @@ namespace
         // (the game's row) while Continue has the cursor: that is where Continue is drawn; one more step down from
         // Kontent (the game's row) for Quit Game
         const uint32_t gameCursor = readU32(rdram, kMainMenuScreen + 0x34u);
-        const float starDy = g_mmOnContinue ? 0.0f
-                             : g_mmOnQuit   ? mainExtraSteps() * step
-                             : g_mmOnSurvival ? step // Load Game's highlight, one step above Survival Mode
+        const float starDy = g_mmOnContinue ? mainLift(step)
+                             : g_mmOnQuit   ? mainExtraSteps() * step + mainLift(step)
+                             : g_mmOnSurvival ? step + mainLift(step) // Load Game's highlight, one above Survival Mode
                                               : mainRowShift(static_cast<int>(gameCursor), step);
         const int row = known ? mainRowOf(*known) : -1;
         // while Quit Game's box is up the game draws the main menu's clip under it outside the menu's render
         const bool underBox = g_quitDialog && !g_renderingMain;
+        // back from Survival's character select, before its highlight is played again: no star on the clip's own row
+        if ((star || shape.crc == kSideMarker) && g_survivalHighlightAgain && (g_renderingMain || underBox ||
+                                                                               g_lastScreen == kMainMenuScreen))
+            setShapeWord(rdram, kShapeColourMul + 24u, 0.0f);
         if (!g_renderingMain && !underBox)
         {
             // the sparkle clip, after the main menu's render
             // (it follows the game's cursor, on Versus Mode while Survival Mode has it: two steps down from there)
-            const float sparkleDy = g_mmOnSurvival ? 2.0f * step : starDy;
+            // (on Single Player or Ko-op while Survival's character select is opening: from that row)
+            const float survivalFrom = static_cast<float>(4u - std::min(gameCursor, 2u));
+            const float sparkleDy = g_mmOnSurvival ? survivalFrom * step + mainLift(step) : starDy;
             if (star && g_lastScreen == kMainMenuScreen && step != 0.0f && sparkleDy != 0.0f)
                 setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + sparkleDy * 20.0f);
             return false;
@@ -4725,21 +4740,46 @@ namespace
             if (replace)
             {
                 ctx->r[8] = _mm_setzero_si128();
-                drawLabelText(rdram, ctx, gameText(rdram, kTextContinue), shape.left, shape.top, shape.bottom - shape.top,
-                              false, shape.alpha);
+                drawLabelText(rdram, ctx, gameText(rdram, kTextContinue), shape.left, shape.top + mainLift(mainStep()),
+                              shape.bottom - shape.top, false, shape.alpha);
             }
+            return true;
+        }
+        if (row == 2 && g_mmOnSurvival && !g_mmSurvivalClosing && step == 0.0f && replace)
+        {
+            // the way back in, the bar carrying the cursor's label (Versus Mode under Survival Mode's highlight)
+            ctx->r[8] = _mm_setzero_si128();
+            drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelSurvivalMode), shape.left, shape.top,
+                          shape.bottom - shape.top, false, shape.alpha);
+            return true;
+        }
+        if (row == 3 && g_mmSurvivalClosing && replace)
+        {
+            // the select animation of Load Game, which Survival Mode borrows: it shows Survival Mode, at its place
+            // while the rows are there, then where the clip carries it (the rows gone, nothing is moved)
+            ctx->r[8] = _mm_setzero_si128();
+            drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelSurvivalMode), shape.left,
+                          shape.top + (step != 0.0f ? step + mainLift(step) : 0.0f), shape.bottom - shape.top, false,
+                          shape.alpha);
+            if (step != 0.0f && g_mmLast[4].seen) // Load Game itself, fading out as the rows around it
+                drawLabelText(rdram, ctx, menuLabelText(rdram, *known), shape.left, shape.top + mainRowShift(row, step),
+                              shape.bottom - shape.top, false,
+                              g_mmLoadEnabled ? g_mmLast[4].alpha : std::max(1u, g_mmLast[4].alpha * 2u / 5u));
             return true;
         }
         if (step == 0.0f)
             return false;
         mainSideBar(rdram, shape, mainExtraSteps() * step);
+        if (shape.crc == kSideHook || shape.crc == kSideBar || shape.crc == kSideBottomGem)
+            setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + mainLift(step) * 20.0f);
         if ((star || shape.crc == kSideMarker) && starDy != 0.0f)
             setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + starDy * 20.0f);
         if (row < 0)
             return false;
         unsigned alpha = shape.alpha;
-        if ((g_mmOnContinue && row == 0) || (g_mmOnQuit && row == 5) || (g_mmOnSurvival && (row == 2 || row == 3)))
-            // the game's row while a PC row has the cursor (and Load Game, whose highlight the clip plays): idle
+        if ((g_mmOnContinue && row == 0) || (g_mmOnQuit && row == 5) || g_mmOnSurvival)
+            // the game's row while a PC row has the cursor (Survival Mode: every game row, Load Game's highlight
+            // played for it and the clip's own on the way back in): idle
             alpha = std::min(alpha, std::max(feRowAlpha(0.0f, mainFade(g_mmLast)), 1u));
         if (row == 3 && !g_mmLoadEnabled) // Load Game with no saved game: greyed as Continue
             alpha = std::max(1u, std::min(alpha, feRowAlpha(0.0f, mainFade(g_mmLast))) * 2u / 5u);
@@ -4778,28 +4818,34 @@ namespace
         if (!g_mmEnabled)
             alpha = std::max(1u, alpha * 2u / 5u); // greyed out
         const std::string label = gameText(rdram, kTextContinue);
-        drawLabelText(rdram, ctx, label, first.left, first.top, first.height, false, alpha);
+        drawLabelText(rdram, ctx, label, first.left, first.top + mainLift(mainStep()), first.height, false, alpha);
         if (!g_mmEnabled || !g_mmOnContinue || g_mmPlayer > 0x100u || g_mmProgress > 100u)
             return;
-        // in front of it while it has the cursor, smaller, as the Load Game list shows the saved game: its character,
-        // where it is and its progress
+        // at the picture's right edge while it has the cursor, as the Load Game list shows the saved game: its
+        // character, where it is and its progress, a little smaller than the rows, outlined dark to read over the sky
         const std::string name = gameText(rdram, kCharacterNames + g_mmPlayer);
         if (name.empty())
             return;
-        const uint32_t string = labelString(rdram, label);
-        const float k = first.height / 60.0f;
-        const float width = string ? static_cast<float>(static_cast<int32_t>(callGameFunctionF(
-                                         rdram, ctx, g_displayRuntime, kFontMeasure, {string, kFontFlags}))) *
-                                         g_labelScale * k
-                                   : 0.0f;
-        // three quarters of the size, on the same line as Continue's capitals (8 to 28 px down a 60 px picture)
-        const float small = first.height * 0.75f;
         std::string details = name;
         if (const uint32_t area = mapAreaText(g_mmMap))
             details += "  " + gameText(rdram, area);
         details += "  " + std::to_string(g_mmProgress) + "%";
-        drawLabelText(rdram, ctx, details, first.left + width + 20.0f * k,
-                      first.top + 28.0f * (k - small / 60.0f), small, false, alpha);
+        const uint32_t string = labelString(rdram, details);
+        if (string == 0u)
+            return;
+        const float small = first.height * 0.85f, ks = small / 60.0f;
+        const float width = static_cast<float>(static_cast<int32_t>(callGameFunctionF(
+                                rdram, ctx, g_displayRuntime, kFontMeasure, {string, kFontFlags}))) *
+                            g_labelScale * ks;
+        const float left = 640.0f - 32.0f - 4.5f * ks - width; // 32 px from the right edge
+        // on the line of Continue's capitals (8 to 28 px down a 60 px picture)
+        const float top = first.top + mainLift(mainStep()) + 28.0f * (first.height / 60.0f - ks);
+        const unsigned a = std::min(alpha, 128u);
+        for (const auto &offset : {std::pair{-2.0f, 0.0f}, std::pair{2.0f, 0.0f}, std::pair{0.0f, -2.0f},
+                                   std::pair{0.0f, 2.0f}, std::pair{2.0f, 2.0f}})
+            fontText(rdram, ctx, details, left + 4.5f * ks + offset.first * ks,
+                     top + (8.0f + g_labelNudgeY) * ks + offset.second * ks, g_labelScale * ks, 0x000000u, a * 7u / 10u);
+        drawLabelText(rdram, ctx, details, left, top, small, false, alpha);
     }
 
     // Quit Game, after the main menu's render: one row step under Kontent
@@ -4812,7 +4858,7 @@ namespace
         if (!last.seen || fade <= 0.0f || step == 0.0f || g_mmClosing || g_portTextBase == 0u)
             return;
         drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelQuitGame), last.left,
-                      last.top + mainExtraSteps() * step,
+                      last.top + mainExtraSteps() * step + mainLift(step),
                       last.height, false, feRowAlpha(g_mmQuitLevel, fade));
     }
 
@@ -4826,13 +4872,13 @@ namespace
         g_mmSurvivalLevel = g_mmOnSurvival && !g_quitDialog ? std::min(1.0f, g_mmSurvivalLevel + kFeLevelStep) : 0.0f;
         const float fade = mainFade(g_mmBoxes);
         const float step = mainStep();
-        if (!versus.seen || fade <= 0.0f || step == 0.0f || g_mmClosing || g_portTextBase == 0u)
+        if (!versus.seen || fade <= 0.0f || step == 0.0f || g_mmClosing || g_mmSurvivalClosing || g_portTextBase == 0u)
             return;
         unsigned alpha = feRowAlpha(g_mmSurvivalUnlocked ? g_mmSurvivalLevel : 0.0f, fade);
         if (!g_mmSurvivalUnlocked)
             alpha = std::max(1u, alpha * 2u / 5u); // greyed out, as Continue without a saved game
         drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelSurvivalMode), versus.left,
-                      versus.top + 2.0f * step, versus.height, false, alpha);
+                      versus.top + 2.0f * step + mainLift(step), versus.height, false, alpha);
     }
 
     void mainUpdateBefore(uint8_t *rdram, R5900Context *ctx)
@@ -4852,10 +4898,12 @@ namespace
         if (!g_mmUpdated || frame - g_mmLastFrame > 15u)
         {
             g_mmEnabled = continueAvailable();
+            const bool backDrawn = g_mmSurvivalBackDrawn && g_mmSurvivalUnlocked; // already on Survival Mode
             g_mmOnContinue = false;
-            g_mmOnSurvival = false;
+            g_mmOnSurvival = backDrawn;
             g_mmOnQuit = g_mmBackOnQuit;
             g_mmClosing = false;
+            g_mmSurvivalClosing = false;
             const bool launching = g_survivalLaunching; // leaving for Survival's character select
             g_survivalLaunching = false;
             if (!launching)
@@ -4865,7 +4913,7 @@ namespace
             }
             // a fresh main menu (the boot, the title screen, the end of a game) starts on Continue; back from one of its
             // own screens it keeps the row it left
-            if (!launching && !g_mmOnQuit && g_mmEnabled && !g_mmFromChild)
+            if (!launching && !backDrawn && !g_mmOnQuit && g_mmEnabled && !g_mmFromChild)
             {
                 g_mmOnContinue = true;
                 g_mmLevel = 1.0f;
@@ -4875,7 +4923,7 @@ namespace
                     g_mainHighlightAgain = true;
                 }
             }
-            if (!launching && g_mmBackOnSurvival && g_mmSurvivalUnlocked)
+            if (!launching && !backDrawn && (g_mmBackOnSurvival || g_mmReturnToSurvival) && g_mmSurvivalUnlocked)
             {
                 g_mmOnContinue = false; // back from its dialog without a choice: on Survival Mode again
                 g_mmOnSurvival = true;
@@ -4886,10 +4934,14 @@ namespace
             }
             g_mmBackOnQuit = false;
             g_mmBackOnSurvival = false;
+            if (!launching)
+                g_mmReturnToSurvival = false;
             g_mmFromChild = false;
         }
         g_mmLastFrame = frame;
         g_mmUpdated = true;
+        g_survivalLaunching = false; // it covers the next update only (the main menu also updates under the box)
+        g_mmSurvivalBackDrawn = false;
         const uint32_t page = screenPage(rdram, self);
         if (page != 0u && page != 2u)
             return; // the game reads no input during its select and leave animations
@@ -4901,6 +4953,13 @@ namespace
         {
             writeU32(rdram, self + 0x34u, 0u); // on Load Game with nothing to load: Single Player
             g_mainHighlightAgain = true;
+        }
+        if (g_survivalHighlightAgain)
+        {
+            g_survivalHighlightAgain = false;
+            g_mainHighlightAgain = false;
+            if (g_mmOnSurvival)
+                playScreenState(rdram, ctx, self, 4u);
         }
         if (g_mainHighlightAgain)
         {
@@ -5151,7 +5210,9 @@ namespace
         call(0x00374D40u, {0x005C2520u});
         writeU32(rdram, 0x004AEF00u, 0u);
         call(readU32(rdram, 0x0052ACF8u), {}); // the accept sound
-        playScreenState(rdram, ctx, self, row == 0u ? 7u : 9u);
+        // Survival Mode's own select: Load Game's (state 13; the rows' are 7 + 2 * row), whose highlight it borrows, the
+        // star one step down; not Single Player's or Ko-op's
+        playScreenState(rdram, ctx, self, 13u);
         call(0x0012A9D0u, {0x50u, 0xEBu, 0x1Cu});
         call(0x00377FD8u, {self, 0x005CC8F0u, 2u});
         call(0x00378778u, {0x005CC910u, pressedAddress});
@@ -5159,8 +5220,14 @@ namespace
         writeU32(rdram, g_survivalWord, row);
         call(0x00377F80u, {0x005CC8F0u, g_survivalWord});
         call(0x0012ABA8u, {});
-        g_mmOnContinue = g_mmOnQuit = g_mmOnSurvival = false;
+        // the game's cursor stays on the row while the character select is up (it reads it: on Versus Mode it would be
+        // Versus' select); Survival Mode keeps the highlight drawn
+        g_mmOnContinue = g_mmOnQuit = false;
+        g_mmOnSurvival = true;
         g_mmBackOnSurvival = false;
+        g_mmReturnToSurvival = true;
+        g_mmSurvivalClosing = true;
+        g_mmLastRender = ps2_frame_counter::state().frames.load(std::memory_order_relaxed); // the pause counts from here
         g_survivalArmed = true;
         g_survivalLaunching = true;
         return true;
@@ -5236,10 +5303,38 @@ namespace
 
     bool mainContinueOn() { return g_mmOn; }
 
-    void mainRenderBegin(uint32_t screen)
+    void mainRenderBegin(uint8_t *rdram, R5900Context *ctx, uint32_t screen)
     {
         g_lastScreen = screen;
         g_renderingMain = g_mmOn && screen == kMainMenuScreen;
+        if (g_renderingMain)
+        {
+            // the main menu is neither updated nor drawn while the character select is up (its first update after the
+            // launch is the return): drawn again after a pause is back on it
+            const uint64_t frame = ps2_frame_counter::state().frames.load(std::memory_order_relaxed);
+            if (g_mmReturnToSurvival && frame - g_mmLastRender > 15u)
+            {
+                // back from Survival's character select (or its session), before this first frame is drawn: Single
+                // Player starts the campaign again, and the cursor is on Survival Mode
+                g_mmReturnToSurvival = false;
+                g_survivalLaunching = false;
+                g_mmSurvivalClosing = false;
+                g_survivalArmed = false;
+                survivalSessionOver();
+                if (g_mmSurvivalUnlocked)
+                {
+                    g_mmOnContinue = g_mmOnQuit = false;
+                    g_mmOnSurvival = true;
+                    g_mmSurvivalLevel = 1.0f;
+                    writeU32(rdram, kMainMenuScreen + 0x34u, 2u);
+                    g_mainHighlightAgain = false;
+                    g_survivalHighlightAgain = true; // after the main menu's own way back in
+                    g_mmSurvivalBackDrawn = true;
+                }
+                std::fprintf(stderr, "[mksm-survival] back on the main menu\n");
+            }
+            g_mmLastRender = frame;
+        }
         if (g_renderingMain)
             for (FeBox &box : g_mmBoxes)
                 box.seen = false;
