@@ -4358,6 +4358,9 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   gone, the scene paused; the right stick turned, the left stick moved, R1 raised, R2 and L2 zoomed, Left tilted, Up
   reset, Square hid and showed the text; two Crosses made two PNGs of 1440 x 1080 (the native renderer at the monitor's
   resolution), without the text; Circle and Triangle returned to the pause menu on Photo Mode, Down then moved to Exit
-  Game, Triangle closed the menu and play went on with the HUD. Not verified: Ko-op, a wide aspect, the default folder
-  `Pictures\WuShi Recomp` (the tests used `MKSM_PHOTO_DIR`), Versus without the row.
+  Game, Triangle closed the menu and play went on with the HUD. Ko-op at 16:9 (`koop_new_game`, Wu Shi Map 01): the
+  row there, both heroes' bars gone, the camera turned and moved, a PNG of 1920 x 1080, back on the row, play went on.
+  The camera goes through walls (no collision; the range is the only limit). Not verified: the default folder
+  `Pictures\WuShi Recomp` (the tests used `MKSM_PHOTO_DIR`), Versus without the row (the state's `+0x88` check, the
+  one Immortal uses).
 - **The `continue` pad route** now presses Cross twice (Yes in Continue's new box).

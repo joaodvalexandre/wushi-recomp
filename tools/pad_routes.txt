@@ -21,6 +21,7 @@ pause_pc_settings = @continue,50:select,52:down,52.6:down,54:cross  # Select's p
 pause_photo_mode = @continue,50:select,52:down,52.6:down,53.2:down,54:cross  # Select's pause menu, its Photo Mode row (after PC Settings): the free camera at about 55 s
 difficulty_select = @main_menu,26:down,27:cross,31:cross  # Single Player, Liu Kang: the new game's Select Difficulty popup at about 32 s (on Normal)
 new_game = @main_menu,26:down,27:cross,31:cross,35:cross,39:cross,43:cross  # Single Player, Liu Kang: the opening cutscene at 48-60 s, in play at about 64 s
+koop_new_game = @main_menu,26:down,26.6:down,27.5:cross,31:cross,35:cross,36:start@2,37.5:cross@2,40:cross,44:cross,48:cross,62:start  # Ko-op, a new game: Liu Kang and Kung Lao (player 2 by Start on port 2), Wu Shi Map 01 in play at about 66 s
 tutorial_band = @new_game,62:start,66:lright:1.7,67.8:ldown:0.5,68.4:lright:0.6,69.2:ldown:0.4,69.8:lleft:0.6  # the blue dragon coin of Wu Shi Map 01: Raiden's first band at about 83 s (prompt icons)
 fe_options = @main_menu,26:down,26.6:down,27.2:down,27.8:down,28.4:down,30:cross  # the main menu's Options page
 fe_pc_settings = @fe_options,34:down,34.6:down,35.2:down,36.5:cross  # its PC Settings page at about 38 s (Up wraps to the last row)
