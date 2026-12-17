@@ -4192,3 +4192,42 @@ message loop while it is dragged, and the game waits on the window); asked the u
 The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies with Tarkata (id 14) never returned from
 `0x3082E8`, also with `MKSM_DIFFICULTIES=0`; with id 2 ("NULL (BANSHEE)") it returned and the game froze after. Open.
 
+## 2026-12-18 (Windows): Survival Mode's unlock and its main menu row
+
+- **The unlock** (`survival::` in `src/mksm_overrides.cpp`): the Foundry's portal is opened by the room's trigger chain
+  (`_d_firehzd` -> `_d_brk_04` -> `_d_brk_03` -> `_d_brk_2` -> `_d_exit_fx` and `_d_exit02`, each barrel volume
+  needing a hit while holding the crystal axe `w30_st_p`), which nothing saves. A hook on the `activatetrigger`
+  handler `0x364650` (args at `*(a1+8)`: enable, the trigger name's CRC, its index) sets, in Foundry Map 1 (room 64)
+  and for `_d_exit02` (CRC 0xBF0B9329), bit 30 of `0x5D85AC` (bit 382 of the unlock block `0x5D8580`, which the game
+  saves file-wide at offset 4 and loads at boot, so it outlives the slot); bit 31 (383, "Survival unlocked") is set
+  when that bit and a Shao Kahn word (`0x5D85B4`, `B8`, `BC`) are there, at the portal and before every save.
+- **Seen in the user's play**: from slot 4 of the test save (a copy of the God Mode Scorpion, its room set to 64, the
+  hero then in a void at the saved position; the debug Map Select's Foundry Map 1 put him at the room's spawn), the user
+  took the axe (Wall Climb next to Scorpion's room) and did the barrels: `the Survival portal opened (Shao Kahn
+  beaten)`, then `Survival Mode unlocked`; saved: the file's word at offset 0x30 went from `0x00003F7F` to
+  `0xC0003F7F`, the CRC fine. The user then went through the portal: Survival 2 (room 161) and Survival 3 (162) loaded
+  and played, and the game sent the hero back to Foundry Map 1 22 s into Survival 3.
+- **The row** (with the Continue row's code): Survival Mode under Versus Mode; Load Game, Options, Kontent one row
+  step lower, Quit Game three steps under Kontent's place, the side bar's lower half three steps down. The unlock is
+  read from the save file on disk with Continue's check. While Survival Mode has the cursor the game's cursor stays on
+  Versus Mode (drawn idle), the clip plays Load Game's highlight (state 4: its star one step down is on Survival Mode;
+  Load Game drawn idle) and the sparkle drawn after the render, which follows the game's cursor, is moved two steps.
+  Locked: greyed (two fifths of the alpha) and passed by. Checked (routes, 1 s pictures): with the save after the
+  portal, Down four times from Continue highlights Survival Mode, star and sparkle on it, Cross logs `Survival Mode
+  chosen` with the error sound, Down to Load Game, Up back; with the save from before, it is greyed and Down from
+  Versus Mode goes to Load Game. The mouse's rows come from the drawn labels, as Continue's.
+- **The test switch** `MKSM_SURVIVAL_TEST=1`: 300 frames after room 64 starts, the frame update `0x1D7738` calls the
+  `activatetrigger` handler for `_d_exit_fx` and `_d_exit02` (arguments built below the stack, a0+4 = 0: enabled, their
+  events not run). The trigger records (0x110 bytes from `0x738D70`, the count at +0xD480) hold no name CRC; the names
+  are in the object at each record's +0xC: `_d_exit_fx` index 103, `_d_exit02` 104. Checked with the save from before:
+  `the Survival portal opened`, `Survival Mode unlocked`.
+- **A freeze** (in the session before, 6 s after the debug Map Select loaded Foundry Map 1, after Wu Shi Map 06):
+  `[guest-branch:missing-target] ... source=0x4159ac target=0x1217c80`: the CRI file system's server thread
+  (`0x4148B0` / `0x414AA8`) calls the callback at `0x75C0D8` with its argument at `0x75C0DC`, a slot only ever cleared
+  (`0x414FF0`); both words held `0x1217C80` (a heap pointer to a float 1.0 and zeros), and the room manager's map word
+  `0x5E32C4` and the preferences' mode word read the same value: one value written over a wide range. The same jump
+  (`target=0x1218040`) froze a run on 2026-12-13, 10 s after Wu Shi Map 06 loaded. Not found yet; `MKSM_MEM_GUARD=1`
+  catches the writer the next time (a thread polls the slot and walks every thread's stack when it changes). It did not
+  fire in the next 45 minutes of play.
+- **Noted** (the user, unconfirmed): climbing failed in some places of the Foundry with that save, maybe because it
+  skipped most of the game; to be seen in a playthrough from the start.

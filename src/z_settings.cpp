@@ -79,7 +79,7 @@ namespace mksm_settings
                                                        {"PS2X_MENU_MOUSE", "0"}, {"MKSM_CINEMATIC_BARS", "1"},
                                                        {"MKSM_CAMERA_HOLD", "0"}, {"MKSM_CAMERA_SPEED", "1"},
                                                        {"MKSM_CAMERA_SMOOTHING", "0"},
-                                                       {"MKSM_DIFFICULTIES", "0"}};
+                                                       {"MKSM_DIFFICULTIES", "0"}, {"MKSM_SURVIVAL", "0"}};
             for (const auto &setting : kOriginal)
                 if (!setOutsideFile(setting[0]))
                     _putenv_s(setting[0], setting[1]);

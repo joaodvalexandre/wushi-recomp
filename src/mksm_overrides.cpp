@@ -60,6 +60,11 @@
 // the runtime's PNG reader (gs_png_decode.cpp): the prompt icons
 bool ps2xDecodePngRgba8(const std::string &path, std::vector<uint8_t> &pixels, uint32_t &width, uint32_t &height);
 
+namespace mksm_memguard
+{
+    void start(const uint8_t *rdram, const char *dumpPath); // src/z_mem_guard.cpp, MKSM_MEM_GUARD=1
+}
+
 namespace ps2_stubs
 {
     // The runtime's pad override (Kernel/Stubs/Pad.cpp), used by holdGamePad.
@@ -524,6 +529,7 @@ namespace
         {"pc_camera_smoothing", "Camera Smoothing"},
         {"pc_smoother", "Smoother"},
         {"difficulty_immortal", "Immortal"},
+        {"label_survival_mode", "Survival Mode"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -570,6 +576,7 @@ namespace
         kPortPcCameraSmoothing,
         kPortPcSmoother,
         kPortDifficultyImmortal,
+        kPortLabelSurvivalMode,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
@@ -4456,6 +4463,20 @@ namespace
     bool g_mmClosing = false;       // the menu closes for Continue
     bool g_mmLoadEnabled = true;    // a slot is used: Load Game can be chosen (greyed and skipped otherwise)
     uint32_t g_mmPlayer = 0;        // the saved game Continue loads: its character and progress
+    // Survival Mode (docs/QOL.md): a row under Versus Mode, the game's rows below it (Load Game, Options, Kontent) and
+    // Quit Game one more row step down, greyed and passed by until the save file holds the unlock (the port's bit 383
+    // of the unlock block, file offset 4 + 0x2C bit 31: a saved game beat Shao Kahn and opened the Foundry's portal;
+    // survival:: below). While it has the cursor the game's cursor stays on Versus Mode (drawn idle) and the clip plays
+    // Load Game's highlight, its star moved one step down onto Survival Mode.
+    bool g_survivalRowOn = false;   // set by survival::install (MKSM_SURVIVAL)
+    bool g_mmSurvivalUnlocked = false;
+    bool g_mmOnSurvival = false;    // Survival Mode has the cursor
+    float g_mmSurvivalLevel = 0.0f; // its highlight
+    constexpr uint32_t kSurvivalUnlockFileOffset = 4u + 0x2Cu, kSurvivalUnlockFileBit = 1u << 31;
+    bool survivalRow() { return g_mmOn && g_survivalRowOn; }
+    // the row steps a game row of the main menu is moved down by: Continue above all, Survival Mode above Load Game
+    float mainRowShift(int row, float step) { return step + (survivalRow() && row >= 3 ? step : 0.0f); }
+    float mainExtraSteps() { return survivalRow() ? 3.0f : 2.0f; } // Continue, Quit Game and Survival Mode
     uint32_t g_mmProgress = 0;
     uint32_t g_mmMap = 0xFFFFFFFFu;
 
@@ -4575,6 +4596,7 @@ namespace
             std::fclose(in);
         }
         g_mmLoadEnabled = false;
+        g_mmSurvivalUnlocked = complete && (readU32(file.data(), kSurvivalUnlockFileOffset) & kSurvivalUnlockFileBit) != 0u;
         for (uint32_t i = 0; complete && i < kSaveSlotCount; ++i)
             g_mmLoadEnabled |= readU32(file.data() + kSaveSlotsOffset + i * kSaveSlotSize, kSaveSlotUsedOffset) == 1u;
         const int slot = complete ? pickContinueSlot(file.data()) : 0;
@@ -4629,6 +4651,7 @@ namespace
 
     void drawContinueRow(uint8_t *rdram, R5900Context *ctx);
     void drawQuitRow(uint8_t *rdram, R5900Context *ctx);
+    void drawSurvivalRow(uint8_t *rdram, R5900Context *ctx);
 
     // a shape of the main menu (or the star's sparkle drawn after it): returns true when the label was drawn here
     bool mainShape(uint8_t *rdram, R5900Context *ctx, const ClipShape &shape, const MenuLabel *known, bool star,
@@ -4638,15 +4661,21 @@ namespace
         // the star, its streak and the curl move with the rows, but stay where the clip puts them for Single Player
         // (the game's row) while Continue has the cursor: that is where Continue is drawn; one more step down from
         // Kontent (the game's row) for Quit Game
-        const float starDy = g_mmOnContinue ? 0.0f : g_mmOnQuit ? 2.0f * step : step;
+        const uint32_t gameCursor = readU32(rdram, kMainMenuScreen + 0x34u);
+        const float starDy = g_mmOnContinue ? 0.0f
+                             : g_mmOnQuit   ? mainExtraSteps() * step
+                             : g_mmOnSurvival ? step // Load Game's highlight, one step above Survival Mode
+                                              : mainRowShift(static_cast<int>(gameCursor), step);
         const int row = known ? mainRowOf(*known) : -1;
         // while Quit Game's box is up the game draws the main menu's clip under it outside the menu's render
         const bool underBox = g_quitDialog && !g_renderingMain;
         if (!g_renderingMain && !underBox)
         {
             // the sparkle clip, after the main menu's render
-            if (star && g_lastScreen == kMainMenuScreen && step != 0.0f && starDy != 0.0f)
-                setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + starDy * 20.0f);
+            // (it follows the game's cursor, on Versus Mode while Survival Mode has it: two steps down from there)
+            const float sparkleDy = g_mmOnSurvival ? 2.0f * step : starDy;
+            if (star && g_lastScreen == kMainMenuScreen && step != 0.0f && sparkleDy != 0.0f)
+                setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + sparkleDy * 20.0f);
             return false;
         }
         if (row >= 0)
@@ -4664,25 +4693,26 @@ namespace
         }
         if (step == 0.0f)
             return false;
-        mainSideBar(rdram, shape, 2.0f * step);
+        mainSideBar(rdram, shape, mainExtraSteps() * step);
         if ((star || shape.crc == kSideMarker) && starDy != 0.0f)
             setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + starDy * 20.0f);
         if (row < 0)
             return false;
         unsigned alpha = shape.alpha;
-        if ((g_mmOnContinue && row == 0) || (g_mmOnQuit && row == 5)) // the game's row while a PC row has the cursor: idle
+        if ((g_mmOnContinue && row == 0) || (g_mmOnQuit && row == 5) || (g_mmOnSurvival && (row == 2 || row == 3)))
+            // the game's row while a PC row has the cursor (and Load Game, whose highlight the clip plays): idle
             alpha = std::min(alpha, std::max(feRowAlpha(0.0f, mainFade(g_mmLast)), 1u));
         if (row == 3 && !g_mmLoadEnabled) // Load Game with no saved game: greyed as Continue
             alpha = std::max(1u, std::min(alpha, feRowAlpha(0.0f, mainFade(g_mmLast))) * 2u / 5u);
         if (replace)
         {
             ctx->r[8] = _mm_setzero_si128();
-            drawLabelText(rdram, ctx, menuLabelText(rdram, *known), shape.left, shape.top + step,
+            drawLabelText(rdram, ctx, menuLabelText(rdram, *known), shape.left, shape.top + mainRowShift(row, step),
                           shape.bottom - shape.top, false, alpha);
         }
         else
         {
-            setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + step * 20.0f);
+            setShapeWord(rdram, kShapeMatrix + 20u, readF32(rdram, kShapeMatrix + 20u) + mainRowShift(row, step) * 20.0f);
             if (alpha != shape.alpha && shape.alpha > 0u)
                 setShapeWord(rdram, kShapeColourMul + 24u, readF32(rdram, kShapeColourMul + 24u) *
                                                                static_cast<float>(alpha) / static_cast<float>(shape.alpha));
@@ -4691,6 +4721,7 @@ namespace
         {
             // under Quit Game's box: Continue and Quit Game with the rows, before the box is drawn over them
             drawContinueRow(rdram, ctx);
+            drawSurvivalRow(rdram, ctx);
             drawQuitRow(rdram, ctx);
         }
         return true;
@@ -4741,8 +4772,27 @@ namespace
         const float step = mainStep();
         if (!last.seen || fade <= 0.0f || step == 0.0f || g_mmClosing || g_portTextBase == 0u)
             return;
-        drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelQuitGame), last.left, last.top + 2.0f * step,
+        drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelQuitGame), last.left,
+                      last.top + mainExtraSteps() * step,
                       last.height, false, feRowAlpha(g_mmQuitLevel, fade));
+    }
+
+    // Survival Mode, after the main menu's render: two row steps under Versus Mode's place in the clip (one for Continue)
+    void drawSurvivalRow(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (!survivalRow())
+            return;
+        const FeBox &versus = g_mmBoxes[2];
+        g_mmSurvivalLevel = g_mmOnSurvival ? std::min(1.0f, g_mmSurvivalLevel + kFeLevelStep) : 0.0f;
+        const float fade = mainFade(g_mmBoxes);
+        const float step = mainStep();
+        if (!versus.seen || fade <= 0.0f || step == 0.0f || g_mmClosing || g_portTextBase == 0u)
+            return;
+        unsigned alpha = feRowAlpha(g_mmSurvivalUnlocked ? g_mmSurvivalLevel : 0.0f, fade);
+        if (!g_mmSurvivalUnlocked)
+            alpha = std::max(1u, alpha * 2u / 5u); // greyed out, as Continue without a saved game
+        drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelSurvivalMode), versus.left,
+                      versus.top + 2.0f * step, versus.height, false, alpha);
     }
 
     void mainUpdateBefore(uint8_t *rdram, R5900Context *ctx)
@@ -4763,6 +4813,7 @@ namespace
         {
             g_mmEnabled = continueAvailable();
             g_mmOnContinue = false;
+            g_mmOnSurvival = false;
             g_mmOnQuit = g_mmBackOnQuit;
             g_mmClosing = false;
             // a fresh main menu (the boot, the title screen, the end of a game) starts on Continue; back from one of its
@@ -4787,7 +4838,9 @@ namespace
             return; // the game reads no input during its select and leave animations
         if (g_mmOnContinue && !g_mmEnabled)
             g_mmOnContinue = false;
-        if (!g_mmLoadEnabled && readU32(rdram, self + 0x34u) == 3u)
+        if (g_mmOnSurvival && !g_mmSurvivalUnlocked)
+            g_mmOnSurvival = false;
+        if (!g_mmLoadEnabled && !g_mmOnSurvival && readU32(rdram, self + 0x34u) == 3u)
         {
             writeU32(rdram, self + 0x34u, 0u); // on Load Game with nothing to load: Single Player
             g_mainHighlightAgain = true;
@@ -4804,6 +4857,7 @@ namespace
         auto toContinue = [&] {
             g_mmOnContinue = true;
             g_mmOnQuit = false;
+            g_mmOnSurvival = false;
             g_mmLevel = 0.0f;
             writeU32(rdram, self + 0x34u, 0u);
             feSetPad(rdram, 0u, 0u);
@@ -4813,13 +4867,56 @@ namespace
         auto toQuit = [&] {
             g_mmOnQuit = true;
             g_mmOnContinue = false;
+            g_mmOnSurvival = false;
             g_mmQuitLevel = 0.0f;
             writeU32(rdram, self + 0x34u, kMainRows - 1u);
             feSetPad(rdram, 0u, 0u);
             playMenuSound(rdram, ctx, kSoundMove);
             playScreenState(rdram, ctx, self, kMainRows); // the clip's highlight of Kontent, its star moved to Quit Game
         };
-        if (g_mmOnQuit)
+        auto toSurvival = [&] {
+            g_mmOnSurvival = true;
+            g_mmOnContinue = false;
+            g_mmOnQuit = false;
+            g_mmSurvivalLevel = 0.0f;
+            writeU32(rdram, self + 0x34u, 2u); // the game's cursor on Versus Mode
+            feSetPad(rdram, 0u, 0u);
+            playMenuSound(rdram, ctx, kSoundMove);
+            playScreenState(rdram, ctx, self, 4u); // the clip's highlight of Load Game, its star moved to Survival Mode
+        };
+        if (g_mmOnSurvival)
+        {
+            if (repeat & kPadUp)
+            {
+                g_mmOnSurvival = false; // the game's cursor is already on Versus Mode
+                feSetPad(rdram, 0u, 0u);
+                playMenuSound(rdram, ctx, kSoundMove);
+                playScreenState(rdram, ctx, self, 3u); // Versus Mode's highlight
+            }
+            else if (repeat & kPadDown)
+            {
+                g_mmOnSurvival = false;
+                const uint32_t next = g_mmLoadEnabled ? 3u : 4u; // Load Game, or Options past a greyed Load Game
+                writeU32(rdram, self + 0x34u, next);
+                feSetPad(rdram, 0u, 0u);
+                playMenuSound(rdram, ctx, kSoundMove);
+                playScreenState(rdram, ctx, self, next + 1u);
+            }
+            else if (pressed & kPadCross)
+            {
+                // the Survival session (One Player or Ko-op, the fighter, the difficulty, the arenas) is next
+                feSetPad(rdram, 0u, 0u);
+                callGameFunctionF(rdram, ctx, g_displayRuntime, 0x0012ACB0u, {}); // the error sound
+                std::fprintf(stderr, "[mksm-survival] Survival Mode chosen: its session is not made yet\n");
+            }
+            else
+                feSetPad(rdram, 0u, 0u);
+        }
+        else if (survivalRow() && g_mmSurvivalUnlocked && !g_mmOnQuit && !g_mmOnContinue &&
+                 (((repeat & kPadDown) && cursor == 2u) ||
+                  ((repeat & kPadUp) && (cursor == 3u || (cursor == 4u && !g_mmLoadEnabled)))))
+            toSurvival();
+        else if (g_mmOnQuit)
         {
             if (repeat & kPadUp)
             {
@@ -5032,6 +5129,7 @@ namespace
             g_quitDialog = false;
         g_quitDialogRendered = false;
         drawContinueRow(rdram, ctx);
+        drawSurvivalRow(rdram, ctx);
         drawQuitRow(rdram, ctx);
         std::copy(std::begin(g_mmBoxes), std::end(g_mmBoxes), std::begin(g_mmLast));
         g_renderingMain = false;
@@ -7634,7 +7732,7 @@ namespace
             if (const uint32_t state = liveState(rdram))
                 writeU32(rdram, state + kMarker, g_immortal.load() ? kImmortalMark : 0u);
         }
-        void saveBefore(uint8_t *rdram, R5900Context *) { markState(rdram); }
+        void saveBefore(uint8_t *rdram, R5900Context *) { difficultyBeforeSave(rdram); }
 
         void damageBefore(uint8_t *rdram, R5900Context *ctx)
         {
@@ -7754,8 +7852,175 @@ namespace
         }
     }
 
+    // Survival Mode's unlock (docs/QOL.md; the user, 2026-12-18): unlocked for good once a saved game has both beaten
+    // Shao Kahn and opened the Foundry's Survival portal (entering it is not needed). The game records neither as such:
+    // the ending (0x1D3710, after `finalvictory` 0x1DDB68) sets the words 0x5D85B4 (Kung Lao finished), 0x5D85B8 (Liu
+    // Kang) or 0x5D85BC (Scorpion or Sub-Zero), and the portal is the trigger `_d_exit02` (name CRC 0xBF0B9329) that
+    // Foundry Map 1 (room 64) enables when the last of its hidden hits lands, through the `activatetrigger` handler
+    // 0x364650 (a1+8: {enable, name CRC, index}); nothing of the portal is saved. Both go to the game's unlock block
+    // 0x5D8580 (0x40 bytes saved once per file, at its offset 4, like the unlockables, so deleting a saved game keeps
+    // them): bit 382 the portal opened, bit 383 Survival unlocked (the word +0x2C's top bits, past the game's own,
+    // which end at 371; the original game ignores them). The unlock is checked when the portal opens and before each
+    // save. MKSM_SURVIVAL=0 (and Classic mode) leaves the save as it is.
+    namespace survival
+    {
+        constexpr uint32_t kUnlockWord = 0x005D85ACu; // bits 352..383 of the unlock block
+        constexpr uint32_t kPortalBit = 1u << 30, kUnlockedBit = 1u << 31;
+        constexpr uint32_t kStoryDone[3] = {0x005D85B4u, 0x005D85B8u, 0x005D85BCu};
+        constexpr uint32_t kCurrentRoom = 0x005E32C4u, kFoundryMap1 = 64u, kPortalTrigger = 0xBF0B9329u;
+        GuestHook g_triggerHook{0x00364650u, 0x003647A0u, 0x27BDFFA0u, "the activatetrigger command", nullptr, 0u};
+        bool g_on = false;
+
+        bool shaoKahnBeaten(const uint8_t *rdram)
+        {
+            for (uint32_t address : kStoryDone)
+                if (readU32(rdram, address) != 0u)
+                    return true;
+            return false;
+        }
+        bool unlocked(const uint8_t *rdram) { return g_on && (readU32(rdram, kUnlockWord) & kUnlockedBit) != 0u; }
+        // the unlock, once both are there
+        void check(uint8_t *rdram)
+        {
+            const uint32_t word = readU32(rdram, kUnlockWord);
+            if ((word & kUnlockedBit) || !(word & kPortalBit) || !shaoKahnBeaten(rdram))
+                return;
+            writeU32(rdram, kUnlockWord, word | kUnlockedBit);
+            std::fprintf(stderr, "[mksm-survival] Survival Mode unlocked (Shao Kahn beaten, the portal opened)\n");
+        }
+        void triggerBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            const uint32_t args = readU32(rdram, (getRegU32(ctx, 5) & 0x1FFFFFFFu) + 8u) & 0x1FFFFFFFu;
+            if (args == 0u || args >= PS2_RAM_SIZE - 12u || readU32(rdram, kCurrentRoom) != kFoundryMap1 ||
+                readU32(rdram, args) == 0u || readU32(rdram, args + 4u) != kPortalTrigger)
+                return;
+            const uint32_t word = readU32(rdram, kUnlockWord);
+            if (!(word & kPortalBit))
+            {
+                writeU32(rdram, kUnlockWord, word | kPortalBit);
+                std::fprintf(stderr, "[mksm-survival] the Survival portal opened (Shao Kahn %s)\n",
+                             shaoKahnBeaten(rdram) ? "beaten" : "not beaten yet");
+            }
+            check(rdram);
+        }
+        void noAfter(uint8_t *, R5900Context *) {}
+
+        // MKSM_SURVIVAL_TEST=1, a test switch (not for players): 5 s after Foundry Map 1 starts, the game's own
+        // activatetrigger command opens the portal (`_d_exit_fx`, the green effect, and `_d_exit02`, its exit), as the
+        // last barrel of the chain does, so the unlock is seen without the axe the chain needs. The triggers are found
+        // in the map trigger manager (0x738D70, 0x110 bytes each, the count at +0xD480) by their name's CRC.
+        GuestHook g_testFrameHook{0x001D7738u, 0x001D7AC8u, 0x27BDFF90u, "the frame update (Survival test)", nullptr, 0u};
+        PS2Runtime *g_runtime = nullptr;
+        int g_testFrames = 0;
+        bool g_testDone = false;
+        constexpr uint32_t kTriggers = 0x00738D70u, kTriggerSize = 0x110u, kTriggerCount = 0xD480u;
+        constexpr uint32_t kActivateTrigger = 0x00364650u, kExitEffect = 0x818F7EBCu;
+
+        // a trigger by its name (or its name's CRC) in the record or in the object at its +0xC; -1 if none
+        int findTrigger(const uint8_t *rdram, const char *name, uint32_t crc)
+        {
+            const uint32_t count = readU32(rdram, kTriggers + kTriggerCount);
+            const size_t length = std::strlen(name);
+            auto holds = [&](uint32_t base, uint32_t size, uint32_t &where) {
+                for (uint32_t offset = 0; offset + 4u <= size; offset += 4u)
+                    if (readU32(rdram, base + offset) == crc ||
+                        (offset + length < size && std::memcmp(rdram + base + offset, name, length + 1u) == 0))
+                    {
+                        where = offset;
+                        return true;
+                    }
+                return false;
+            };
+            for (uint32_t i = 0; i < count && i < 0x400u; ++i)
+            {
+                const uint32_t record = kTriggers + i * kTriggerSize;
+                uint32_t where = 0;
+                if (holds(record, kTriggerSize, where))
+                {
+                    std::fprintf(stderr, "[mksm-survival] trigger %s: index %u (at +0x%X)\n", name, i, where);
+                    return static_cast<int>(i);
+                }
+                const uint32_t object = readU32(rdram, record + 0xCu) & 0x1FFFFFFFu;
+                if (object >= 0x00100000u && object < PS2_RAM_SIZE - 0x200u && holds(object, 0x200u, where))
+                {
+                    std::fprintf(stderr, "[mksm-survival] trigger %s: index %u (at +0xC -> +0x%X)\n", name, i, where);
+                    return static_cast<int>(i);
+                }
+            }
+            std::fprintf(stderr, "[mksm-survival] trigger %s not found among %u; record 0:", name, count);
+            for (uint32_t offset = 0; offset < kTriggerSize; offset += 4u)
+                std::fprintf(stderr, " %08X", readU32(rdram, kTriggers + offset));
+            const uint32_t object = readU32(rdram, kTriggers + 0xCu) & 0x1FFFFFFFu;
+            if (object >= 0x00100000u && object < PS2_RAM_SIZE - 0x100u)
+            {
+                std::fprintf(stderr, "; its object:");
+                for (uint32_t offset = 0; offset < 0x100u; offset += 4u)
+                    std::fprintf(stderr, " %08X", readU32(rdram, object + offset));
+            }
+            std::fprintf(stderr, "\n");
+            return -1;
+        }
+
+        void testFrameAfter(uint8_t *rdram, R5900Context *ctx)
+        {
+            if (g_testDone)
+                return;
+            if (readU32(rdram, kCurrentRoom) != kFoundryMap1)
+            {
+                g_testFrames = 0;
+                return;
+            }
+            if (++g_testFrames < 300)
+                return;
+            g_testDone = true;
+            // the command's arguments below the stack: a1 -> {.., .., args}, args = {1, CRC, index}; a0 +4 = 0 (enable
+            // only, the trigger's events are not run at once)
+            const uint32_t area = (getRegU32(ctx, 29) - 0x400u) & ~0xFu;
+            struct Named { const char *name; uint32_t crc; };
+            for (const Named &trigger : {Named{"_d_exit_fx", kExitEffect}, Named{"_d_exit02", kPortalTrigger}})
+            {
+                const uint32_t crc = trigger.crc;
+                const int index = findTrigger(rdram, trigger.name, crc);
+                if (index < 0)
+                    continue;
+                for (uint32_t i = 0; i < 0x50u; i += 4u)
+                    writeU32(rdram, area + i, 0u);
+                writeU32(rdram, area + 0x08u, area + 0x20u);
+                writeU32(rdram, area + 0x20u, 1u);
+                writeU32(rdram, area + 0x24u, crc);
+                writeU32(rdram, area + 0x28u, static_cast<uint32_t>(index));
+                callGameFunctionF(rdram, ctx, g_runtime, kActivateTrigger, {area + 0x40u, area});
+            }
+            std::fprintf(stderr, "[mksm-survival] test: the portal's triggers activated (MKSM_SURVIVAL_TEST=1)\n");
+        }
+
+        void install(PS2Runtime &runtime)
+        {
+            if (const char *setting = std::getenv("MKSM_SURVIVAL"); setting && std::strcmp(setting, "0") == 0)
+                return;
+            g_runtime = &runtime;
+            if (const char *test = std::getenv("MKSM_SURVIVAL_TEST"); test && std::strcmp(test, "1") == 0)
+                if (!installGuestHook(runtime, g_testFrameHook, noAfter, testFrameAfter))
+                    std::fprintf(stderr, "[mksm-survival] the test hook could not be installed\n");
+            g_on = installGuestHook(runtime, g_triggerHook, triggerBefore, noAfter);
+            g_survivalRowOn = g_on; // the main menu's row (with the Continue row's hooks)
+            if (g_on)
+            {
+                const uint8_t *rdram = runtime.memory().getRDRAM();
+                std::fprintf(stderr, "[mksm-survival] unlock watched (now: portal %s, Shao Kahn %s, %s)\n",
+                             (readU32(rdram, kUnlockWord) & kPortalBit) ? "opened" : "not opened",
+                             shaoKahnBeaten(rdram) ? "beaten" : "not beaten", unlocked(rdram) ? "unlocked" : "locked");
+            }
+        }
+    }
+
     void difficultyTextLoaded(uint8_t *rdram) { difficulty::textLoaded(rdram); }
-    void difficultyBeforeSave(uint8_t *rdram) { difficulty::markState(rdram); }
+    void difficultyBeforeSave(uint8_t *rdram)
+    {
+        difficulty::markState(rdram);
+        if (survival::g_on)
+            survival::check(rdram); // Shao Kahn beaten since the portal: unlocked with this save
+    }
     void setCameraHold(bool on) { enhancedcam::g_hold = on; }
     void setCameraSpeed(const std::string &value) { enhancedcam::g_speed = enhancedcam::parseSpeed(value.c_str()); }
     void setCameraSmoothing(const std::string &value) { enhancedcam::g_smoothing = std::clamp(std::atoi(value.c_str()), 0, 2); }
@@ -7811,7 +8076,8 @@ namespace
         installProgressive(runtime);
         hookmod::install(runtime); // the hook menu (MKSM_HOOK=1), inspired by MKSMHook
         enhancedcam::install(runtime); // Camera Hold, Speed and Smoothing
-        difficulty::install(runtime);  // Easy, Normal, Hard and Immortal
+        difficulty::install(runtime);  // Normal, Hard and Immortal
+        survival::install(runtime);    // Survival Mode's unlock
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);
         installStall(runtime);
@@ -7823,6 +8089,8 @@ namespace
         startDisplayTrace(runtime);
         startRoomTrace(runtime);
         startThreadWatch(runtime);
+        if (const char *v = std::getenv("MKSM_MEM_GUARD"); v && std::strcmp(v, "1") == 0)
+            mksm_memguard::start(runtime.memory().getRDRAM(), "logs\\memguard-rdram.bin"); // src/z_mem_guard.cpp
         std::fprintf(stderr, "[mksm] overrides applied: MKSM (SLES-53524)\n");
     }
 }

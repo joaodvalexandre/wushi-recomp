@@ -134,6 +134,13 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Immortal is Hard with the heroes taking 1.6 times the damage, pickups healing a fifth and experience at 0.35, kept in
    the save as a marker at the slot's +0x80; `MKSM_DIFFICULTIES=0` keeps the game's two rows and rules; `MKSM_TRACE_DIFFICULTY=1` logs the
    choices, `[mksm-difficulty]`).
+   The main menu has a Survival Mode row under Versus Mode (the rows below it one step down), greyed and passed by
+   until the save file holds the port's unlock (bit 383 of the unlock block: a saved game beat Shao Kahn and opened the
+   Foundry's Survival portal, logged `[mksm-survival]`); its session is not made yet (Cross plays the error sound).
+   `MKSM_SURVIVAL=0` removes the row and the unlock; `MKSM_SURVIVAL_TEST=1` (a test switch) opens the portal 5 s after
+   Foundry Map 1 starts, through the game's own activatetrigger command. `MKSM_MEM_GUARD=1` (a diagnostic,
+   `src/z_mem_guard.cpp`) watches the CRI callback slot a wide overwrite of memory reached in two freezes and logs every
+   thread's stack when it changes (`[mksm-guard]`, the guest memory in `logs\memguard-rdram.bin`).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at
@@ -152,7 +159,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_CLASSIC=1` (`game.classic`) is Classic mode: the game as it was made, none of the port's enhancements (it sets
    `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0`, `MKSM_BOOT_MESSAGES=1`,
    `MKSM_PROMPTS=playstation`, `MKSM_PROMPT_ICONS=0`, `MKSM_SCORPION_UNFILTERED=0`, `MKSM_TEXTURES=classic` and
-   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0`, `MKSM_DIFFICULTIES=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
+   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0`, `MKSM_DIFFICULTIES=0`, `MKSM_SURVIVAL=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
    games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence. Diagnostics from the cloud

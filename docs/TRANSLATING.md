@@ -109,6 +109,8 @@ delete_label = * Apagar
 | `quit_title` | Quit the game? |
 | `delete_screen_title` | Delete Game |
 | `pc_volume` | Volume |
+| `difficulty_immortal` | Immortal |
+| `label_survival_mode` | Survival Mode |
 
 ## Checking
 
