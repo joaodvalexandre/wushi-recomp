@@ -4423,7 +4423,12 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   Kung Lao standing still), Up held 1.5 s brought the camera up to the statue, Square held 1 s turned it away; Off gave
   the game's camera back. Set Ko-op Mode (`[mksm-hook] game mode 1 (Ko-op)`): the Start menu then has a page per
   player (Start steps to Liu Kang's, Triangle closes it), and after it Liu Kang stood beside Kung Lao with both life
-  bars in the shared top bar. Not tried: Versus and Practice, the FOV rows, freeze, the debug menu row, the NPC select.
+  bars in the shared top bar. Versus and Practice (one run, Versus first, 1 s pictures): Set Versus Mode (`game mode 2`)
+  greyed the life bar's orb (the fighter's style) and the Start menu's Game Completed read 10.1% instead of 7.8%; Set
+  Practice Mode (`game mode 3`, the room watcher reads it as one player) swept the camera off to another part of the
+  room within a second, the menu still open, and after the Start menu the HUD was gone and Kung Lao out of sight, the
+  game running on (frames advancing). Likely the game's practice setup in a room made for the campaign, not compared
+  with the original hook in PCSX2. Not tried: the FOV rows, freeze, the debug menu row, the NPC select.
 - **A secret of the launcher** (the user, 2026-12-17): `mods.mksmhook` and `launcher.hook_unlocked` are hidden settings
   (toolkit `Setting::hidden`): `settings.ini` has neither line, comment nor the `[mods]` section until the launcher's
   code is entered (then `hook_unlocked = 1` is written), and the game takes the file's `mksmhook` only once

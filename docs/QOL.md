@@ -298,7 +298,8 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   fought), freeze characters, the debug menu row; its hints show the controller's button icons (the user,
   2026-12-17). Verified 2026-12-17: the free camera (moved, turned, back) and Ko-op mode (Liu Kang joined, both life
   bars). A secret set up in the launcher only (the user): settings.ini shows neither switch before the launcher's code
-  is entered. Still to check: Versus and Practice modes, freeze.
+  is entered. Versus mode switches the HUD to the fighter's bar; Practice mode in a campaign room sends the camera
+  away and hides the HUD (likely the game's own; not compared with PCSX2). Still to check: freeze.
 
 ## 5. Audio and language
 
