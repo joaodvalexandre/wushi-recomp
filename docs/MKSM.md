@@ -4122,3 +4122,10 @@ again. Checked, native renderer, window maximized:
 - The same prompt with paraLLEl-GS and `MKSM_PROMPTS=xbox`: "RT Activate".
 
 Not seen yet: the fatality prompts over an enemy (the HUD atlas's cells), and a switch of controller while playing.
+
+The fatality inputs (2026-12-18): the Start menu's Moves tab, Fatalities (route `start_menu`, then R1, five Downs and
+Cross), with `MKSM_PROMPTS=xbox`: Kung Lao's Body Slice reads four arrows and a blue X (Square), the footer "A Select,
+Y Exit"; the arrows are the normal font's own, drawn the same for every controller, and the green dragon beside the
+row is the HUD atlas's, drawn there too. In a fight the HUD atlas draws "FINISH HIM / HER", a white arrow (no
+controller of its own) and the L1 pill, whose cell (`@`) is painted as the others; not seen in a fight yet. The prompts
+item of docs/QOL.md is closed with that.

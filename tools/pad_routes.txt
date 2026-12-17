@@ -14,6 +14,7 @@ main_menu = 22:start  # the title's Start: the main menu at about 24 s, on Conti
 continue = @main_menu,26:cross  # Continue: the last played room (continue.txt), in play at about 45 s
 load_game_slot2 = @main_menu,26:down,26.6:down,27.2:down,27.8:down,29:cross,40:down,42:cross,45:down,47:cross  # Load Game, slot 2 of the test save: Wu Shi Map 06 at the statue
 start_menu = @load_game_slot2,60:start  # the Start menu (Main and Moves tabs) in Wu Shi Map 06
+moves_fatalities = @start_menu,63:r1,65:down,65.6:down,66.2:down,66.8:down,67.4:down,69:cross  # the Moves tab's Fatalities list at about 70 s (the inputs with prompt icons)
 statue_overwrite = @load_game_slot2,75:r2:0.15,83:cross:0.15  # the statue's Save Game, then the overwrite question (Yes/No)
 statue_save = @statue_overwrite,87:left:0.08,89:cross:0.15  # Yes: the save written at about 89 s
 new_game = @main_menu,26:down,27:cross,31:cross,35:cross,39:cross,43:cross  # Single Player, Liu Kang: the opening cutscene at 48-60 s, in play at about 64 s
