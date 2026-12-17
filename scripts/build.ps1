@@ -269,7 +269,7 @@ if (-not (Test-Path -LiteralPath $discordHeader) -or (Get-Content -LiteralPath $
 }
 $overrides += $discordHeader
 # The lines of Discord's Rich Presence (config\discord_lines.json: an object of string lists, "cutscene",
-# "exploring" and "fatality", the player's activity outside a boss fight) are compiled into the game: each list becomes a C++ array
+# "exploring", "fatality", "multality" and "brutality", the player's activity outside a boss fight) are compiled into the game: each list becomes a C++ array
 # (ending with nullptr) in a header beside the override module, which src\presence_state.h reads when it is there
 # (its own tables without it). Bytes outside printable ASCII are written as octal escapes (UTF-8 kept as it is).
 function ConvertTo-CppString([string]$text) {
@@ -288,7 +288,7 @@ if (Test-Path -LiteralPath $linesFile) {
     try { $linesJson = [System.IO.File]::ReadAllText($linesFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json }
     catch { throw "config\discord_lines.json is not valid JSON: $($_.Exception.Message)" }
 }
-foreach ($kind in @(@('cutscene', 'kCutscene'), @('exploring', 'kExploring'), @('fatality', 'kFatality'))) {
+foreach ($kind in @(@('cutscene', 'kCutscene'), @('exploring', 'kExploring'), @('fatality', 'kFatality'), @('multality', 'kMultality'), @('brutality', 'kBrutality'))) {
     $items = @()
     if ($linesJson -and $linesJson.PSObject.Properties[$kind[0]]) {
         $items = @($linesJson.($kind[0]) | Where-Object { $_ -is [string] -and $_.Trim() -ne '' } |

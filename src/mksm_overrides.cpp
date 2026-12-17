@@ -7047,8 +7047,68 @@ namespace
             // boss's and the cutscene's (the user, 2026-12-17: "say the user is doing a fatality")
             static mksm_presence::ActivityLines lines;
             const uint32_t fatalityPhase = readU32(rdram, 0x004AD7F4u);
-            if (fatalityPhase != 0u && fatalityPhase <= 5u)
-                activity = lines.line(mksm_presence::ActivityLines::Fatality, static_cast<uint64_t>(menuClockMs()));
+            // the phase stays 2 only while the performer plays the finisher's first move (0x122030 with 0x127AC0's
+            // test of the record's move +0x24): a brutality (kind 3 at 0x5BB3C8) chains more moves after it, numbered
+            // up from its first (the finisher tables, 0x1268C8: the four brutalities' first moves 0x165, 0x20D (Kung
+            // Lao), 0x863, 0xA69, the mash's next M + 1; play's are elsewhere: the stance 0x1EF, 0x177..0x17B after a
+            // finisher; Kung Lao's brutality, traced, plays 0x207, 0x208, 0x20D, 0x20F, 0x210 over and over). So a
+            // brutality's line stays while the performer's move is within 8 of the first one,
+            // not the stance the buttons' window opened in, 15 s at most; the fatality's and multality's phases cover
+            // them whole
+            const int64_t nowMs = menuClockMs();
+            const uint32_t performer = readU32(rdram, 0x004AE26Cu);
+            const uint32_t kind = readU32(rdram, 0x005BB3C8u);
+            uint32_t move = 0xFFFFFFFFu;
+            if (performer < 2u)
+            {
+                const uint32_t rec = readU32(rdram, kCharacterList + (performer + 1u) * kCharacterListStep);
+                if (rec >= 0x00100000u && rec < 0x02000000u - 0x3400u)
+                    move = readU32(rdram, rec + 0x24u);
+            }
+            static uint32_t moveAtWindow = 0xFFFFFFFFu, firstMove = 0xFFFFFFFFu, lastMove = 0xFFFFFFFFu;
+            static int64_t finisherAt = -1000000, heldUntil = -1000000;
+            static bool finisherHeld = false, wasWindow = false;
+            if (fatalityPhase == 1u && !wasWindow)
+                moveAtWindow = move;
+            wasWindow = fatalityPhase == 1u;
+            if (move != lastMove)
+            {
+                if (traceBoss && (finisherHeld || nowMs - heldUntil < 10000))
+                    std::fprintf(stderr, "[mksm-boss] %.1f s finisher move 0x%X\n", nowMs / 1000.0, move);
+                lastMove = move;
+            }
+            static int64_t finisherStart = -1000000;
+            static uint32_t finisherKind = 0u;
+            if (fatalityPhase >= 2u && fatalityPhase <= 5u)
+            {
+                if (!finisherHeld)
+                {
+                    firstMove = move;
+                    finisherStart = nowMs;
+                    finisherKind = kind;
+                }
+                finisherHeld = true;
+                finisherAt = nowMs;
+            }
+            // held at least 4 s from its start (Discord takes a state held 1.5 s; a multality's phase can be short),
+            // a brutality while its chain of moves goes on
+            else if (finisherHeld && fatalityPhase == 0u && nowMs - finisherStart >= 4000 &&
+                     (finisherKind != 3u || move == moveAtWindow || move + 8u < firstMove || move > firstMove + 8u ||
+                      nowMs - finisherAt >= 15000))
+            {
+                finisherHeld = false;
+                heldUntil = nowMs;
+                if (traceBoss)
+                    std::fprintf(stderr, "[mksm-boss] %.1f s brutality over after %.1f s (move 0x%X)\n", nowMs / 1000.0,
+                                 (nowMs - finisherAt) / 1000.0, move);
+            }
+            // the finisher's own list by its kind (1 fatality, 2 multality, 3 brutality), set when it starts (in the
+            // buttons' window the word still holds the last one's: that window keeps the line before it)
+            if (finisherHeld)
+                activity = lines.line(finisherKind == 3u   ? mksm_presence::ActivityLines::Brutality
+                                      : finisherKind == 2u ? mksm_presence::ActivityLines::Multality
+                                                           : mksm_presence::ActivityLines::Fatality,
+                                      static_cast<uint64_t>(menuClockMs()));
             // the player down, before the boss's finishing scene raises its flag: the level alone, no play line
             else if (activity.empty() && !(bosses.down() && !cutscene))
                 activity = lines.line(cutscene || menuClockMs() - g_movieStepAt.load() <= 500,
@@ -7057,8 +7117,8 @@ namespace
             {
                 static uint32_t lastPhase = 0u;
                 if (fatalityPhase != lastPhase)
-                    std::fprintf(stderr, "[mksm-boss] fatality phase %u (kind %u, player %u)\n", fatalityPhase,
-                                 readU32(rdram, 0x005BB3C8u), readU32(rdram, 0x004AE26Cu) + 1u);
+                    std::fprintf(stderr, "[mksm-boss] fatality phase %u (kind %u, player %u, move 0x%X)\n", fatalityPhase,
+                                 readU32(rdram, 0x005BB3C8u), performer + 1u, move);
                 lastPhase = fatalityPhase;
             }
         }

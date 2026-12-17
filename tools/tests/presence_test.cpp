@@ -250,6 +250,16 @@ int main()
         EQ(keptLine(std::string(90, 'c')), std::string(80, 'c'));
         CHECK(gameLines().cutscene == tableLines().cutscene); // no discord_lines.h here: the tables
         CHECK(gameLines().fatality == tableLines().fatality);
+        CHECK(gameLines().multality == tableLines().multality);
+        CHECK(gameLines().brutality == tableLines().brutality);
+        {
+            // each finisher from its own list
+            ActivityLines k;
+            const std::string m = k.line(ActivityLines::Multality, 0);
+            CHECK(std::find(std::begin(kMultalityLines), std::end(kMultalityLines), m) != std::end(kMultalityLines));
+            const std::string b = k.line(ActivityLines::Brutality, 1000);
+            CHECK(std::find(std::begin(kBrutalityLines), std::end(kBrutalityLines), b) != std::end(kBrutalityLines));
+        }
         {
             // a fatality's line: from its list, kept while it lasts, play's line again after it
             ActivityLines f;

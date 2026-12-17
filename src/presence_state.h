@@ -268,16 +268,22 @@ namespace mksm_presence
         "Treading carefully",        "Ready for kombat",       "Following the trail",    "Fighting through the horde",
         "Looking for a way through", "Roaming the realm",      "Keeping the guard up",   "On the move",
     };
-    // while the player performs a fatality (or a multality, a brutality): the user, 2026-12-17
+    // while the player performs a fatality, a multality, a brutality (the user, 2026-12-17: three lists)
     inline constexpr const char *kFatalityLines[] = {
         "Performing a fatality", "Finishing them", "Flawless execution", "No mercy", "Fatality!",
+    };
+    inline constexpr const char *kMultalityLines[] = {
+        "Performing a multality", "Finishing them all", "None left standing", "Multality!",
+    };
+    inline constexpr const char *kBrutalityLines[] = {
+        "Performing a brutality", "Tearing them apart", "Blow after blow", "Brutality!",
     };
     // the longest line kept (Discord's state line holds 128 bytes, the level and " - " come before it)
     constexpr size_t kMaxLineBytes = 80u;
 
     struct LineTables
     {
-        std::vector<std::string> cutscene, exploring, fatality;
+        std::vector<std::string> cutscene, exploring, fatality, multality, brutality;
     };
 
     inline LineTables tableLines()
@@ -286,6 +292,8 @@ namespace mksm_presence
         t.cutscene.assign(std::begin(kCutsceneLines), std::end(kCutsceneLines));
         t.exploring.assign(std::begin(kExploringLines), std::end(kExploringLines));
         t.fatality.assign(std::begin(kFatalityLines), std::end(kFatalityLines));
+        t.multality.assign(std::begin(kMultalityLines), std::end(kMultalityLines));
+        t.brutality.assign(std::begin(kBrutalityLines), std::end(kBrutalityLines));
         return t;
     }
 
@@ -324,6 +332,8 @@ namespace mksm_presence
             built.cutscene = linesOf(mksm_presence_lines::kCutscene, tables.cutscene);
             built.exploring = linesOf(mksm_presence_lines::kExploring, tables.exploring);
             built.fatality = linesOf(mksm_presence_lines::kFatality, tables.fatality);
+            built.multality = linesOf(mksm_presence_lines::kMultality, tables.multality);
+            built.brutality = linesOf(mksm_presence_lines::kBrutality, tables.brutality);
             return built;
         }();
 #else
@@ -341,13 +351,18 @@ namespace mksm_presence
             Play,
             Cutscene,
             Fatality,
+            Multality,
+            Brutality,
         };
 
         // the line for play, a cutscene or a fatality, at nowMs (milliseconds of any steady clock), from the tables
         std::string line(Kind kind, uint64_t nowMs, const LineTables &tables)
         {
-            const std::vector<std::string> &lines =
-                kind == Cutscene ? tables.cutscene : kind == Fatality ? tables.fatality : tables.exploring;
+            const std::vector<std::string> &lines = kind == Cutscene    ? tables.cutscene
+                                                    : kind == Fatality  ? tables.fatality
+                                                    : kind == Multality ? tables.multality
+                                                    : kind == Brutality ? tables.brutality
+                                                                        : tables.exploring;
             if (lines.empty())
                 return {};
             if (kind != m_kind || (kind == Play && nowMs - m_since >= kExploringMs) || m_last[kind] >= lines.size())
@@ -372,7 +387,7 @@ namespace mksm_presence
     private:
         int m_kind = -1;
         uint64_t m_since = 0, m_seed = 0x9E3779B97F4A7C15ull;
-        size_t m_last[3] = {SIZE_MAX, SIZE_MAX, SIZE_MAX};
+        size_t m_last[5] = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
     };
 
     struct State

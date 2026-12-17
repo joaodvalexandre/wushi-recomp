@@ -4677,3 +4677,18 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
 - **A fight left by another room** (the user took the Map Select out of the three sisters' fight; the next room's
   scene read as their defeat): a room change ends a fight without a defeat (`BossTracker::roomChanged`); seen before
   the fix: "Fighting Kitana, Mileena & Jade" in the Evil Monastery, the sisters' line with three names.
+- **Three finisher lists and the brutality's length** (the user: "have 3 different blocks for fatalities,
+  multalities and brutalities"; the brutality's line for its whole run). `config/discord_lines.json` has `fatality`,
+  `multality` and `brutality`; the kind `0x5BB3C8` is written by `0x126B20` just before the phase changes, so in the
+  buttons' window (phase 1) it still holds the last finisher's: the line starts at phase 2, 3 or 5, by the kind, and
+  is held at least 4 s (a multality's phase can be short). The phase stays 2 only while the performer plays the
+  finisher's first move (`0x122030`, `0x127AC0`: the record's move `+0x24` against the finisher entry's); a
+  brutality's mash is its moves' own scripts (the finisher tables `0x1268C8`: the four brutalities have no input
+  sequence, first moves `0x165`, `0x20D` Kung Lao, `0x863`, `0xA69`), no flag lasts it whole (the agent's reading).
+  Traced (Kung Lao): a fatality phase 3, moves `0x1EF` (stance) then `0x1F0`, over at `0x177` after 6.7 s; a
+  multality phase 2 move `0x1F4`, over at `0x177`; a brutality phase 2 move `0x20D`, then phase 0 with `0x208`,
+  `0x20F`, `0x210`, `0x207` over and over for more than 8 s; after any finisher `0x177`, `0x178`, `0x17A`, `0x29`,
+  then the stance. So a brutality's line stays while the performer's move is within 8 of the first one, until the
+  stance or 15 s. On Discord: "Fatality!" for the fatality, "None left standing" for the multality, "Brutality!"
+  for the brutality (cut at 4 s by a first range of the first move to 8 above it, `0x207` and `0x208` below it;
+  widened to 8 on both sides, not yet seen in a run).

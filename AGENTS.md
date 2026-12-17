@@ -186,7 +186,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Discord's Rich Presence (`discord.presence`, `MKSM_DISCORD=0` off, the launcher's "Discord Rich Presence" row): "In
    the menus", or the characters and the level ("Kung Lao", "Wu-Shi Academy"; "Liu Kang & Kung Lao", player one
    first; "Scorpion 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"), in Story and Ko-op with what the player is doing:
-   a line of play, of a cutscene (or a movie) or of a fatality being performed from `config/discord_lines.json` (`cutscene`, `exploring` and `fatality`, lists of
+   a line of play, of a cutscene (or a movie) or of a finisher being performed from `config/discord_lines.json` (`cutscene`, `exploring`, `fatality`, `multality` and `brutality`, lists of
    lines: `scripts/build.ps1` writes them into the build as `discord_lines.h`, the built-in `kCutsceneLines` and
    `kExploringLines` without it; "Exploring", "Fate unfolds", ...: a new one at each change, play's every 5 min; none
    on the loading screen), "Fighting Sub-Zero" while the game draws a boss bar,
