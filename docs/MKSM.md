@@ -4174,6 +4174,11 @@ fix-crc`) and loaded: "level 2 set from 0x001304C8, Immortal". Not seen yet: a p
 reload made by the game. The user's session (an Immortal new game in Wu Shi Map 01): hits 3 -> 5 and 15 -> 24, kill
 experience +350 -> +122 and +50 -> +17, the save's other games left alone; still not seen: a pickup's heal and an
 Immortal save reloaded.
+Then (the user): Easy taken out (the game is meant for Normal or Hard) and the rows shown at once: the table is
+Normal, Hard, Immortal (count 3, the setter's levels 1, 2, 2, the cursor on Normal as the game puts it), and the list
+builder's ninth argument (t2, stored at the list's +0x2C, the rows shown; the game passes 2) is made 3. The game's box
+does not grow with it: four rows ran into the footer (" Cancel / Select / Accept"), three fit above it. Checked: the
+three rows in the box, Down twice and Cross: "chosen row 2: level 2, Immortal".
 Seen in the same session (open): switching the native renderer between 1x and 2x on the PC Settings page stalls the
 game for about 5 s (0.4 frames a second in the 5 s count, `[gs] native backend: drawing at ...` at each switch).
 The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies with Tarkata (id 14) never returned from

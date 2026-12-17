@@ -130,7 +130,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    below Esc) or the room's next camera; Camera Speed (`enhancements.camera_speed`, `MKSM_CAMERA_SPEED=0.5..3`) and
    Camera Smoothing (`enhancements.camera_smoothing`, `MKSM_CAMERA_SMOOTHING=0|1|2`, the follow cameras' lerps
    softened); `MKSM_TRACE_CAMERA=1` logs them (`[mksm-camera]`).
-   The new game's Select Difficulty popup lists Easy, Normal, Hard and Immortal (the game showed Normal and Hard;
+   The new game's Select Difficulty popup lists Normal, Hard and Immortal, the three at once (the game showed Normal and Hard;
    Immortal is Hard with the heroes taking 1.6 times the damage, pickups healing a fifth and experience at 0.35, kept in
    the save as a marker at the slot's +0x80; `MKSM_DIFFICULTIES=0` keeps the game's two rows and rules; `MKSM_TRACE_DIFFICULTY=1` logs the
    choices, `[mksm-difficulty]`).

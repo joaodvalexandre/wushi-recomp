@@ -217,13 +217,14 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   room table (area 5: Survival 2 to 32). Game Mode > Survival Mode, single player or Ko-op, a fighter from
   the unlocked Versus ones, then the difficulty; the framed rules are confirmed inside Level 1. It starts locked: a
   secret found in Story Mode and a save unlock it for every save.
-- [ ] **Difficulties Easy, Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
-  2026-12-15 by the user), always offered when starting a campaign or Survival. 2026-12-18: the new game's "Select
-  Difficulty" popup lists Easy, Normal, Hard and Immortal (the game's own popup showed Normal and Hard; Easy is its
-  unused level 0), the cursor starts on Normal (`MKSM_DIFFICULTIES=0` and Classic mode keep the two rows). Immortal is
-  Hard plus the heroes taking 1.6 times the damage, health pickups healing a fifth and experience at 0.35, kept in the
-  save (a marker in the slot's unused label buffer). Seen: a hit of 10 became 16, a marked save loaded as Immortal; to
-  check in play (the user): healing, experience, a save and reload; Survival's popup later.
+- [ ] **Difficulties Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
+  2026-12-15 by the user; no Easy, the user on 2026-12-18: the game is meant for Normal or Hard), always offered when
+  starting a campaign or Survival. 2026-12-18: the new game's "Select Difficulty" popup lists Normal, Hard and Immortal,
+  all three at once in the game's own box (it showed Normal and Hard; `MKSM_DIFFICULTIES=0` and Classic mode keep the
+  two rows). Immortal is Hard plus the heroes taking 1.6 times the damage, health pickups healing a fifth and
+  experience at 0.35, kept in the save (a marker in the slot's unused label buffer). Seen: hits 10 -> 16, 3 -> 5 and
+  15 -> 24 (the user's game), kill experience +350 -> +122, a marked save loaded as Immortal; still to see: a pickup's
+  heal, an Immortal save reloaded; Survival's popup later.
 - [x] ~~**Enhancements**~~ (the user, 2026-12-15: no menu of its own) - done 2026-12-18. An Enhancements group in the PC Settings page
   (main menu's Options and the Select pause menu) and an Enhancements page or section in the launcher: cinematic bars,
   Enhanced Camera, the cutscenes without the letterbox below; off in Classic mode. Done 2026-12-17: the launcher's
