@@ -122,8 +122,8 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   on the large font and the HUD atlas, `patches/0101`; 2026-12-17: the normal font's page (the Start menu's lists); seen in play 2026-12-17: Raiden's first tutorial band with
   Xbox icons and with keycaps; 2026-12-18: the "Activate" prompt (RT, ZR), and the native renderer paints the icons
   too (it showed the PS2's until then); the Start menu's Fatalities list with Xbox icons ("> > > > X", the arrows the
-  font's own, the same on every controller); not seen in a fight: the L1 pill of the HUD atlas over an enemy (its cell is
-  painted as the others; the white arrow there is the same for every controller); earlier note: icon pictures, the
+  font's own, the same on every controller); the fatality prompts over an enemy in a fight, seen by the user the same
+  day (the HUD atlas's L1 pill painted as the others); earlier note: icon pictures, the
   Xbox version's from a player's copy, keycaps for the keyboard in the same style). The icons in the
   game's text and HUD (Cross, R2 Activate, the pause menu's footer) show the controller in use (Xbox or PlayStation
   icons) or, on the keyboard, the bound key's name. Research: docs/research/2026-12-13-ingame-messages-and-prompts.md; the icons (Julio Cacko's

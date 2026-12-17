@@ -4127,8 +4127,8 @@ The fatality inputs (2026-12-18): the Start menu's Moves tab, Fatalities (route 
 Cross), with `MKSM_PROMPTS=xbox`: Kung Lao's Body Slice reads four arrows and a blue X (Square), the footer "A Select,
 Y Exit"; the arrows are the normal font's own, drawn the same for every controller, and the green dragon beside the
 row is the HUD atlas's, drawn there too. In a fight the HUD atlas draws "FINISH HIM / HER", a white arrow (no
-controller of its own) and the L1 pill, whose cell (`@`) is painted as the others; not seen in a fight yet. The prompts
-item of docs/QOL.md is closed with that.
+controller of its own) and the L1 pill, whose cell (`@`) is painted as the others; the user played a fatality the
+same day and saw the prompts with the controller's icons. The prompts item of docs/QOL.md is closed with that.
 
 ### The difficulties: Easy and Immortal in the new game's popup (2026-12-18)
 
@@ -4171,7 +4171,11 @@ Immortal's rules (the same day; the functions found by reading the decompiled co
 Checked: an Immortal new game (route `difficulty_select`, Down twice, Cross) in Wu Shi Map 01, where falling rubble hit
 Liu Kang: "hero damage 10 -> 16"; slots 2 and 3 of a copy of the test save marked (level 2, marker, `save_tool.py
 fix-crc`) and loaded: "level 2 set from 0x001304C8, Immortal". Not seen yet: a pickup's heal, experience, a save and
-reload made by the game (the user is to play it).
+reload made by the game. The user's session (an Immortal new game in Wu Shi Map 01): hits 3 -> 5 and 15 -> 24, kill
+experience +350 -> +122 and +50 -> +17, the save's other games left alone; still not seen: a pickup's heal and an
+Immortal save reloaded.
+Seen in the same session (open): switching the native renderer between 1x and 2x on the PC Settings page stalls the
+game for about 5 s (0.4 frames a second in the 5 s count, `[gs] native backend: drawing at ...` at each switch).
 The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies with Tarkata (id 14) never returned from
 `0x3082E8`, also with `MKSM_DIFFICULTIES=0`; with id 2 ("NULL (BANSHEE)") it returned and the game froze after. Open.
 
