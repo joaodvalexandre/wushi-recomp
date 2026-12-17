@@ -51,8 +51,10 @@ stubs = [
   "__ieee754_rem_pio2f@0x00208C68",
   "__kernel_cosf@0x00209180",
   "__kernel_sinf@0x00209C28",
-  "sceVu0InnerProduct@0x00214098",
-  "sceVu0TransposeMatrix@0x00214118",
+  # Hand edit (2026-12-17): no sceVu0* stubs. The game's own libvu0 code is recompiled (its COP2 macro
+  # instructions translate exactly): the runtime's handlers summed w into sceVu0InnerProduct and
+  # sceVu0Normalize, so the orthonormalize 0x328938 zeroed two rows of a matrix whose rows carry w = 1
+  # and the wall climb's step 0x2C4CA8 came out zero (see docs/MKSM.md).
   # Hand edit: libsdr (0x382C70 sceSdRemoteInit, 0x382D20 sceSdTransToIOP, 0x382DB0 sceSdRemote) stays the game's
   # code: it reaches SDRDRV.IRX on the IOP through sceSifBindRpc/sceSifCallRpc (0x80000701) and SifSetDma, which
   # the runtime serves. The runtime's handlers of those names only kept a record of the calls, so no sample ever
@@ -84,17 +86,6 @@ stubs = [
   # sceGifPkAddGsAD@0x00384FE0, sceVif1PkOpenDirectCode@0x00385388, sceVif1PkCloseGifTag@0x00385428,
   # sceVif1PkAddGsAD@0x00385610); their handlers also rewrite the open DMA tag's QWC, which the game's own
   # terminate then adds again, so every chain they touched counted its quadwords twice.
-  "sceVu0Normalize@0x00385660",
-  "sceVu0TransposeMatrix@0x003856A0",
-  "sceVu0TransMatrix@0x00385720",
-  "_sceVu0ecossin@0x00385778",
-  "sceVu0RotMatrixZ@0x003857F0",
-  "sceVu0RotMatrixX@0x00385898",
-  "sceVu0RotMatrixY@0x00385940",
-  "sceVu0RotMatrix@0x003859E8",
-  "sceVu0NormalLightMatrix@0x00385A40",
-  "sceVu0LightColorMatrix@0x00385B00",
-  "sceVu0RotTransPers@0x00385B70",
   # Hand edit: sceCdLayerSearchFile binds the IOP server 0x80000597 lazily and retries forever when it is
   # missing; the runtime has no cdvdfsv server but serves sceCdSearchFile from the files next to the ELF.
   "sceCdSearchFile@0x00385F90",

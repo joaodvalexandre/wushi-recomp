@@ -4231,3 +4231,36 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   fire in the next 45 minutes of play.
 - **Noted** (the user, unconfirmed): climbing failed in some places of the Foundry with that save, maybe because it
   skipped most of the game; to be seen in a playthrough from the start.
+
+## 2026-12-17 (Windows): the wall climb, broken by the runtime's libvu0 handlers
+
+- **The bug** (the user): with Wall Climb (powerup 4, after Reptile in Forest Map 17), pushing up on a climbable wall
+  played the climb animation but the hero stayed where he was; sometimes he went down, and at the Foundry's small wall
+  (on the way to the axe) he turned upside down. Not the widescreen view (the same at 4:3), not the VU0 microprograms
+  (`MKSM_VU0=verify:1`: 7.28 million launches, 0 differ). The water splashes at his feet on the wall are the game's own
+  (the user, from a video of the game).
+- **The climb's code** (an agent's reading, notes in the private decomp): `0x2C4710` starts it (state `0x8F`),
+  `0x2C4CA8` runs it each frame: the wall snap `0x2C4360` (a ray), the yaw from the wall's normal, the facing matrix
+  `hero+0x150` blended toward `RotY(yaw)` by `0x32AF70(0.5, hero+0x150, RotY)`, the stick angle (`0x216000`, 4096 a turn)
+  into one of 8 sectors (`hero+0x26C6` = sector + 1), the step `RotY * (-18 cos, 18 sin, 0, 1)` added to the target
+  `hero+0x32D0`, and the wall check `0x2C4848` (a ray per sector) that keeps the move or puts the hero back.
+- **The trace** (`MKSM_TRACE_CLIMB=1`, `[mksm-climb]`, a line a frame on the wall; a diagnostic of that day, removed
+  with the fix): the stick, the angle, sin and cos
+  and the speed (18) were right, the check said yes every frame, but the step after the matrix was always
+  `(0, 0, 0, 1)`: the matrix's three rows were zero.
+- **The cause**: a test of the routines from the trace (once, 600 frames into play) showed `RotY` (`0x214C88`, made
+  from the unit matrix `0x214958`) right, `0x213F48` right, and the blend `0x32AF70` leaving its *target* with rows 0
+  and 1 zero. The blend orthonormalizes both matrices in place first (`0x328938`, Gram-Schmidt: the rows are copied
+  with w = 1, row 1 loses its projection on row 2, `0x32B150` = `row1 * sceVu0InnerProduct(row1, row2)`, row 0 is
+  their cross product). `0x214098` was stubbed as `sceVu0InnerProduct` in `config/recomp.toml` since the clean slate
+  of 2026-11-03, and the runtime's handler (`Kernel/Stubs/VU.cpp`) summed **x, y, z and w**, where the library's code
+  (`vmul.xyz`, `vaddy.x`, `vaddz.x`) sums x, y and z: with w = 1 in both rows, every dot product was 1 too big, so
+  row 1 minus its projection was zero, and row 0 (their cross product) too, for any matrix: the climb's step, made
+  with that matrix right after the blend, was zero, and the facing blended from such matrices can come out turned
+  (the upside-down hero is the likely same cause, to be confirmed at the Foundry's wall).
+- **The fix**: no `sceVu0*` stubs in `config/recomp.toml` (13 entries, `_sceVu0ecossin` with them): the game's own
+  libvu0 code is recompiled, its COP2 macro instructions translating exactly (checked on `0x214958`, `0x214C88`,
+  `0x213F48`). The runtime's `sceVu0Normalize` and `sceVu0NormalLightMatrix` summed w into the length too.
+- **Verified** (the user, with the fix): the climb works "flawlessly" on Forest Map 17's wall after Reptile, and in
+  Foundry Map 3 (164 frames on its wall, the hero's up row `(0, 1, 0)` on every one: no more upside-down hero).
+  Forest Map 17 drew as before with the game's own libvu0 code.
