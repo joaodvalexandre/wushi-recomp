@@ -151,7 +151,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   the physical position of the button the game reads, not the letter. The mapping of the pad to PS2 buttons stays
   as in the remapping item above.
 - [ ] **Enhanced Camera** (solo play): angle hold, camera speed, smoothed tracking; **recenter** on L3 or the key
-  below Esc, rebindable as "Recenter Camera" - new.
+  below Esc, rebindable as "Recenter Camera" - research done 2026-12-17 (docs/research/2026-12-17-enhanced-camera.md:
+  the stick only adds a one-frame look-aside to rail and fixed cameras, so the hold is the port's own offset in
+  `0x14C468`'s wrapper; the smoothing factors go through `0x36DFB8` / `0x36DFF0`; L3 is free); next: build it.
 - [x] ~~**Mouse camera**~~ - done (2026-12-13, `patches/0111`): a click in play takes the mouse, whose speed pushes the
   right stick (the game's own camera turns); `controls.mouse_camera`, `mouse_sensitivity`, `mouse_invert_y`. A camera
   driven directly (no stick) belongs to the Enhanced Camera above.
