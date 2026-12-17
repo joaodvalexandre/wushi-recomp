@@ -4082,3 +4082,28 @@ the main menu's Options and PC Settings pages.
 default keys (play and menus) and the game's actions, written from the code by `tools/tests/button_map_test.cpp --write`
 (174 checks: one row per button and glyph, the icons exist, the default gamepad binding agrees, the page matches).
 Checked in the game: Raiden's first tutorial band with `MKSM_PROMPTS=nintendo` shows Y, X, A, ZR and B, as before.
+
+## 2026-12-18 (Windows): the Enhanced Camera
+
+Built as planned in `docs/research/2026-12-17-enhanced-camera.md` (`enhancedcam` in `src/mksm_overrides.cpp`):
+- **Camera Hold** (`enhancements.camera_hold`, `MKSM_CAMERA_HOLD=1`): `0x14C468` (the follow cameras' right stick) is
+  wrapped; the turn it adds to `rot` this frame is summed (times 0.05 and the speed) into a held offset, clamped to
+  0.70 rad of yaw and 0.30 of pitch, and `rot` is given the held offset instead. Cleared when the camera pointer
+  changes or the camera cuts (`cam+0x1F4`); L3 (the pad's pressed edges, `0x6B4630+0x28`, bit 0x200) eases it back
+  (0.85 a frame). The eye is not moved, so the game's smoothing and walls are untouched.
+- **Camera Speed** (`enhancements.camera_speed`): the hold's gain, or without the hold the game's own look-aside.
+- **Camera Smoothing** (`enhancements.camera_smoothing`, 0/1/2): `0x36DFB8` and `0x36DFF0` (the target's and the
+  eye's lerps) get t = 1 - (1 - t)^(1/s), s 1.6 or 2.5, for the rail (`0x575090`) and fixed (`0x575310`) cameras only.
+- **Recenter Camera** (`controls.camera_recenter`, L3): the runtime gives L3 the key below Esc (GRAVE) by default
+  (toolkit 98d2607); the launcher's Controls page has the row. The pad script has the right stick (`rup`, `rdown`,
+  `rleft`, `rright`, toolkit 86aa0ce).
+- The PC Settings page has Camera Hold, Camera Speed and Camera Smoothing after Cinematic Bars; the launcher's
+  Enhancements group the same; Classic mode sets the three to the game's.
+
+Checked (Continue into Wu Shi Map 06, `MKSM_TRACE_CAMERA=1`): with the hold, the right stick pushed right 1.5 s
+turned the view to its 40 degree limit, the view stayed there after the stick was let go (shots at 52 and 56 s), and
+L3 brought it back to the game's framing (61 s). With speed 2 and smoothing 2: the lerps 0.200 and 0.100 became 0.085
+and 0.041, the hold and the recenter worked, 60 frames a second. The PC Settings page shows the four Enhancements rows
+and steps them (Camera Hold Off to On). At 40 degrees the character is out of the picture on the fixed cameras: the
+limit may want to be smaller after the user tries it. Not checked: a real gamepad's L3, the Grave key by hand, the
+mouse camera with the hold.

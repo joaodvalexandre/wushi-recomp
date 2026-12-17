@@ -519,6 +519,10 @@ namespace
         {"pc_volume", "Volume"},
         {"pc_screen_resolution", "Screen Resolution"},
         {"pc_cinematic_bars", "Cinematic Bars"},
+        {"pc_camera_hold", "Camera Hold"},
+        {"pc_camera_speed", "Camera Speed"},
+        {"pc_camera_smoothing", "Camera Smoothing"},
+        {"pc_smoother", "Smoother"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -560,11 +564,18 @@ namespace
         kPortPcVolume,
         kPortPcScreenResolution,
         kPortPcCinematicBars,
+        kPortPcCameraHold,
+        kPortPcCameraSpeed,
+        kPortPcCameraSmoothing,
+        kPortPcSmoother,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
     void pcOptionRowsTextLoaded(uint8_t *rdram); // the Game Options rows take the port strings' ids
     void setCinematicBars(bool shown);           // the PC row Cinematic Bars (installWide2d)
+    void setCameraHold(bool on);                 // the PC rows of the Enhanced Camera (enhancedcam)
+    void setCameraSpeed(const std::string &value);
+    void setCameraSmoothing(const std::string &value);
 
     // The language: the game always runs its English set (the splash, the menu pictures, the voices and the layouts
     // stay English) and a chosen language changes only the words. The boot's text queue (0x1CFB98, single caller
@@ -2214,6 +2225,14 @@ namespace
             // the Enhancements (the launcher's group of that name): the cutscenes' black bars, drawn or not
             {"enhancements.cinematic_bars", kPortPcCinematicBars, true,
              {{"0", nullptr, kGameText | kTextOff}, {"1", nullptr, kGameText | kTextOn}}},
+            // the Enhanced Camera (enhancedcam)
+            {"enhancements.camera_hold", kPortPcCameraHold, true,
+             {{"0", nullptr, kGameText | kTextOff}, {"1", nullptr, kGameText | kTextOn}}},
+            {"enhancements.camera_speed", kPortPcCameraSpeed, true,
+             {{"0.5", "0.5x", kNoText}, {"0.75", "0.75x", kNoText}, {"1", "1x", kNoText}, {"1.5", "1.5x", kNoText},
+              {"2", "2x", kNoText}, {"3", "3x", kNoText}}},
+            {"enhancements.camera_smoothing", kPortPcCameraSmoothing, true,
+             {{"0", nullptr, kGameText | kTextOff}, {"1", nullptr, kPortPcSmooth}, {"2", nullptr, kPortPcSmoother}}},
             // display.textures (HD or Classic) and game.language are the launcher's only (the user, 2026-12-14)
         };
         for (PcRow &row : g_pcRows)
@@ -2285,6 +2304,12 @@ namespace
             mksm_live::applyPicture();
         else if (key == "enhancements.cinematic_bars")
             setCinematicBars(value == "1");
+        else if (key == "enhancements.camera_hold")
+            setCameraHold(value == "1");
+        else if (key == "enhancements.camera_speed")
+            setCameraSpeed(value);
+        else if (key == "enhancements.camera_smoothing")
+            setCameraSmoothing(value);
     }
 
     void pcOptionRowsTextLoaded(uint8_t *rdram)
@@ -7307,6 +7332,166 @@ namespace
         }
     }
 
+    // The Enhanced Camera (docs/research/2026-12-17-enhanced-camera.md): the rooms' follow cameras (the rail camera,
+    // vtable 0x575090, and the fixed-position one, 0x575310) aim at the character and are rebuilt every frame; the
+    // right stick only adds this frame's turning rate to their angles in 0x14C468(cam, rot[2]) (rot in radians, the
+    // rates ramped by 0.02 a frame, so the view swings back once the stick is let go). Camera Hold
+    // (enhancements.camera_hold) adds up what the stick turns instead, clamped, and gives that to the game's angles
+    // every frame: the camera stays turned until Recenter Camera (L3, the key below Esc: controls.camera_recenter)
+    // eases it back, the room switches to another camera, or the camera cuts (cam+0x1F4). The game's own smoothing
+    // and walls are untouched (only the angles change, not the eye). Camera Speed (enhancements.camera_speed) scales
+    // the turn; Camera Smoothing (enhancements.camera_smoothing) softens the follow cameras' target and eye lerps,
+    // 0x36DFB8 / 0x36DFF0 (t in $f12, a0 the camera): t becomes 1 - (1 - t)^(1/s). MKSM_TRACE_CAMERA=1 logs the
+    // hold ([mksm-camera]).
+    namespace enhancedcam
+    {
+        constexpr uint32_t kVtableField = 0x2D4u, kCutFlag = 0x1F4u;
+        constexpr uint32_t kRailVtable = 0x00575090u, kFixedVtable = 0x00575310u;
+        constexpr float kHoldGain = 0.05f;     // of the game's per-frame turn: about 53 degrees a second, full stick
+        constexpr float kHoldYawMax = 0.70f;   // radians, 40 degrees
+        constexpr float kHoldPitchMax = 0.30f; // 17 degrees
+        constexpr float kRecenterEase = 0.85f; // of the hold kept a frame while recentering
+        GuestHook g_stickHook{0x0014C468u, 0x0014C860u, 0x27BDFF90u, "the camera's right stick", nullptr, 0u};
+        GuestHook g_targetLerpHook{0x0036DFB8u, 0x0036DFF0u, 0x27BDFFE0u, "the camera target's lerp", nullptr, 0u};
+        GuestHook g_eyeLerpHook{0x0036DFF0u, 0x0036E028u, 0x27BDFFE0u, "the camera eye's lerp", nullptr, 0u};
+        std::atomic<bool> g_hold{false};
+        std::atomic<float> g_speed{1.0f};
+        std::atomic<int> g_smoothing{0};
+        bool g_trace = false;
+        uint32_t g_cam = 0, g_rot = 0, g_lastCam = 0;
+        float g_before[2] = {0.0f, 0.0f};
+        float g_holdPitch = 0.0f, g_holdYaw = 0.0f;
+        bool g_recentering = false;
+
+        bool followCamera(const uint8_t *rdram, uint32_t cam)
+        {
+            cam &= 0x1FFFFFFFu;
+            if (cam < 0x00100000u || cam >= PS2_RAM_SIZE - 0x400u)
+                return false;
+            const uint32_t vtable = readU32(rdram, cam + kVtableField);
+            return vtable == kRailVtable || vtable == kFixedVtable;
+        }
+
+        float readF(const uint8_t *rdram, uint32_t address)
+        {
+            float value;
+            std::memcpy(&value, rdram + (address & 0x1FFFFFFFu), sizeof(value));
+            return value;
+        }
+        void writeF(uint8_t *rdram, uint32_t address, float value)
+        {
+            std::memcpy(rdram + (address & 0x1FFFFFFFu), &value, sizeof(value));
+        }
+
+        void stickBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            g_cam = getRegU32(ctx, 4);
+            g_rot = getRegU32(ctx, 5) & 0x1FFFFFFFu;
+            if (g_rot == 0u || g_rot >= PS2_RAM_SIZE - 8u)
+            {
+                g_rot = 0u;
+                return;
+            }
+            g_before[0] = readF(rdram, g_rot);
+            g_before[1] = readF(rdram, g_rot + 4u);
+        }
+
+        void stickAfter(uint8_t *rdram, R5900Context *)
+        {
+            if (g_rot == 0u)
+                return;
+            const float speed = g_speed.load(std::memory_order_relaxed);
+            const float turnPitch = readF(rdram, g_rot) - g_before[0], turnYaw = readF(rdram, g_rot + 4u) - g_before[1];
+            const bool cut = followCamera(rdram, g_cam) && readU32(rdram, (g_cam & 0x1FFFFFFFu) + kCutFlag) != 0u;
+            if (!g_hold.load(std::memory_order_relaxed))
+            {
+                g_holdPitch = g_holdYaw = 0.0f;
+                if (speed != 1.0f)
+                {
+                    writeF(rdram, g_rot, g_before[0] + turnPitch * speed);
+                    writeF(rdram, g_rot + 4u, g_before[1] + turnYaw * speed);
+                }
+                return;
+            }
+            if (g_cam != g_lastCam || cut)
+            {
+                if (g_trace && (g_holdPitch != 0.0f || g_holdYaw != 0.0f))
+                    std::fprintf(stderr, "[mksm-camera] hold cleared (%s)\n", cut ? "a cut" : "another camera");
+                g_holdPitch = g_holdYaw = 0.0f;
+                g_recentering = false;
+                g_lastCam = g_cam;
+            }
+            if (hookmod::padPressed(rdram, 0u) & hookmod::kL3)
+            {
+                g_recentering = true;
+                if (g_trace)
+                    std::fprintf(stderr, "[mksm-camera] recenter (pitch %.3f, yaw %.3f)\n", g_holdPitch, g_holdYaw);
+            }
+            if (turnPitch != 0.0f || turnYaw != 0.0f)
+                g_recentering = false; // the stick takes over
+            if (g_recentering)
+            {
+                g_holdPitch *= kRecenterEase, g_holdYaw *= kRecenterEase;
+                if (std::fabs(g_holdPitch) < 0.002f && std::fabs(g_holdYaw) < 0.002f)
+                    g_holdPitch = g_holdYaw = 0.0f, g_recentering = false;
+            }
+            g_holdPitch = std::clamp(g_holdPitch + turnPitch * kHoldGain * speed, -kHoldPitchMax, kHoldPitchMax);
+            g_holdYaw = std::clamp(g_holdYaw + turnYaw * kHoldGain * speed, -kHoldYawMax, kHoldYawMax);
+            writeF(rdram, g_rot, g_before[0] + g_holdPitch);
+            writeF(rdram, g_rot + 4u, g_before[1] + g_holdYaw);
+            static int traceFrames = 0;
+            if (g_trace && (turnPitch != 0.0f || turnYaw != 0.0f) && ++traceFrames % 15 == 0)
+                std::fprintf(stderr, "[mksm-camera] cam %08X turn %.3f %.3f hold %.3f %.3f\n", g_cam, turnPitch, turnYaw,
+                             g_holdPitch, g_holdYaw);
+        }
+
+        void lerpBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            const int smoothing = g_smoothing.load(std::memory_order_relaxed);
+            if (smoothing <= 0 || !followCamera(rdram, getRegU32(ctx, 4)))
+                return;
+            const float t = ctx->f[12];
+            if (t > 0.0f && t < 1.0f)
+            {
+                ctx->f[12] = 1.0f - std::pow(1.0f - t, smoothing == 1 ? 1.0f / 1.6f : 1.0f / 2.5f);
+                static int traced = 0;
+                if (g_trace && traced < 4 && ++traced)
+                    std::fprintf(stderr, "[mksm-camera] smoothing: lerp %.3f -> %.3f\n", t, ctx->f[12]);
+            }
+        }
+        void noAfter(uint8_t *, R5900Context *) {}
+
+        float parseSpeed(const char *text)
+        {
+            const float value = text && *text ? static_cast<float>(std::atof(text)) : 1.0f;
+            return value >= 0.25f && value <= 4.0f ? value : 1.0f;
+        }
+
+        void install(PS2Runtime &runtime)
+        {
+            const char *hold = std::getenv("MKSM_CAMERA_HOLD");
+            g_hold = hold && *hold == '1'; // unset: the default, 0
+            g_speed = parseSpeed(std::getenv("MKSM_CAMERA_SPEED"));
+            const char *smoothing = std::getenv("MKSM_CAMERA_SMOOTHING");
+            g_smoothing = smoothing ? std::clamp(std::atoi(smoothing), 0, 2) : 0;
+            const char *trace = std::getenv("MKSM_TRACE_CAMERA");
+            g_trace = trace && *trace == '1';
+            if (!installGuestHook(runtime, g_stickHook, stickBefore, stickAfter) ||
+                !installGuestHook(runtime, g_targetLerpHook, lerpBefore, noAfter) ||
+                !installGuestHook(runtime, g_eyeLerpHook, lerpBefore, noAfter))
+            {
+                std::fprintf(stderr, "[mksm] the camera enhancements are left out\n");
+                return;
+            }
+            std::fprintf(stderr, "[mksm] camera: hold %s, speed %.2f, smoothing %d\n", g_hold.load() ? "on" : "off",
+                         g_speed.load(), g_smoothing.load());
+        }
+    }
+
+    void setCameraHold(bool on) { enhancedcam::g_hold = on; }
+    void setCameraSpeed(const std::string &value) { enhancedcam::g_speed = enhancedcam::parseSpeed(value.c_str()); }
+    void setCameraSmoothing(const std::string &value) { enhancedcam::g_smoothing = std::clamp(std::atoi(value.c_str()), 0, 2); }
+
     void applyMksmOverrides(PS2Runtime &runtime)
     {
         // The VU1 programs translated ahead of time (vu1_runtime.cpp, MKSM_VU1).
@@ -7357,6 +7542,7 @@ namespace
         installUnlockAll(runtime);
         installProgressive(runtime);
         hookmod::install(runtime); // the hook menu (MKSM_HOOK=1), inspired by MKSMHook
+        enhancedcam::install(runtime); // Camera Hold, Speed and Smoothing
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);
         installStall(runtime);

@@ -49,6 +49,7 @@ namespace control_actions
         {"camera_left", "Camera left", PS2PadBindings::RightStickLeft, Stick},
         {"camera_right", "Camera right", PS2PadBindings::RightStickRight, Stick},
         {"camera_mode", "Camera mode", PS2PadBindings::R3, Button},
+        {"camera_recenter", "Recenter camera", PS2PadBindings::L3, Button},
         {"pause", "Pause menu", PS2PadBindings::Select, Button},
         {"stats", "Stats menu", PS2PadBindings::Start, Button},
         {"menu_up", "Up", PS2PadBindings::Up, Menu},

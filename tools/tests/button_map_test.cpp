@@ -65,6 +65,8 @@ namespace
                     first = false;
                 }
             }
+            if (w == "GRAVE")
+                name += " (below Esc)";
             out += (out.empty() ? "" : ", ") + name;
         }
         return out.empty() ? "-" : out;

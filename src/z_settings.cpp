@@ -76,7 +76,9 @@ namespace mksm_settings
                                                        {"MKSM_PROMPTS", "playstation"}, {"MKSM_PROMPT_ICONS", "0"},
                                                        {"MKSM_SCORPION_UNFILTERED", "0"}, {"MKSM_TEXTURES", "classic"},
                                                        {"MKSM_HOOK", "0"}, {"PS2X_LOAD_TURBO", "0"},
-                                                       {"PS2X_MENU_MOUSE", "0"}, {"MKSM_CINEMATIC_BARS", "1"}};
+                                                       {"PS2X_MENU_MOUSE", "0"}, {"MKSM_CINEMATIC_BARS", "1"},
+                                                       {"MKSM_CAMERA_HOLD", "0"}, {"MKSM_CAMERA_SPEED", "1"},
+                                                       {"MKSM_CAMERA_SMOOTHING", "0"}};
             for (const auto &setting : kOriginal)
                 if (!setOutsideFile(setting[0]))
                     _putenv_s(setting[0], setting[1]);

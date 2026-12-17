@@ -150,8 +150,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   Beware the Nintendo layout: the A/B and X/Y positions are swapped relative to Xbox, so the prompt must follow
   the physical position of the button the game reads, not the letter. The mapping of the pad to PS2 buttons stays
   as in the remapping item above.
-- [ ] **Enhanced Camera** (solo play): angle hold, camera speed, smoothed tracking; **recenter** on L3 or the key
-  below Esc, rebindable as "Recenter Camera" - research done 2026-12-17 (docs/research/2026-12-17-enhanced-camera.md:
+- [x] ~~**Enhanced Camera**~~ (solo play): angle hold, camera speed, smoothed tracking; **recenter** on L3 or the key
+  below Esc, rebindable as "Recenter Camera" - done 2026-12-18: Camera Hold, Camera Speed, Camera Smoothing
+  (`enhancements.camera_*`, the launcher's Enhancements group and the PC Settings page, off in Classic mode) and
+  `controls.camera_recenter` (L3, GRAVE); research 2026-12-17 (docs/research/2026-12-17-enhanced-camera.md:
   the stick only adds a one-frame look-aside to rail and fixed cameras, so the hold is the port's own offset in
   `0x14C468`'s wrapper; the smoothing factors go through `0x36DFB8` / `0x36DFF0`; L3 is free); next: build it.
 - [x] ~~**Mouse camera**~~ - done (2026-12-13, `patches/0111`): a click in play takes the mouse, whose speed pushes the
@@ -212,11 +214,11 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   secret found in Story Mode and a save unlock it for every save.
 - [ ] **Difficulties Easy, Normal, Hard and Immortal** - part (the game's own levels; Immortal is new, named on
   2026-12-15 by the user), always offered when starting a campaign or Survival.
-- [ ] **Enhancements** (the user, 2026-12-15: no menu of its own) - part. An Enhancements group in the PC Settings page
+- [x] ~~**Enhancements**~~ (the user, 2026-12-15: no menu of its own) - done 2026-12-18. An Enhancements group in the PC Settings page
   (main menu's Options and the Select pause menu) and an Enhancements page or section in the launcher: cinematic bars,
   Enhanced Camera, the cutscenes without the letterbox below; off in Classic mode. Done 2026-12-17: the launcher's
   Enhancements group and the PC Settings page's last row, both "Cinematic Bars" (the PC page has no rows in Classic
-  mode); left: the Enhanced Camera rows beside it once that item is done.
+  mode); 2026-12-18: the Enhanced Camera's three rows beside it in both.
 - [x] ~~**Cutscenes without the letterbox**~~ (added 2026-12-14, the user's request) - done 2026-12-17: `enhancements.cinematic_bars`
   (`MKSM_CINEMATIC_BARS`, off by default: no bars; the launcher's Enhancements group; Classic mode keeps them): the bars are two
   sprites over a 3D picture of the full height, skipped when drawn; its row "Cinematic Bars" in the PC Settings page

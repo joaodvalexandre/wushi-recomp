@@ -124,6 +124,12 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    The in-game cutscenes have no black bars (`enhancements.cinematic_bars`, the launcher's Enhancements group and the
    PC Settings page's "Cinematic Bars" row, off by default; `MKSM_CINEMATIC_BARS=1` keeps them, as Classic mode does):
    the scene fills the picture.
+   The Enhanced Camera (the same group and page; `docs/research/2026-12-17-enhanced-camera.md`): Camera Hold
+   (`enhancements.camera_hold`, `MKSM_CAMERA_HOLD=1`, off by default) keeps the camera turned where the right stick
+   leaves it (up to 40 degrees aside, 17 up or down) until Recenter Camera (`controls.camera_recenter`: L3, or the key
+   below Esc) or the room's next camera; Camera Speed (`enhancements.camera_speed`, `MKSM_CAMERA_SPEED=0.5..3`) and
+   Camera Smoothing (`enhancements.camera_smoothing`, `MKSM_CAMERA_SMOOTHING=0|1|2`, the follow cameras' lerps
+   softened); `MKSM_TRACE_CAMERA=1` logs them (`[mksm-camera]`).
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at
@@ -142,7 +148,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_CLASSIC=1` (`game.classic`) is Classic mode: the game as it was made, none of the port's enhancements (it sets
    `MKSM_PC_TEXT=0`, `MKSM_CONTINUE=0`, `MKSM_FONT_LABELS=0`, `MKSM_PC_OPTIONS=0`, `MKSM_BOOT_MESSAGES=1`,
    `MKSM_PROMPTS=playstation`, `MKSM_PROMPT_ICONS=0`, `MKSM_SCORPION_UNFILTERED=0`, `MKSM_TEXTURES=classic` and
-   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
+   `MKSM_HOOK=0`, `PS2X_MENU_MOUSE=0`, `MKSM_CINEMATIC_BARS=1`, `MKSM_CAMERA_HOLD=0`, `MKSM_CAMERA_SPEED=1`, `MKSM_CAMERA_SMOOTHING=0` over settings.ini's values, an environment variable still winning, and turns off the deletion of saved
    games); the picture is always 4:3 (`MKSM_ASPECT` forced, F4 does nothing even with the debug keys, the launcher greys out the rows), the
    resolution, renderer and window settings stay as chosen.
    `MKSM_DISCORD_APP_ID=<id>` shows the game in Discord's Rich Presence. Diagnostics from the cloud
@@ -153,7 +159,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_PAD_SCRIPT=6:cross,9:cross,16.5:start,19.5:cross,22.5:cross,26:cross,29.5:cross` (seconds and buttons)
    loaded the first level at 30 s and started its opening cutscene at 42 s; on 2026-12-09 the title screen came
    later than 16.5 s and the script missed it (the save-load script of 2026-12-07 in `docs/MKSM.md` presses Start
-   at 26 s). A press ending in `@2` (`45:start@2`) is made on the second pad port only (Ko-op's
+   at 26 s). The right stick is `rup`, `rdown`, `rleft`, `rright`. A press ending in `@2` (`45:start@2`) is made on the second pad port only (Ko-op's
    "Player 2 press START"). `MKSM_UNLOCK_ALL=1` unlocks every character of the character select, in memory only (for
    tests of the Versus screen). `MKSM_DEBUG_MENU=1` makes the first entry of the
    pause menu (Select in a level) open the game's own debug menu: Map Select loads any room, plus god mode, warp and
@@ -200,7 +206,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    console window beside it; `MKSM_VOLUME=<percent>` sets the sound volume (raylib's master volume).
    Keyboard (the default controls): WASD moves (the left stick), IJKL turns the camera (the right
    stick), X or Space is cross, C circle, Z square, V triangle, Enter start, Tab select, the arrows the directional
-   pad (fatality input and the minimap; in menus the arrows and WASD), Q and E L1 and R1, the Shift keys L2 and R2.
+   pad (fatality input and the minimap; in menus the arrows and WASD), Q and E L1 and R1, the Shift keys L2 and R2,
+   the key below Esc (GRAVE) L3 (Recenter camera); `docs/CONTROLS.md` has the whole table.
    Esc is the game's own, not bindable: it opens the pause menu in play and is Back in menus
    (`PS2X_PAD_ESCAPE`, `PS2X_PAD_MENU_ESCAPE`, set to select and triangle by `z_settings.cpp`); it no longer closes
    the window (Quit Game, the window's close button or Alt+F4 do). A

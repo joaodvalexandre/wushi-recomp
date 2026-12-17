@@ -27,7 +27,7 @@ The table is written from the code: `src/button_map.h` (the names and icons), th
 | R1 (`$`) | <img src="../assets/prompts/playstation/T_P5_R1.png" height="24" alt="T_P5_R1"> R1 | <img src="../assets/prompts/xbox/T_X_RB.png" height="24" alt="T_X_RB"> RB | <img src="../assets/prompts/nintendo/T_S_RB.png" height="24" alt="T_S_RB"> R | `PAD_R1` | E | E | Modifier (special moves) | - |
 | L2 (`#`) | <img src="../assets/prompts/playstation/T_P5_L2.png" height="24" alt="T_P5_L2"> L2 | <img src="../assets/prompts/xbox/T_X_LT.png" height="24" alt="T_X_LT"> LT | <img src="../assets/prompts/nintendo/T_S_LT.png" height="24" alt="T_S_LT"> ZL | `PAD_L2` | Left Shift | Left Shift | Lock on / block | - |
 | R2 (`^`) | <img src="../assets/prompts/playstation/T_P5_R2.png" height="24" alt="T_P5_R2"> R2 | <img src="../assets/prompts/xbox/T_X_RT.png" height="24" alt="T_X_RT"> RT | <img src="../assets/prompts/nintendo/T_S_RT.png" height="24" alt="T_S_RT"> ZR | `PAD_R2` | Right Shift | Right Shift | Throws, activate | - |
-| L3 | L3 | LS (press) | LS (press) | `PAD_L3` | - | - | - | - |
+| L3 | L3 | LS (press) | LS (press) | `PAD_L3` | Grave (below Esc) | Grave (below Esc) | Recenter camera | - |
 | R3 | R3 | RS (press) | RS (press) | `PAD_R3` | - | - | Camera mode | - |
 | Select | Select | View | Minus | `PAD_SELECT` | Tab | Tab | Pause menu | - |
 | Start | Start | Menu | Plus | `PAD_START` | Enter | Enter | Stats menu | - |

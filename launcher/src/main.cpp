@@ -476,12 +476,26 @@ namespace
                              : "The black bars above and below the game's cutscenes. Off: the scene fills the picture "
                                "(the whole width with a wide aspect). The movies are not changed.",
                  !classicOn());
+        onOffRow("Camera Hold", "enhancements.camera_hold",
+                 classicOn() ? kClassicHelp
+                             : "The right stick turns the camera and it stays turned (up to 40 degrees aside), until "
+                               "Recenter Camera (L3, or the key below Esc) or the next camera of the room. Off: the "
+                               "game's camera, which looks aside only while the stick is pushed.",
+                 !classicOn());
+        choiceRow("Camera Speed", "enhancements.camera_speed",
+                  {{"0.5", "0.5x"}, {"0.75", "0.75x"}, {"1", "1x (the game's)"}, {"1.5", "1.5x"}, {"2", "2x"}, {"3", "3x"}},
+                  classicOn() ? kClassicHelp : "How fast the right stick (or the mouse) turns the camera.", !classicOn());
+        choiceRow("Camera Smoothing", "enhancements.camera_smoothing",
+                  {{"0", "Off (the game's)"}, {"1", "Smooth"}, {"2", "Smoother"}},
+                  classicOn() ? kClassicHelp
+                              : "How softly the camera follows the character: smoother follows a little later.",
+                  !classicOn());
         ImGui::Spacing();
         heading("Classic mode");
         onOffRow("Classic mode", "game.classic",
                  "The game as it was made, without the port's enhancements: a 4:3 picture, the game's own textures, the "
                  "PlayStation button prompts, and none of the changes to its menus and text (Continue and Quit Game, the PC "
-                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads, the cutscenes without their bars or the hook menu. The "
+                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads, the cutscenes without their bars, the camera enhancements or the hook menu. The "
                  "resolution and the window's settings stay as chosen.");
         ImGui::Spacing();
         heading("Launcher");
