@@ -4637,5 +4637,20 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
     there the presence shows the characters and the level alone. A new game's run (`[mksm-discord]` with the
     seconds): 38.0 s "Liu Kang | Goro's Lair" (the loading screen, 36.5-42.7 s), 45.0 s "Goro's Lair - Watching a
     scene" (the opening scene from 44 s), 84.1 s "Goro's Lair - Fighting through the horde" (play); an earlier run
-    also gave the short camera scene after it (96-104 s) a cutscene line. A won fight against Sub-Zero is still to
-    be seen with this form (the scripted presses lose).
+    also gave the short camera scene after it (96-104 s) a cutscene line.
+- **The user's fights against Sub-Zero** (the same day, the user playing, Discord open, `MKSM_TRACE_DISCORD=1`):
+  - a win with the build above: "Fighting Sub-Zero" from the bar, "Defeated Sub-Zero" for 30 s with the scene
+    after it, a cutscene line; then three faults: the game sets "inbossbattle" (`*0x4D8E88`) as the fight ends and
+    leaves it set, so the ally Sub-Zero walking beside the player was "fought" again by the flag; the next room
+    cleared it, which read as a second defeat; and the bar hides a few seconds after the last hit, so a fight
+    without hits for 5 s showed a play line (Sub-Zero at 824 of 850).
+  - the user on a death: the fight's line is kept ("it triggered a cutscene quote, instead of maintaining the
+    fighting subzero quote").
+  - so `BossTracker`: a boss defeated in the level is not fought again by the flag alone (its bar still counts);
+    the fight goes on while a boss fought stands shown, alive and hit, its bar drawn or not (`present`, the records
+    3..13); the player down keeps "Fighting X" through the death, the finishing scene, the Game Over and the
+    retry's scenes, until play without the bar at least 10 s after the death (then over until the bar is back),
+    never a defeat; the player down outside a fight shows the level alone until a scene starts (tested, 154 checks).
+  - a win with it: 112.6 s "Fighting Sub-Zero" held to the end of the fight; 222.6 s "Defeated Sub-Zero";
+    253.1 s "Destiny calls" (the scene); 367.2 s "Roaming the realms" with the ally beside the player, the flag
+    still set; 376.7 s the next room's load (the level alone), 380.2 s a play line, no second defeat.

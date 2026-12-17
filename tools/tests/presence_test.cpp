@@ -132,13 +132,26 @@ int main()
         EQ(t.update("Wasteland", none, false, false, true, 20000), "Defeated Sub-Zero");    // after it, still the fixed time
         EQ(t.update("Wasteland", none, false, false, true, 33000), "");                     // 30 s: gone; the ally has no bar
         EQ(t.update("Wasteland", none, false, false, true, 40000), "");
-        // a death is no defeat
+        // a death is no defeat: the fight's line stays through its scenes, until play without the bar
         BossTracker d;
         EQ(d.update("Netherrealm", {"Scorpion"}, false, false, true, 0), "Fighting Scorpion");
-        EQ(d.update("Netherrealm", none, false, false, false, 1000), "");
-        EQ(d.update("Netherrealm", none, true, false, true, 2000), "");                     // the death's cutscene
-        EQ(d.update("Netherrealm", none, false, false, true, 8000), "");                    // reloaded, play
-        EQ(d.update("Netherrealm", {"Scorpion"}, false, false, true, 9000), "Fighting Scorpion");
+        EQ(d.update("Netherrealm", none, false, false, false, 1000), "Fighting Scorpion");
+        EQ(d.update("Netherrealm", none, true, false, true, 2000), "Fighting Scorpion");    // the death's cutscene
+        EQ(d.update("Netherrealm", none, false, false, true, 8000), "Fighting Scorpion");   // before its scene
+        EQ(d.update("Netherrealm", none, true, false, true, 15000), "Fighting Scorpion");   // the retry's scene
+        EQ(d.update("Netherrealm", none, false, false, true, 20000), "");                   // play, no bar yet
+        EQ(d.update("Netherrealm", none, true, false, true, 21000), "");                    // no defeat after it
+        EQ(d.update("Netherrealm", {"Scorpion"}, false, false, true, 30000), "Fighting Scorpion");
+        // the bar hidden a while after the last hit, the boss still standing and hit: the fight goes on; won,
+        // its scene the defeat; the ally after it, standing and hit, is no fight
+        BossTracker h;
+        EQ(h.update("Wasteland", sub, false, false, true, 0, sub), "Fighting Sub-Zero");
+        EQ(h.update("Wasteland", none, false, false, true, 20000, sub), "Fighting Sub-Zero");
+        EQ(h.update("Wasteland", none, false, false, true, 40000, sub), "Fighting Sub-Zero");
+        EQ(h.update("Wasteland", sub, false, false, true, 41000, sub), "Fighting Sub-Zero");
+        EQ(h.update("Wasteland", none, true, true, true, 42000, sub), "Defeated Sub-Zero");
+        EQ(h.update("Wasteland", none, false, true, true, 80000, sub), "");
+        EQ(h.update("Wasteland", sub, false, true, true, 90000, sub), "");
         // a fight without a cutscene after it ends 5 s after the bar
         BossTracker q;
         EQ(q.update("Foundry", {"Kintaro"}, false, false, true, 0), "Fighting Kintaro");
@@ -155,17 +168,30 @@ int main()
         // still drawn, the scene, the Game Over; no defeat, and the retried fight counts again
         BossTracker k;
         EQ(k.update("Wasteland", sub, false, false, true, 0), "Fighting Sub-Zero");
-        EQ(k.update("Wasteland", sub, false, false, false, 500), "");
-        EQ(k.update("Wasteland", sub, false, false, true, 1000), "");                       // health 1, the bar drawn
-        EQ(k.update("Wasteland", none, false, false, true, 1500), "");
-        EQ(k.update("Wasteland", none, true, false, true, 2000), "");                       // the finishing scene
+        EQ(k.update("Wasteland", sub, false, false, false, 500), "Fighting Sub-Zero");
+        EQ(k.update("Wasteland", sub, false, false, true, 1000), "Fighting Sub-Zero");      // health 1, the bar drawn
+        CHECK(k.down());
+        EQ(k.update("Wasteland", none, false, false, true, 1500), "Fighting Sub-Zero");
+        EQ(k.update("Wasteland", none, true, false, true, 2000), "Fighting Sub-Zero");      // the finishing scene
         EQ(k.update("Wasteland", sub, false, false, true, 30000), "Fighting Sub-Zero");      // the retry, bar at once
+        CHECK(!k.down());
         EQ(k.update("Wasteland", none, true, false, true, 31000), "Defeated Sub-Zero");
+        // as the user's win went: the bar's fight, the script's flag set with the scene after it, the defeat for
+        // 30 s, the flag still set in play with the ally Sub-Zero: no new fight with him; his bar would be one
+        BossTracker w;
+        EQ(w.update("Wasteland", sub, false, false, true, 0), "Fighting Sub-Zero");
+        EQ(w.update("Wasteland", sub, true, true, true, 1000), "Defeated Sub-Zero");
+        EQ(w.update("Wasteland", none, true, true, true, 20000), "Defeated Sub-Zero");
+        EQ(w.update("Wasteland", none, true, true, true, 31500), "");
+        EQ(w.update("Wasteland", sub, false, true, true, 40000), "");
+        EQ(w.update("Wasteland", sub, false, true, true, 90000), "");
+        EQ(w.update("Wasteland", none, false, false, true, 92000), "");                     // the next room: flag cleared
+        EQ(w.update("Wasteland", sub, false, false, true, 95000), "Fighting Sub-Zero");
         // a death in a script's battle: no defeat, the flag cleared by the room's reload
         BossTracker sd;
         EQ(sd.update("Wasteland", sub, false, true, true, 0), "Fighting Sub-Zero");
-        EQ(sd.update("Wasteland", sub, false, true, false, 1000), "");
-        EQ(sd.update("Wasteland", none, false, false, true, 8000), "");
+        EQ(sd.update("Wasteland", sub, false, true, false, 1000), "Fighting Sub-Zero");
+        EQ(sd.update("Wasteland", none, false, false, true, 12000), "");
         // three at once
         BossTracker m;
         EQ(m.update("Evil Monastery", {"Kitana", "Mileena", "Jade"}, false, false, true, 0), "Fighting Kitana, Mileena & Jade");

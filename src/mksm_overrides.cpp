@@ -6855,7 +6855,8 @@ namespace
     // the objective's) while one of them is shown, alive and hit, the HUD on. MKSM_TRACE_DISCORD=1 logs the changes
     // ([mksm-boss]: the bar's boss or the scripted battle's, the cutscene).
     constexpr uint32_t kInBossBattle = 0x004D8E88u;
-    std::vector<std::string> bossesFighting(uint8_t *rdram, bool cutscene, bool trace)
+    // present: every boss shown, alive and hit, with or without its bar (the bar hides a while after the last hit)
+    std::vector<std::string> bossesFighting(uint8_t *rdram, bool cutscene, bool trace, std::vector<std::string> &present)
     {
         static constexpr uint16_t kBossTypes[] = {0x1E, 0x24, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B,
                                                   0x3E, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x47};
@@ -6873,6 +6874,12 @@ namespace
             if (!readBossRecord(rdram, i, boss) || !boss.shown || boss.health <= 0 || boss.finish ||
                 std::find(std::begin(kBossTypes), std::end(kBossTypes), boss.type) == std::end(kBossTypes))
                 continue;
+            if (boss.health < boss.top)
+            {
+                const std::string name = characterName(rdram, boss.type);
+                if (std::find(present.begin(), present.end(), name) == present.end())
+                    present.push_back(name);
+            }
             if (scripted && std::find(types.begin(), types.end(), boss.type) == types.end())
                 types.push_back(boss.type);
             if (!scripted && boss.type >= 0x41u && boss.type <= 0x43u)
@@ -6976,10 +6983,13 @@ namespace
                 lastHealth = player.health, lastFinish = player.finish ? 1 : 0;
             }
             const bool cutscene = readU32(rdram, 0x0051AE9Cu) != 0u;
-            activity = bosses.update(area, bossesFighting(rdram, cutscene, traceBoss), cutscene,
+            std::vector<std::string> present;
+            const std::vector<std::string> fighting = bossesFighting(rdram, cutscene, traceBoss, present);
+            activity = bosses.update(area, fighting, cutscene,
                                      readU32(rdram, kInBossBattle) != 0u, playerAlive,
-                                     static_cast<uint64_t>(menuClockMs()));
-            if (activity.empty())
+                                     static_cast<uint64_t>(menuClockMs()), present);
+            // the player down, before the boss's finishing scene raises its flag: the level alone, no play line
+            if (activity.empty() && !(bosses.down() && !cutscene))
             {
                 static mksm_presence::ActivityLines lines;
                 activity = lines.line(cutscene || menuClockMs() - g_movieStepAt.load() <= 500,

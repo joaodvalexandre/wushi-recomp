@@ -141,43 +141,54 @@ namespace mksm_presence
     {
     public:
         static constexpr uint64_t kDefeatedMs = 30000u; // Discord shows a change within 15 s: at least 15 s seen
-        static constexpr uint64_t kDownMs = 20000u;     // a retried fight counts again this long after the death at the latest
+        static constexpr uint64_t kDownMs = 10000u;     // the death's scenes begin within this time of it
         std::string update(const std::string &level, const std::vector<std::string> &fighting, bool cutscene,
-                           bool scripted, bool playerAlive, uint64_t nowMs)
+                           bool scripted, bool playerAlive, uint64_t nowMs,
+                           const std::vector<std::string> &present = {})
         {
             if (level != m_level)
             {
                 *this = BossTracker();
                 m_level = level;
             }
-            // the player down ends the fight without a defeat; it stays so while the boss's bar is still drawn
-            // or a scene plays (the game sets the health back to 1 for the boss's finishing scene, before the
-            // Game Over), until play goes on without a fight
+            // the player down keeps the fight's line, never a defeat (the user, 2026-12-17: "Fighting Sub-Zero"
+            // kept when the player dies): through the health at 0, then 1 for the boss's finishing scene while its
+            // bar is still drawn, the scene, the Game Over and the retry's scenes; it ends in play at least
+            // kDownMs after the death, the fight going on if the bar is back, over until it is if not
             if (!playerAlive)
             {
                 m_down = true;
                 m_downAt = nowMs;
             }
-            else if (m_down && !cutscene && (fighting.empty() || nowMs - m_downAt >= kDownMs))
+            else if (m_down && !cutscene && nowMs - m_downAt >= kDownMs)
+            {
                 m_down = false;
+                if (fighting.empty())
+                    m_fought.clear();
+            }
             if (m_down)
             {
-                m_fought.clear();
                 m_defeated = false;
                 m_scripted = scripted;
-                return {};
+                return m_fought.empty() ? std::string() : "Fighting " + joinNames(m_fought);
             }
             // a script's battle ends when its flag drops with the player alive: the bosses are beaten
             const bool scriptEnded = m_scripted && !scripted;
             m_scripted = scripted;
-            if (!fighting.empty() && !cutscene)
+            // the flag alone does not fight a boss beaten in this level again: it stays set after Sub-Zero's
+            // defeat, with him alive beside the player as an ally (a bar drawn for him still counts)
+            std::vector<std::string> fightingNow;
+            for (const std::string &name : fighting)
+                if (!scripted || std::find(m_beaten.begin(), m_beaten.end(), name) == m_beaten.end())
+                    fightingNow.push_back(name);
+            if (!fightingNow.empty() && !cutscene)
             {
                 m_defeated = false;
                 m_lastFight = nowMs;
-                for (const std::string &name : fighting)
+                for (const std::string &name : fightingNow)
                     if (std::find(m_fought.begin(), m_fought.end(), name) == m_fought.end())
                         m_fought.push_back(name);
-                return "Fighting " + joinNames(fighting);
+                return "Fighting " + joinNames(fightingNow);
             }
             if (!m_defeated && !m_fought.empty())
             {
@@ -185,9 +196,17 @@ namespace mksm_presence
                 {
                     m_defeated = true;
                     m_defeatedAt = nowMs;
+                    for (const std::string &name : m_fought)
+                        if (std::find(m_beaten.begin(), m_beaten.end(), name) == m_beaten.end())
+                            m_beaten.push_back(name);
                 }
-                else if (nowMs - m_lastFight < 5000u)
+                else if (nowMs - m_lastFight < 5000u || standing(present))
+                {
+                    // the bar hides a while after the last hit: the fight goes on while a boss fought stands, hit
+                    if (standing(present))
+                        m_lastFight = nowMs;
                     return "Fighting " + joinNames(m_fought);
+                }
                 else
                     m_fought.clear();
             }
@@ -204,9 +223,21 @@ namespace mksm_presence
             return {};
         }
 
+        // a boss fought in this level is in the list (shown, alive, hit)
+        bool standing(const std::vector<std::string> &present) const
+        {
+            for (const std::string &name : m_fought)
+                if (std::find(present.begin(), present.end(), name) != present.end())
+                    return true;
+            return false;
+        }
+
+        // the player down: from the death to play without a fight (the boss's finishing scene, the Game Over)
+        bool down() const { return m_down; }
+
     private:
         std::string m_level;
-        std::vector<std::string> m_fought;
+        std::vector<std::string> m_fought, m_beaten;
         bool m_defeated = false, m_scripted = false, m_down = false;
         uint64_t m_lastFight = 0, m_defeatedAt = 0, m_downAt = 0;
     };

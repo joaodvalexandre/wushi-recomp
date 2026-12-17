@@ -190,7 +190,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    lines: `scripts/build.ps1` writes them into the build as `discord_lines.h`, the built-in `kCutsceneLines` and
    `kExploringLines` without it; "Exploring", "Fate unfolds", ...: a new one at each change, play's every 5 min; none
    on the loading screen), "Fighting Sub-Zero" while the game draws a boss bar,
-   "Defeated Sub-Zero" for 30 s when a cutscene follows the fight (not when the player dies); no mode and no pause, from the room watcher
+   "Defeated Sub-Zero" for 30 s when a cutscene follows the fight (a death keeps "Fighting" through its scenes, never a defeat); no mode and no pause, from the room watcher
    (`src/presence_state.h`: the level by the room, as the Load Game list groups them), sent by the toolkit's
    `ps2_discord_rpc.h` at most once every 4 s (a state held 1.5 s); the application id is read at build time from the git-ignored
    `config/discord_app_id.txt` (never commit it or write it in a document; without it nothing starts),
