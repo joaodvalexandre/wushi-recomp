@@ -4446,3 +4446,32 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   code is entered (then `hook_unlocked = 1` is written), and the game takes the file's `mksmhook` only once
   `hook_unlocked` is 1 (`hookMenuKey` in `z_settings.cpp`); `MKSM_HOOK=1` in the environment still turns it on for
   test runs. Tests: the toolkit's settings case and the launcher's settings text.
+
+## 2026-12-17: one button scheme for the settings pages
+
+The main menu's PC Settings page had buttons of its own (Cross stepped a value, Square saved, Triangle cancelled, the
+footer "~ Cancel = Change * Save"). At the user's request ("follow the same idea for how the buttons work in that
+menu, to uniformize all the settings menus") it now works as the game's own Audio and Gameplay pages
+(`docs/research/2026-12-10-options-menu.md`, section 4): Left and Right change a value, Cross keeps the values and
+closes the page, Triangle restores them and closes it, Square puts every row back to its default
+(`mksm_settings::defaultValue`, the table's default; rows whose default is not one of their choices are left), and the
+footer is the game's own of those pages: `0x135C68`, which the skipped Options overlay `0x135F88` calls, is called
+alone ("~ Cancel", "* Default", "= Accept" at the language's places; ids 1459/1454, 1461/1467, 1458/1453). The
+port strings `pc_save` and `pc_change` are gone (`tools/text_pack.py`'s fallback list, 39 keys behind the source, was
+written again from it; `docs/TRANSLATING.md` got the six PC rows it lacked). The pause menu's PC Settings page was
+already the game's Game Options scheme (Cross Accept, Triangle Exit, Left/Right Adjust).
+
+The mouse: a click on a row pressed Cross, which on a settings page now closes it; on the settings pages it presses
+Right instead, the row's next value (`menu_mouse::Frame::press`; the front end's while the Options update ran on its
+Audio or Gameplay page in the last 250 ms, which the PC page is; in play the list drawing of the Game Options
+descriptor `0x4C7F28`). Test in `tools/tests/menu_mouse_test.cpp`.
+
+The route `fe_options` reached Load Game instead of Options with Survival Mode unlocked (five Downs from Continue,
+counting on Survival being greyed); it now goes Up three times from Continue (Quit Game, Kontent, Options).
+
+Verified (pad scripts, pictures every 0.5 s, the window maximized): on the main menu's PC page Right stepped the aspect
+(Fill Window -> 4:3 -> 16:10, `[mksm-aspect]` lines), Square put it back to 4:3, Cross saved (`[mksm] PC settings saved
+to`) and closed the page onto the PC Settings row, Right then Triangle restored the saved value; the footer read
+"Cancel", "Default", "Accept" with the keyboard's keycaps; a pointer click on Aspect Ratio pressed Right
+(`[mksm-mouse] ... pressed right`, 4:3 -> 16:10). On the pause menu's PC page a click on Scaling stepped it to Sharp
+with the page open. Not checked: the game's Audio and Gameplay pages with a click, a gamepad by hand.

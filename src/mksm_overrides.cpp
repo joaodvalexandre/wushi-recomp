@@ -523,8 +523,6 @@ namespace
         {"label_character_select", "Character Select"},
         {"label_level_select", "Level Select"},
         {"label_pc_settings", "PC Settings"},
-        {"pc_save", "Save"},
-        {"pc_change", "Change"},
         {"label_quit_game", "Quit Game"},
         {"quit_title", "Quit the game?"},
         {"delete_screen_title", "Delete Game"},
@@ -601,8 +599,6 @@ namespace
         kPortLabelCharacterSelect,
         kPortLabelLevelSelect,
         kPortLabelPcSettings,
-        kPortPcSave,
-        kPortPcChange,
         kPortLabelQuitGame,
         kPortQuitTitle,
         kPortDeleteScreenTitle,
@@ -2359,6 +2355,7 @@ namespace
                                       0u};
     GuestHook g_listDrawHook{0x001981A8u, 0x001985C0u, 0x27BDFF40u, "the menu list drawing", nullptr, 0u};
     bool g_inPlayListDraw = false; // inside it (the mouse's rows of play)
+    bool g_listDrawSettings = false; // the list drawn is Game Options (or its PC page): a click steps a value
     constexpr uint32_t kOptionVisibleRows = 6u; // as many as the game's list, which its box fits
     uint32_t g_windowTable = 0;   // the rows of the window, in guest memory
     uint32_t g_windowStart = 0;   // the first row of the window
@@ -2629,6 +2626,25 @@ namespace
             }
     }
 
+    // Square on the front end's PC page, as on the game's Audio and Gameplay pages: every row to its default
+    bool defaultPcRows()
+    {
+        bool changed = false;
+        for (PcRow &row : g_pcRows)
+        {
+            const std::string value = mksm_settings::defaultValue(row.key);
+            for (size_t i = 0; i < row.choices.size(); ++i)
+                if (row.choices[i].value == value && i != row.current)
+                {
+                    row.current = i;
+                    applyPcRow(row);
+                    changed = true;
+                    break;
+                }
+        }
+        return changed;
+    }
+
     void optionEventBefore(uint8_t *rdram, R5900Context *ctx)
     {
         const uint32_t event = getRegU32(ctx, 5);
@@ -2722,6 +2738,7 @@ namespace
         markMenuOpen("list");
         g_inPlayListDraw = true;
         const uint32_t descriptor = getRegU32(ctx, 5) & 0x1FFFFFFFu;
+        g_listDrawSettings = descriptor == kOptionListDescriptor;
         if (descriptor == kPauseListDescriptor)
         {
             addPausePcRow(rdram);
@@ -3019,6 +3036,7 @@ namespace
         float x, y;
         uint32_t colour;
         float right; // the left-aligned rows' right edge; 0: a list centred on 320
+        bool setting = false; // a row of Game Options or its PC page
     };
     std::vector<PlayLine> g_playLines, g_playLinesLast;
 
@@ -3098,7 +3116,8 @@ namespace
                     l.colour = colour;
                 return; // a shadow, or a second column
             }
-        g_playLines.push_back(PlayLine{x, y, colour, list ? 0.0f : moves ? 315.0f : 600.0f}); // the moves' panel ends at 315
+        g_playLines.push_back(PlayLine{x, y, colour, list ? 0.0f : moves ? 315.0f : 600.0f, // the moves' panel ends at 315
+                                       list && g_listDrawSettings});
     }
 
     void loadGameDrawBefore(uint8_t *, R5900Context *) { g_inLoadGameDraw = true; }
@@ -3129,6 +3148,7 @@ namespace
     // one driver for the front end and play: the front end's backdrop is drawn in play too, and an event is used once
     menu_mouse::Driver g_menuMouse;
     menu_mouse::Stability g_feMouseStable, g_playMouseStable;
+    int64_t g_feSettingsPageAt = -1000000; // the clock when the Options update last ran on a settings page
     int64_t g_playMouseAt = -1000000; // when a menu or a box of play last stepped the mouse (the front end then stands aside)
 
     float menuMouseScale(const uint8_t *rdram)
@@ -3219,6 +3239,8 @@ namespace
             rows.lead = -1;
         menu_mouse::Frame f;
         f.open = menuOpen();
+        if (where == std::string("front end") && PSPadBackend::clockMs() - g_feSettingsPageAt < 250)
+            f.press = menu_mouse::kRight; // a settings page (Options' Audio, Gameplay, PC Settings): the next value
         f.stable = g_feMouseStable.step(rows.rows);
         f.rows = rows.rows;
         f.highlight = rows.lead;
@@ -3305,6 +3327,8 @@ namespace
             f.rows = menu_mouse::lineRows(centres, left - 20.0f, aligned ? edge : 660.0f - left,
                                           std::max(10.0f, spacing * 0.5f));
             f.highlight = menu_mouse::oddColour(colours);
+            if (g_playLinesLast[0].setting)
+                f.press = menu_mouse::kRight; // as on the settings pages of the front end
         }
         f.stable = clickAnywhere || g_playMouseStable.step(f.rows);
         menu_mouse::canvasPoint(p.u, p.v, menuMouseScale(rdram), f.x, f.y);
@@ -3680,21 +3704,20 @@ namespace
     // rows dimmed as the game dims them. Cross on it opens the game's own Gameplay page (page 7, with the clip's
     // animation) and makes it the PC Settings page: its title reads "PC Settings", its three row labels are hidden
     // and the PC rows (those of the pause list) are drawn in the font from where they are, following their slide and
-    // fade, the star following the cursor. Left, Right and Cross change a value (applied at once where it can be),
-    // Square keeps the values (settings.ini), Triangle restores them; both close the page with the clip's own close
-    // animation (state 0xC) back to the PC Settings row. The page's footer says so (the Options overlay 0x135F88,
-    // which draws the Gameplay values and footer, is skipped meanwhile). The game's update sees no input while the
+    // fade, the star following the cursor. The buttons are those of the game's Audio and Gameplay pages: Left and Right
+    // change a value (applied at once where it can be), Square puts every row back to its default, Cross keeps the
+    // values (settings.ini) and Triangle restores them, both closing the page with the clip's own close animation
+    // (state 0xC) back to the PC Settings row; the footer is the game's own of those pages (the Options overlay
+    // 0x135F88, which draws the Gameplay values and footer, is skipped meanwhile, its footer 0x135C68 called alone). The game's update sees no input while the
     // row or the page has it (its pad words are cleared for the call), and is given the press that puts its own
     // cursor back on Gameplay or Brightness when the row is left, or that opens its Gameplay page.
     constexpr uint32_t kOptionsScreen = 0x005CA5B8u;
-    constexpr uint32_t kOptionsTopPage = 3u, kOptionsGameplayPage = 7u;
+    constexpr uint32_t kOptionsTopPage = 3u, kOptionsAudioPage = 6u, kOptionsGameplayPage = 7u;
     constexpr uint32_t kStateCloseGameplay = 0xCu, kStateGameplayRow = 0x14u; // + row 0..2: the page's highlights
     constexpr uint32_t kPlayState = 0x00374B28u; // (player, &state)
     constexpr uint32_t kSoundMove = 0x0052AD00u, kSoundAccept = 0x0052ACF8u, kSoundBack = 0x0052ACFCu;
     constexpr uint32_t kPadUp = 0x1000u, kPadRight = 0x2000u, kPadDown = 0x4000u, kPadLeft = 0x8000u;
     constexpr uint32_t kPadTriangle = 0x10u, kPadCross = 0x40u, kPadSquare = 0x80u;
-    constexpr uint32_t kFooterGlyph = 0x002F5188u; // (x, y, grey, flags, t0 text): a button glyph of the footer
-    constexpr uint32_t kFooterText = 0x002F6638u;  // (x, y, grey, flags, t0 text, f12, f13): its word, from x
     constexpr uint32_t kPalFlag = 0x004E5CACu;
     GuestHook g_screenRenderHook{0x00377EB8u, 0x00377F80u, 0x27BDFFC0u, "the front-end screen render", nullptr, 0u};
     GuestHook g_optionsUpdateHook{0x00136560u, 0x001374B0u, 0x27BDFEF0u, "the front-end Options update", nullptr, 0u};
@@ -4429,38 +4452,12 @@ namespace
         std::memcpy(g_feLast, g_feBoxes, sizeof(g_feLast));
     }
 
-    // The page's footer as the game draws its own (0x135F88): "~ Cancel" (the game's word) on the left, "= Change" in
-    // the middle and "* Save" ending at the right margin ("~" is the Triangle glyph, "=" Cross, "*" Square)
+    // The page's footer: the game's own of its Audio and Gameplay pages (0x135C68, called by the Options overlay
+    // 0x135F88, which is skipped on the PC page): "~ Cancel", "* Default" and "= Accept", at the language's places
+    constexpr uint32_t kOptionsFooter = 0x00135C68u;
     void drawPcPageFooter(uint8_t *rdram, R5900Context *ctx)
     {
-        if (g_portTextBase == 0u)
-            return;
-        const uint32_t y = readU32(rdram, kPalFlag) != 0u ? 0x1B8u : 0x19Au;
-        constexpr float kScale = 0.9f;
-        const auto pair = [&](uint32_t x, const char *glyph, uint32_t id)
-        {
-            const uint32_t g = labelString(rdram, glyph);
-            const uint32_t t = labelString(rdram, gameText(rdram, id));
-            if (g == 0u || t == 0u)
-                return;
-            callGameFunctionF(rdram, ctx, g_displayRuntime, kFooterGlyph, {x, y, 0x60u, 2u, g});
-            callGameFunctionF(rdram, ctx, g_displayRuntime, kFooterText, {x + 0x16u, y, 0x60u, 2u, t}, kScale, kScale);
-        };
-        const auto width = [&](uint32_t id)
-        {
-            const uint32_t measured = labelString(rdram, gameText(rdram, id));
-            return measured != 0u ? static_cast<int32_t>(
-                                        callGameFunctionF(rdram, ctx, g_displayRuntime, kFontMeasure, {measured, 2u}) *
-                                        kScale)
-                                  : 0;
-        };
-        constexpr uint32_t kTextCancel = 1454u;
-        pair(0x5Fu, "~", kTextCancel);
-        const uint32_t change = g_portTextBase + kPortPcChange;
-        pair(static_cast<uint32_t>(std::max(0xC8, 0x13A - (width(change) + 0x16) / 2)), "=", change);
-        const uint32_t save = g_portTextBase + kPortPcSave;
-        const int32_t right = 0x24A; // the right margin of the game's footer (586)
-        pair(static_cast<uint32_t>(std::max(0x180, right - width(save) - 0x16)), "*", save);
+        callGameFunction(rdram, ctx, g_displayRuntime, kOptionsFooter, {});
     }
 
     // The Options overlay draws nothing while the PC page is open (the Gameplay page's values and footer)
@@ -4511,6 +4508,8 @@ namespace
         if (self != kOptionsScreen || g_fePadAddress[0] >= PS2_RAM_SIZE || g_fePadAddress[1] >= PS2_RAM_SIZE)
             return;
         const uint32_t page = optionsPage(rdram);
+        if (page == kOptionsAudioPage || page == kOptionsGameplayPage)
+            g_feSettingsPageAt = PSPadBackend::clockMs();
         if (g_pcRows.empty() ||
             (page != kOptionsTopPage && !((g_fePcPage || g_fePcClosing) && page == kOptionsGameplayPage)))
         {
@@ -4544,16 +4543,20 @@ namespace
                 g_fePageHighlight = highlight;
                 playOptionsState(rdram, ctx, kStateGameplayRow + highlight);
             }
-            else if ((repeat & (kPadLeft | kPadRight)) || (pressed & kPadCross))
+            else if (repeat & (kPadLeft | kPadRight))
             {
-                // Right and Cross step the value forward, Left back
-                stepPcRow(g_pcRows[std::min(g_fePcCursor, count - 1u)], (repeat & kPadLeft) == 0u);
+                stepPcRow(g_pcRows[std::min(g_fePcCursor, count - 1u)], (repeat & kPadRight) != 0u);
                 playMenuSound(rdram, ctx, kSoundMove);
             }
-            else if (pressed & kPadSquare)
+            else if (pressed & kPadCross)
                 closePcPage(rdram, ctx, true);
             else if (pressed & kPadTriangle)
                 closePcPage(rdram, ctx, false);
+            else if (pressed & kPadSquare)
+            {
+                if (defaultPcRows())
+                    playMenuSound(rdram, ctx, kSoundMove);
+            }
         }
         else if (g_fePcRow)
         {

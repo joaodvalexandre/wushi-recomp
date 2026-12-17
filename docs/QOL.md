@@ -18,9 +18,11 @@ keeps the choices; the environment variables stay as overrides for testing.
   the main menu's Options has a fourth row "PC Settings" opening a page of the same rows in the game's own Gameplay-page layout (its animations, value boxes, side bar
   and selection marks; four rows at a time); both
   apply every row live (super-sampling, progressive and skip movies live since 2026-12-11, `patches/0077`); the
-  language is the launcher's only, with no in-game row (the user, 2026-12-14); Accept (pause list) or Square ("Save", the
-  page; Cross steps a value forward there) keeps the values in `settings.ini` beside the game folder
-  (`src/z_settings.cpp`), Back or Triangle ("Cancel") restores them. The front end's label
+  language is the launcher's only, with no in-game row (the user, 2026-12-14); both work as the game's own settings
+  pages (since 2026-12-17, the user: one scheme for every settings menu): Left and Right change a value, Cross
+  ("Accept") keeps the values in `settings.ini` beside the game folder (`src/z_settings.cpp`), Triangle ("Cancel",
+  "Exit") restores them, and on the main menu's page Square ("Default") puts every row back to its default, as on the
+  Audio and Gameplay pages, whose footer it shows. The front end's label
   pictures are drawn in the font too (`MKSM_FONT_LABELS`, below). The F2 overlay (`src/z_settings_menu.cpp`,
   `patches/0076`) stays as a fallback with the volume row. A volume row in the native pages is built (2026-12-10, not
   yet checked on screen).

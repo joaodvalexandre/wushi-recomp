@@ -13,6 +13,8 @@ namespace mksm_settings
     std::string value(const std::string &key);
     // Changes a setting in memory; save() writes the file.
     bool setValue(const std::string &key, const std::string &value);
+    // A setting's default (settings_ini.h); empty for an unknown key.
+    std::string defaultValue(const std::string &key);
     // Writes every setting to the file (through a temporary file renamed over it). False when it cannot be written.
     bool save();
     // True when the environment variable of the setting was set before start: it wins over the file.

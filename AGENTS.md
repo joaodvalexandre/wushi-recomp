@@ -258,7 +258,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    In the game's menus the mouse points (`controls.menu_mouse`, `PS2X_MENU_MOUSE=0` off, off in Classic mode; `src/menu_mouse.h`,
    the runtime's `ps2_host_pointer.h`): hovering a row of a menu (the front end's, Kontent, Load Game's saved games, the No/Yes dialogs, and in play the pause
    menu, Game Options, its PC Settings page and the statue's Save Game) moves the cursor to it, a left click on a row
-   accepts it, a right click goes back (Triangle), the wheel moves up and down (in the menus of play too), a left click
+   accepts it (on a settings page, the main menu's Audio, Gameplay and PC Settings and Game Options with its PC
+   Settings page in play, it steps the row's value, as Right), a right click goes back (Triangle), the wheel moves up and down (in the menus of play too), a left click
    answers a box of play waiting for Cross; the mouse presses pad buttons for the game, one step at a time, so the menus
    move with their own sounds, and a key or gamepad press wins over it. The pointer shows in menus only while it moves
    (hidden after 2 s, `PS2X_MENU_POINTER_IDLE_MS`, or at a key press); the actions bound to mouse buttons do not press in

@@ -260,6 +260,7 @@ namespace menu_mouse
         bool wheel = true;          // the wheel steps prev/next
         bool back = true;           // a right click is Triangle
         bool accept = true;         // a click on a row presses Cross once the cursor is on it (tabs: only switch)
+        uint16_t press = kCross;    // the button that click presses (a settings page: Right, the row's next value)
     };
 
     // the pointer's events turned into pad presses. Each step returns the buttons to press, in order (each one a
@@ -341,7 +342,7 @@ namespace menu_mouse
             if (f.highlight == m_target)
             {
                 if (m_accept)
-                    out.push_back(kCross);
+                    out.push_back(m_press);
                 m_target = -1;
                 return out;
             }
@@ -387,6 +388,7 @@ namespace menu_mouse
         {
             m_target = row;
             m_accept = accept;
+            m_press = f.press;
             m_eventMs = f.now;
             m_pulsed = false;
             m_pulseMs = f.now;
@@ -401,6 +403,7 @@ namespace menu_mouse
         int m_hovered = -1;
         int m_target = -1;
         bool m_accept = false;
+        uint16_t m_press = kCross;
         int64_t m_eventMs = 0;
         bool m_pulsed = false;
         uint16_t m_direction = 0;

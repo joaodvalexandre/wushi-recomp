@@ -240,6 +240,12 @@ namespace mksm_settings
 
     bool setValue(const std::string &key, const std::string &value) { return ps2_settings::setValue(key, value); }
 
+    std::string defaultValue(const std::string &key)
+    {
+        const Setting *setting = ps2_settings::findSetting(kTable, key);
+        return setting ? setting->defaultValue : std::string();
+    }
+
     bool overriddenByEnvironment(const std::string &key) { return ps2_settings::overriddenByEnvironment(key); }
 
     bool save() { return ps2_settings::save(); }

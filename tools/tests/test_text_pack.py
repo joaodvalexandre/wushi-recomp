@@ -188,7 +188,7 @@ class PortStringsTest(unittest.TestCase):
         self.assertEqual(source, tp.PORT_STRINGS)
 
     def test_new_keys_are_known(self):
-        found = issues("[port]\nlabel_versus = Modo\npc_volume = Volume\npc_save = Guardar\n")
+        found = issues("[port]\nlabel_versus = Modo\npc_volume = Volume\nlabel_pc_settings = Definições PC\n")
         self.assertEqual(messages(found, "warning"), [])
 
     def test_unknown_key_still_warns(self):

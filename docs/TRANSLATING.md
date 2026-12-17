@@ -103,12 +103,16 @@ delete_label = * Apagar
 | `label_character_select` | Character Select |
 | `label_level_select` | Level Select |
 | `label_pc_settings` | PC Settings |
-| `pc_save` | Save |
-| `pc_change` | Change |
 | `label_quit_game` | Quit Game |
 | `quit_title` | Quit the game? |
 | `delete_screen_title` | Delete Game |
 | `pc_volume` | Volume |
+| `pc_screen_resolution` | Screen Resolution |
+| `pc_cinematic_bars` | Cinematic Bars |
+| `pc_camera_hold` | Camera Hold |
+| `pc_camera_speed` | Camera Speed |
+| `pc_camera_smoothing` | Camera Smoothing |
+| `pc_smoother` | Smoother |
 | `difficulty_immortal` | Immortal |
 | `label_survival_mode` | Survival Mode |
 | `survival_one_player` | One Player |

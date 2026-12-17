@@ -180,6 +180,13 @@ int main()
         f.now = 2064;
         out = d.step(p, f);
         CHECK(out.size() == 1u && out[0] == kCross);
+        // on a settings page the click presses Right (the row's next value) instead
+        f.press = kRight;
+        ++p.clickSeq[0];
+        f.now = 2072;
+        out = d.step(p, f);
+        CHECK(out.size() == 1u && out[0] == kRight);
+        f.press = kCross;
         // a click off the rows: nothing; with a waiting box: Cross
         f.x = 600.0f;
         ++p.clickSeq[0];
