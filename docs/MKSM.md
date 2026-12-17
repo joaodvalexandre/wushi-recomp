@@ -4179,6 +4179,10 @@ Normal, Hard, Immortal (count 3, the setter's levels 1, 2, 2, the cursor on Norm
 builder's ninth argument (t2, stored at the list's +0x2C, the rows shown; the game passes 2) is made 3. The game's box
 does not grow with it: four rows ran into the footer (" Cancel / Select / Accept"), three fit above it. Checked: the
 three rows in the box, Down twice and Cross: "chosen row 2: level 2, Immortal".
+The rows then moved up 5 lines (the user), halfway between the title and the footer: the list's y (t0's second word,
+stored at the list's +0x38) 205 becomes 200, and the title's offset above it (the list's +0x40, set to 35 by `0x376F40`
+after the list is built) 30, so the title stays. In the 1543x1080 picture: title to Normal 65 pixels, Immortal to the
+footer 70 (before: 82 and 60).
 Seen in the same session: a 5 s count at 0.4 frames a second between two `[gs] native backend: drawing at ...` lines
 (1.2 and 2.4 times the PS2's pixels, a window smaller than the screen). Not the resolution setting: switching it three
 times on the front end's PC Settings page (route `fe_pc_settings`) and on the pause menu's (route `pause_pc_settings`,

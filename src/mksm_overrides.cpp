@@ -7572,7 +7572,17 @@ namespace
             g_building = true;
             g_popup = getRegU32(ctx, 4);
         }
-        void builderAfter(uint8_t *, R5900Context *) { g_building = false; }
+        // the title stays where the game puts it (the list's y less the title's offset, +0x40, 35): the rows are moved
+        // up between it and the footer, the offset made smaller by as much
+        constexpr uint32_t kListY = 0xCDu, kTitleOffset = 0x23u, kRowsUp = 5u;
+        void builderAfter(uint8_t *rdram, R5900Context *)
+        {
+            g_building = false;
+            const uint32_t list = readU32(rdram, (g_popup & 0x1FFFFFFFu) + 0xCu) & 0x1FFFFFFFu;
+            if (list != 0u && list < PS2_RAM_SIZE - 0x50u && readU32(rdram, list + 8u) == kRows &&
+                readU32(rdram, list + 0x38u) == kListY - kRowsUp && readU32(rdram, list + 0x40u) == kTitleOffset)
+                writeU32(rdram, list + 0x40u, kTitleOffset - kRowsUp);
+        }
         void listBefore(uint8_t *rdram, R5900Context *ctx)
         {
             if (!g_building || getRegU32(ctx, 6) != kRowTable)
@@ -7585,6 +7595,10 @@ namespace
             // all three rows shown at once (the builder's argument in t2, the list's +0x2C; the game shows 2)
             if (getRegU32(ctx, 10) == 2u)
                 ctx->r[10] = _mm_set_epi64x(0, static_cast<int64_t>(kRows));
+            // the rows a little higher, halfway between the title and the footer (t0: the list's x and y)
+            const uint32_t position = getRegU32(ctx, 8) & 0x1FFFFFFFu;
+            if (position != 0u && position < PS2_RAM_SIZE - 8u && readU32(rdram, position + 4u) == kListY)
+                writeU32(rdram, position + 4u, kListY - kRowsUp);
         }
         void setterBefore(uint8_t *rdram, R5900Context *ctx)
         {
