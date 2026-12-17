@@ -309,27 +309,17 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   writes the complete template. How-to for translators: [`docs/TRANSLATING.md`](TRANSLATING.md). Into the settings
   menu and the launcher later (a language list).
 - [ ] **Disc languages** - part: the PAL disc has English, French, Italian, German and Spanish text, picked by the
-  system language; `MKSM_LANGUAGE=fr|it|de|es` shows one. The PC wording (no memory card or PS2 text) covers
-  English only: the other four need their own (as text packs over their base).
-- [ ] **Portuguese translation, pt-PT** - new. A **new language added to the game**, not a replacement of
-  English: English stays, and Portuguese appears as one more choice beside the disc's languages (the language list of the
-  settings menu and the launcher). Built as a text pack `Packs/lang/pt-PT.txt` that uses the English text as its base
-  (European Portuguese spelling and terms: "guardar", "ecrã", "comando"). What a glyph test showed (2026-12-09):
-  - the font has á à â ç é ê í ó ô ú (and ñ ü ß ¿ ¡), but **not ã and õ** (nor « » º ª): they draw as a plain "A".
-    Needs the two letters added to the font (an A and an O with the tilde of its Ñ), or a texture pack;
-  - long strings are fine (the dialogs wrap them), but the Load Game footer has fixed places: a longer "Select"
-    runs into "Accept";
-  - **the main menu and the Kontent menu labels are pictures**, not text ("Versus Mode", "Concept Art",
-    "Suffering Z Demo" are in neither text table nor the ELF): translating them needs texture replacement (section 1).
-- [ ] **Text packs for the other disc languages** - the PC wording (no memory card or PS2 text) in French, Italian,
-  German and Spanish, as packs over their own base.
+  system language; `MKSM_LANGUAGE=fr|it|de|es` shows one.
 - [x] ~~**Language choice in the settings menu**~~ - done (2026-12-13): the launcher's Language row lists the disc
   languages and the packs found in `Packs/lang`; the language is chosen there only, no in-game row (the user, 2026-12-14).
-- [ ] **Separate text and voice languages** - new; voice language from the disc's sets, independent of the text.
+- [ ] **Three language settings in the launcher: audio, menu and UI, subtitles** (the user, 2026-12-17) - new. Audio:
+  the voices (from the disc's sets, if it has more than English: research first); Menu and UI: the text (the disc's
+  five languages or a text pack); Subtitles: the subtitles' language. Each chosen apart. In Classic mode a single
+  choice, English, Spanish, Italian, French or German, sets all three together (no packs, not apart).
 - [ ] **Subtitles for the game and its cutscenes** (added 2026-12-14, the user's request) - new, research first. The
   spoken lines shown as text: the in-game cutscenes, the movies (Sofdec, `patches/0072`) and the lines spoken in play
   (Raiden's hints, the bosses, the characters' combat lines), in the game's font at the bottom of the picture, in the
-  chosen text language (English first; the text packs can carry them). A setting (launcher and PC rows, off in Classic
+  Subtitles language (above; English first, the text packs can carry them). A setting (launcher and PC rows, off in Classic
   mode). First find whether the disc already has the lines as text (the text tables of each language, the cutscene
   scripts) and how a line is started (the sound or stream call, its id), so each subtitle shows while its line plays;
   lines without text need a transcript, kept as a pack of id = text lines.
