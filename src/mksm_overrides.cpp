@@ -6843,6 +6843,53 @@ namespace
             std::fprintf(stderr, "[mksm] the boss bar could not be watched (no boss in Discord's presence)\n");
     }
 
+    // The fatality level, 0..3 (the HUD's marks around the portrait, each in a socket ring: one ring picture per
+    // level, 0x1D + level - 1, drawn by 0x17C748). The script action "setfatalitylevel" (0x1282D0, the Multality and
+    // Brutality coins) adds to it without a limit, and the save keeps it: at 4 and more no ring picture matches, the
+    // three marks stand bare beside the portrait for good (the user, 2026-12-17, after a multality; the PS2 game does
+    // the same). The setter 0x1DA258 (a0 the character record, a1 the level) keeps it at 3 at most, and the room
+    // watcher brings a stored level above 3 back (a save already written so), both players' (state + 0x4BE0 + 0x60 p).
+    constexpr uint32_t kFatalityLevelSetter = 0x001DA258u;
+    constexpr int32_t kFatalityLevelTop = 3;
+    PS2Runtime::RecompiledFunction g_originalFatalityLevelSet = nullptr;
+
+    void fatalityLevelSet(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const int32_t level = static_cast<int32_t>(getRegU32(ctx, 5));
+        if (level > kFatalityLevelTop)
+        {
+            std::fprintf(stderr, "[mksm-fatality] level %d kept at %d\n", level, kFatalityLevelTop);
+            ctx->r[5] = _mm_set_epi64x(0, kFatalityLevelTop);
+        }
+        g_originalFatalityLevelSet(rdram, ctx, runtime);
+    }
+
+    void fatalityLevelRepair(uint8_t *rdram)
+    {
+        const uint32_t state = readU32(rdram, 0x004D8E70u);
+        if (state < 0x00100000u || state >= 0x02000000u - 0x4D00u)
+            return;
+        for (uint32_t player = 0u; player < 2u; ++player)
+        {
+            const uint32_t address = state + 0x4BE0u + 0x60u * player;
+            const int32_t level = static_cast<int32_t>(readU32(rdram, address));
+            if (level > kFatalityLevelTop && level < 1000)
+            {
+                std::fprintf(stderr, "[mksm-fatality] player %u's stored level %d set back to %d\n", player + 1u, level,
+                             kFatalityLevelTop);
+                const uint32_t top = kFatalityLevelTop;
+                std::memcpy(rdram + address, &top, sizeof(top));
+            }
+        }
+    }
+
+    void installFatalityLevelLimit(PS2Runtime &runtime)
+    {
+        g_originalFatalityLevelSet = runtime.lookupFunction(kFatalityLevelSetter);
+        if (!g_originalFatalityLevelSet || !runtime.replaceFunction(kFatalityLevelSetter, fatalityLevelSet))
+            std::fprintf(stderr, "[mksm] the fatality level setter could not be wrapped\n");
+    }
+
     std::string characterName(uint8_t *rdram, uint32_t type)
     {
         return mksm_presence::titleCase(mksm_presence::fromGameText(gameText(rdram, kCharacterNames + type)));
@@ -6983,17 +7030,36 @@ namespace
                 lastHealth = player.health, lastFinish = player.finish ? 1 : 0;
             }
             const bool cutscene = readU32(rdram, 0x0051AE9Cu) != 0u;
+            static uint32_t fightRoom = 0xFFFFFFFFu;
+            if (map != fightRoom)
+            {
+                bosses.roomChanged();
+                fightRoom = map;
+            }
             std::vector<std::string> present;
             const std::vector<std::string> fighting = bossesFighting(rdram, cutscene, traceBoss, present);
             activity = bosses.update(area, fighting, cutscene,
                                      readU32(rdram, kInBossBattle) != 0u, playerAlive,
                                      static_cast<uint64_t>(menuClockMs()), present);
+            // a fatality (a multality, a brutality) being performed: the finisher's phase word 0x4AD7F4, 1 the
+            // buttons' window (0x1271D0), 2 the finisher in play, 3 the cinematic one (it raises the cutscene's
+            // signals too), 5 a boss's; 0 when none, set back by 0x122030 once it ended. Its line wins over the
+            // boss's and the cutscene's (the user, 2026-12-17: "say the user is doing a fatality")
+            static mksm_presence::ActivityLines lines;
+            const uint32_t fatalityPhase = readU32(rdram, 0x004AD7F4u);
+            if (fatalityPhase != 0u && fatalityPhase <= 5u)
+                activity = lines.line(mksm_presence::ActivityLines::Fatality, static_cast<uint64_t>(menuClockMs()));
             // the player down, before the boss's finishing scene raises its flag: the level alone, no play line
-            if (activity.empty() && !(bosses.down() && !cutscene))
-            {
-                static mksm_presence::ActivityLines lines;
+            else if (activity.empty() && !(bosses.down() && !cutscene))
                 activity = lines.line(cutscene || menuClockMs() - g_movieStepAt.load() <= 500,
                                       static_cast<uint64_t>(menuClockMs()));
+            if (traceBoss)
+            {
+                static uint32_t lastPhase = 0u;
+                if (fatalityPhase != lastPhase)
+                    std::fprintf(stderr, "[mksm-boss] fatality phase %u (kind %u, player %u)\n", fatalityPhase,
+                                 readU32(rdram, 0x005BB3C8u), readU32(rdram, 0x004AE26Cu) + 1u);
+                lastPhase = fatalityPhase;
             }
         }
         mksm_presence::store().setWatched(frontEnd || !seenFrontEnd || loading, map, area,
@@ -7041,6 +7107,7 @@ namespace
                 }
             }
             presenceWatch(runtime->memory().getRDRAM(), map, preferences, mode, seenFrontEnd);
+            fatalityLevelRepair(runtime->memory().getRDRAM());
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }
@@ -9551,6 +9618,7 @@ namespace
         installMovieSkip(runtime);
         installScorpionUnfiltered(runtime);
         installBossBarWatch(runtime);
+        installFatalityLevelLimit(runtime);
         installBootMessageSkip(runtime);
         installGameText(runtime);
         installSaveDeletion(runtime);

@@ -186,11 +186,11 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Discord's Rich Presence (`discord.presence`, `MKSM_DISCORD=0` off, the launcher's "Discord Rich Presence" row): "In
    the menus", or the characters and the level ("Kung Lao", "Wu-Shi Academy"; "Liu Kang & Kung Lao", player one
    first; "Scorpion 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"), in Story and Ko-op with what the player is doing:
-   a line of play or of a cutscene (or a movie) from `config/discord_lines.json` (`cutscene` and `exploring`, lists of
+   a line of play, of a cutscene (or a movie) or of a fatality being performed from `config/discord_lines.json` (`cutscene`, `exploring` and `fatality`, lists of
    lines: `scripts/build.ps1` writes them into the build as `discord_lines.h`, the built-in `kCutsceneLines` and
    `kExploringLines` without it; "Exploring", "Fate unfolds", ...: a new one at each change, play's every 5 min; none
    on the loading screen), "Fighting Sub-Zero" while the game draws a boss bar,
-   "Defeated Sub-Zero" for 30 s when a cutscene follows the fight (a death keeps "Fighting" through its scenes, never a defeat); no mode and no pause, from the room watcher
+   "Defeated Sub-Zero" for 30 s when a cutscene follows the fight (a death keeps "Fighting" through its scenes, never a defeat; another room ends a fight without one); no mode and no pause, from the room watcher
    (`src/presence_state.h`: the level by the room, as the Load Game list groups them), sent by the toolkit's
    `ps2_discord_rpc.h` at most once every 4 s (a state held 1.5 s); the application id is read at build time from the git-ignored
    `config/discord_app_id.txt` (never commit it or write it in a document; without it nothing starts),

@@ -3,6 +3,7 @@
 //   (MSVC: cl /std:c++17 /EHsc /I src tools\tests\presence_test.cpp)
 #include "presence_state.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -152,6 +153,17 @@ int main()
         EQ(h.update("Wasteland", none, true, true, true, 42000, sub), "Defeated Sub-Zero");
         EQ(h.update("Wasteland", none, false, true, true, 80000, sub), "");
         EQ(h.update("Wasteland", sub, false, true, true, 90000, sub), "");
+        // a fight left by another room: its scene is no defeat; a defeat shown stays over a room change
+        BossTracker r;
+        const V sisters = {"Kitana", "Mileena", "Jade"};
+        EQ(r.update("Evil Monastery", sisters, false, false, true, 0, sisters), "Fighting Kitana, Mileena & Jade");
+        r.roomChanged();
+        EQ(r.update("Evil Monastery", none, true, false, true, 4000), "");
+        BossTracker r2;
+        EQ(r2.update("Wasteland", sub, false, false, true, 0, sub), "Fighting Sub-Zero");
+        EQ(r2.update("Wasteland", none, true, false, true, 1000, sub), "Defeated Sub-Zero");
+        r2.roomChanged();
+        EQ(r2.update("Wasteland", none, false, false, true, 5000), "Defeated Sub-Zero");
         // a fight without a cutscene after it ends 5 s after the bar
         BossTracker q;
         EQ(q.update("Foundry", {"Kintaro"}, false, false, true, 0), "Fighting Kintaro");
@@ -237,6 +249,18 @@ int main()
         EQ(keptLine(std::string(70, 'a') + " " + std::string(30, 'b')), std::string(70, 'a'));
         EQ(keptLine(std::string(90, 'c')), std::string(80, 'c'));
         CHECK(gameLines().cutscene == tableLines().cutscene); // no discord_lines.h here: the tables
+        CHECK(gameLines().fatality == tableLines().fatality);
+        {
+            // a fatality's line: from its list, kept while it lasts, play's line again after it
+            ActivityLines f;
+            const std::string play = f.line(ActivityLines::Play, 0);
+            const std::string fat = f.line(ActivityLines::Fatality, 1000);
+            CHECK(std::find(std::begin(kFatalityLines), std::end(kFatalityLines), fat) != std::end(kFatalityLines));
+            EQ(f.line(ActivityLines::Fatality, 4000), fat);
+            const std::string after = f.line(ActivityLines::Play, 6000);
+            CHECK(std::find(std::begin(kExploringLines), std::end(kExploringLines), after) != std::end(kExploringLines));
+            CHECK(!play.empty());
+        }
         ActivityLines one;
         LineTables single;
         single.exploring = {"Only one"};

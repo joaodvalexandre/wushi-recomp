@@ -4654,3 +4654,26 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   - a win with it: 112.6 s "Fighting Sub-Zero" held to the end of the fight; 222.6 s "Defeated Sub-Zero";
     253.1 s "Destiny calls" (the scene); 367.2 s "Roaming the realms" with the ally beside the player, the flag
     still set; 376.7 s the next room's load (the level alone), 380.2 s a play line, no second defeat.
+
+## 2026-12-17 (Windows): the fatality level's sockets lost after a multality; the fatality line
+
+- **The sockets** (the user, at the window's aspect: after a multality the round sockets of the fatality level's marks
+  around the portrait were gone for good, the marks bare beside it). A read-only agent's reading (notes kept outside
+  the repository): the solo HUD's table `0x4BDE20`, callback `0x17C8C8` (`0x179FF8` with the P1 record): the marks are
+  images `0x1A..0x1C` (plain squares; mark n hidden below level n, red past 400 n of the meter), the rings one picture
+  per level, `0x1D` + level - 1, drawn by `0x17C748` (places in `0x4B9808`), hidden when no picture matches. The level
+  (getter `0x1DA210`, setter `0x1DA258`, state + `0x4BE0` + `0x60` p) is raised by the script action
+  "setfatalitylevel" (`0x1282D0`, the Multality and Brutality coins), which adds without a limit, and the save keeps
+  it: at 4 the rings are gone and the three marks stay. The PS2 game does the same; the port's wide HUD only moves
+  these pieces. Now the setter keeps the level at 3 at most and the room watcher brings a stored level above 3 back
+  (`[mksm-fatality]`). Checked by the user: a multality at the window's aspect, the three sockets kept (2 red, 1 white);
+  no level above 3 came up in that run (the coins were not taken).
+- **The fatality line** (the user): the finisher's phase word `0x4AD7F4` (1 the buttons' window `0x1271D0`, 2 the
+  finisher in play, 3 the cinematic one, 5 a boss's; 0 none, set back by `0x122030`; kind `0x5BB3C8` 1 fatality,
+  2 multality, 3 brutality; performer `0x4AE26C`), polled by the room watcher; while it is set the presence shows a
+  line of `config/discord_lines.json`'s `fatality` list, over the boss's and the cutscene's. The user's run: two
+  failed inputs (phase 1, under 1.5 s: not sent), a multality "Goro's Lair - No mercy" (phase 2, kind 2), a fatality
+  "Goro's Lair - Fatality!" from 98.6 s to 107.6 s (phases 1 and 3, kind 1), a play line after each.
+- **A fight left by another room** (the user took the Map Select out of the three sisters' fight; the next room's
+  scene read as their defeat): a room change ends a fight without a defeat (`BossTracker::roomChanged`); seen before
+  the fix: "Fighting Kitana, Mileena & Jade" in the Evil Monastery, the sisters' line with three names.

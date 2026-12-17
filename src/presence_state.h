@@ -223,6 +223,16 @@ namespace mksm_presence
             return {};
         }
 
+        // another room (the Map Select, a door): a fight left behind ends without a defeat (the user, 2026-12-17,
+        // left the three sisters' fight by the Map Select: the next room's scene read as their defeat); a defeat
+        // already shown keeps its time
+        void roomChanged()
+        {
+            if (!m_defeated)
+                m_fought.clear();
+            m_down = false;
+        }
+
         // a boss fought in this level is in the list (shown, alive, hit)
         bool standing(const std::vector<std::string> &present) const
         {
@@ -258,12 +268,16 @@ namespace mksm_presence
         "Treading carefully",        "Ready for kombat",       "Following the trail",    "Fighting through the horde",
         "Looking for a way through", "Roaming the realm",      "Keeping the guard up",   "On the move",
     };
+    // while the player performs a fatality (or a multality, a brutality): the user, 2026-12-17
+    inline constexpr const char *kFatalityLines[] = {
+        "Performing a fatality", "Finishing them", "Flawless execution", "No mercy", "Fatality!",
+    };
     // the longest line kept (Discord's state line holds 128 bytes, the level and " - " come before it)
     constexpr size_t kMaxLineBytes = 80u;
 
     struct LineTables
     {
-        std::vector<std::string> cutscene, exploring;
+        std::vector<std::string> cutscene, exploring, fatality;
     };
 
     inline LineTables tableLines()
@@ -271,6 +285,7 @@ namespace mksm_presence
         LineTables t;
         t.cutscene.assign(std::begin(kCutsceneLines), std::end(kCutsceneLines));
         t.exploring.assign(std::begin(kExploringLines), std::end(kExploringLines));
+        t.fatality.assign(std::begin(kFatalityLines), std::end(kFatalityLines));
         return t;
     }
 
@@ -308,6 +323,7 @@ namespace mksm_presence
             LineTables built;
             built.cutscene = linesOf(mksm_presence_lines::kCutscene, tables.cutscene);
             built.exploring = linesOf(mksm_presence_lines::kExploring, tables.exploring);
+            built.fatality = linesOf(mksm_presence_lines::kFatality, tables.fatality);
             return built;
         }();
 #else
@@ -320,15 +336,21 @@ namespace mksm_presence
     {
     public:
         static constexpr uint64_t kExploringMs = 300000u;
-
-        // the line for a cutscene or for play, at nowMs (milliseconds of any steady clock), from the given tables
-        std::string line(bool cutscene, uint64_t nowMs, const LineTables &tables)
+        enum Kind
         {
-            const int kind = cutscene ? 1 : 0;
-            const std::vector<std::string> &lines = kind ? tables.cutscene : tables.exploring;
+            Play,
+            Cutscene,
+            Fatality,
+        };
+
+        // the line for play, a cutscene or a fatality, at nowMs (milliseconds of any steady clock), from the tables
+        std::string line(Kind kind, uint64_t nowMs, const LineTables &tables)
+        {
+            const std::vector<std::string> &lines =
+                kind == Cutscene ? tables.cutscene : kind == Fatality ? tables.fatality : tables.exploring;
             if (lines.empty())
                 return {};
-            if (kind != m_kind || (kind == 0 && nowMs - m_since >= kExploringMs) || m_last[kind] >= lines.size())
+            if (kind != m_kind || (kind == Play && nowMs - m_since >= kExploringMs) || m_last[kind] >= lines.size())
             {
                 m_seed = m_seed * 6364136223846793005ull + 1442695040888963407ull + nowMs;
                 size_t pick = static_cast<size_t>((m_seed >> 33) % lines.size());
@@ -340,12 +362,17 @@ namespace mksm_presence
             }
             return lines[m_last[kind]];
         }
-        std::string line(bool cutscene, uint64_t nowMs) { return line(cutscene, nowMs, gameLines()); }
+        std::string line(bool cutscene, uint64_t nowMs, const LineTables &tables)
+        {
+            return line(cutscene ? Cutscene : Play, nowMs, tables);
+        }
+        std::string line(Kind kind, uint64_t nowMs) { return line(kind, nowMs, gameLines()); }
+        std::string line(bool cutscene, uint64_t nowMs) { return line(cutscene ? Cutscene : Play, nowMs, gameLines()); }
 
     private:
         int m_kind = -1;
         uint64_t m_since = 0, m_seed = 0x9E3779B97F4A7C15ull;
-        size_t m_last[2] = {SIZE_MAX, SIZE_MAX};
+        size_t m_last[3] = {SIZE_MAX, SIZE_MAX, SIZE_MAX};
     };
 
     struct State

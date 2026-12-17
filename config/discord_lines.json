@@ -2,7 +2,7 @@
   "_about": [
     "The lines Discord's Rich Presence shows after the level, outside a boss fight (\"Wasteland - Exploring\").",
     "scripts/build.ps1 compiles this file into the game (discord_lines.h beside the override module): edit it and build.",
-    "cutscene: while a cutscene or a movie plays; exploring: in play. A new line is picked each time a cutscene starts or play resumes, and every 5 minutes of play.",
+    "cutscene: while a cutscene or a movie plays; exploring: in play; fatality: while the player performs a fatality (or a multality, a brutality). A new line is picked each time one of them starts, and every 5 minutes of play.",
     "A line longer than 80 bytes is cut at its last space before; an empty list uses the tables in src/presence_state.h."
   ],
   "cutscene": [
@@ -24,5 +24,12 @@
     "Fighting through the horde",
     "Roaming the realms",
     "Keeping the guard up"
+  ],
+  "fatality": [
+    "Performing a fatality",
+    "Finishing them",
+    "Flawless execution",
+    "No mercy",
+    "Fatality!"
   ]
 }
