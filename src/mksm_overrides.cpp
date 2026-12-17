@@ -7177,6 +7177,27 @@ namespace
         return promptIconPicture(file) ? file : std::string();
     }
 
+    // the game's text with the button characters as the prompts show them: the glyph where the font has a picture
+    // of the button (painted with the controller's icons, or the game's own), the name written out where there is
+    // none (a stick on the keyboard)
+    std::string withPrompts(const std::string &text)
+    {
+        const PromptStyle style = promptStyle();
+        std::string out;
+        for (char c : text)
+        {
+            if (c == '\0' || std::strchr(kPromptChars, c) == nullptr || style == PromptStyle::PlayStation ||
+                !promptIconFile(c, style, false).empty())
+            {
+                out += c;
+                continue;
+            }
+            const std::string name = promptFor(c, style, false);
+            out += name.empty() ? std::string(1, c) : name;
+        }
+        return out;
+    }
+
     GSTextureOverlay::Cell promptCell(const std::string &file, float u0, float v0, float u1, float v1)
     {
         GSTextureOverlay::Cell cell;
@@ -7452,6 +7473,7 @@ namespace
 
         std::vector<Page> g_pages;
         int g_page = -1;  // -1: the list of pages
+        bool g_spawnPending = false; // Spawn Enemies chosen: run after the frame update (frameAfter)
         int g_row = 0;
         bool g_open = false;
         bool g_freeCamera = false;
@@ -7609,9 +7631,8 @@ namespace
             case ModeVersus: setGameMode(rdram, ctx, 2u); break;
             case ModePractice: setGameMode(rdram, ctx, 3u); break;
             case SpawnNow:
-                callGameFunctionF(rdram, ctx, g_runtime, kSpawnEnemies, {});
-                std::fprintf(stderr, "[mksm-hook] enemies spawned\n");
-                g_open = false; // as the hook: the menu closes
+                g_spawnPending = true; // run by the game when the frame update returns (frameAfter)
+                g_open = false;        // as the hook: the menu closes
                 break;
             case SpawnerReset:
                 for (uint32_t i = 0; i < 4u; ++i)
@@ -7696,10 +7717,13 @@ namespace
                     text = entryText(rdram, entry);
                     tip = entry.tip;
                 }
-                if (i == g_row && tip && *tip)
+                if (i == g_row)
                 {
-                    drawText(rdram, ctx, 323, 398, kShadow, 1u, tip);
-                    drawText(rdram, ctx, 320, 395, kNormal, 1u, tip);
+                    // the row's tip, else how the menu is worked, with the controller's button icons
+                    const std::string line =
+                        withPrompts(tip && *tip ? tip : g_page < 0 ? "{/} Navigate   = Open" : "{/} Navigate   = Select   ~ Back");
+                    drawText(rdram, ctx, 323, 398, kShadow, 1u, line);
+                    drawText(rdram, ctx, 320, 395, kNormal, 1u, line);
                 }
                 drawText(rdram, ctx, 325, 115 + i * 22, kShadow, 2u, text);
                 drawText(rdram, ctx, 320, 110 + i * 22, i == g_row ? kSelected : kNormal, 2u, text);
@@ -7725,13 +7749,25 @@ namespace
                         g_cameraPosition[i] = readFloat(rdram, camera + kCameraPosition + 4u * i);
                         g_cameraRotation[i] = readFloat(rdram, camera + kCameraRotation + 4u * i);
                     }
-            if (!g_open)
-                return;
-            markMenuOpen("mksmhook"); // the menu controls (W and S move too, Esc goes back)
-            if (!(pressed & kL3))
-                updateMenu(rdram, ctx, pressed);
             if (g_open)
-                drawMenu(rdram, ctx);
+            {
+                markMenuOpen("mksmhook"); // the menu controls (W and S move too, Esc goes back)
+                if (!(pressed & kL3))
+                    updateMenu(rdram, ctx, pressed);
+                if (g_open)
+                    drawMenu(rdram, ctx);
+            }
+            // The spawner as guest code: the frame update has returned (pc at its return address), so the spawner is
+            // entered as if called from there and returns to the frame update's caller (which keeps no result of it).
+            // Called from host code it never came back: it loads the enemies' files and waits for them, and a wait
+            // cannot let the other threads run inside a host call.
+            if (g_spawnPending)
+            {
+                g_spawnPending = false;
+                ctx->r[31] = _mm_set_epi64x(0, static_cast<int64_t>(static_cast<int32_t>(ctx->pc)));
+                ctx->pc = kSpawnEnemies;
+                std::fprintf(stderr, "[mksm-hook] spawning enemies\n");
+            }
         }
 
         // the player's control, skipped while the menu is open (a fresh call only; a resumed one runs on)
@@ -7820,7 +7856,7 @@ namespace
             Page camera{"Camera", {}};
             if (g_cameraOn)
                 camera.entries.push_back({FreeCamera, "Free Camera",
-                                          "D-pad, L1, R1 move; Square, Circle, Triangle, Cross, L2, R2 turn; Select faster."});
+                                          "{}<>@$ Move   *|~=#^ Turn"});
             if (g_fovOn)
             {
                 camera.entries.push_back({FovUp, "Increase FOV", "Only works in free camera."});
@@ -7845,8 +7881,8 @@ namespace
                 static const char *const kAmounts[] = {"Enemy 1 Amount", "Enemy 2 Amount", "Enemy 3 Amount", "Enemy 4 Amount"};
                 for (int i = 0; i < 4; ++i)
                 {
-                    spawner.entries.push_back({static_cast<Item>(SpawnerId0 + i), kIds[i], "Cross: next, Circle: previous."});
-                    spawner.entries.push_back({static_cast<Item>(SpawnerAmount0 + i), kAmounts[i], "Cross: more, Circle: fewer."});
+                    spawner.entries.push_back({static_cast<Item>(SpawnerId0 + i), kIds[i], "= Next   | Previous"});
+                    spawner.entries.push_back({static_cast<Item>(SpawnerAmount0 + i), kAmounts[i], "= More   | Fewer"});
                 }
                 spawner.entries.push_back({SpawnNow, "Spawn Enemies", ""});
                 spawner.entries.push_back({SpawnerReset, "Reset Values", ""});
@@ -8960,27 +8996,6 @@ namespace
                 writeCamera(rdram, g_eye, g_angles, g_fov);
             }
             ctx->pc = getRegU32(ctx, 31);
-        }
-
-        // the game's text with the button characters as the prompts show them: the glyph where the font has a picture
-        // of the button (painted with the controller's icons, or the game's own), the name written out where there is
-        // none (a stick on the keyboard)
-        std::string withPrompts(const std::string &text)
-        {
-            const PromptStyle style = promptStyle();
-            std::string out;
-            for (char c : text)
-            {
-                if (c == '\0' || std::strchr(kPromptChars, c) == nullptr || style == PromptStyle::PlayStation ||
-                    !promptIconFile(c, style, false).empty())
-                {
-                    out += c;
-                    continue;
-                }
-                const std::string name = promptFor(c, style, false);
-                out += name.empty() ? std::string(1, c) : name;
-            }
-            return out;
         }
 
         std::string optionValue(uint8_t *rdram, int row)

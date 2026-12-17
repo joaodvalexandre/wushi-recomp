@@ -293,7 +293,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   filter and intensity, vignette, tilt, quality, camera range, Reset Camera, Reset Defaults; the filter changes the
   world only (the native renderer filters before the game's text; the panel and the controls in the game's font).
 - [ ] Debug and cheat options (the user's list: free camera, enemy spawner, game modes, freeze) - part:
-  `MKSM_DEBUG_MENU=1` opens the game's debug menu (map select, god mode, warp, reload).
+  `MKSM_DEBUG_MENU=1` opens the game's debug menu (map select, god mode, warp, reload). The hook menu (`MKSM_HOOK=1`, L3) has the
+  rest: free camera and FOV, the game modes, the enemy spawner (its freeze fixed 2026-12-17: two Tarkata spawned and
+  fought), freeze characters, the debug menu row; its hints show the controller's button icons (the user,
+  2026-12-17). Still to check in play: the free camera, the game modes, freeze.
 
 ## 5. Audio and language
 

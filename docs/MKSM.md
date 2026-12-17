@@ -4402,3 +4402,20 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   `koop_new_game`, Wu Shi Map 01, both heroes): the whole width filtered with the vignette at its corners, the panel
   and the controls in the 4:3 box as the game's other 2D, unfiltered; the photo (1920 x 1080) sepia without text. Not
   verified yet: paraLLEl-GS's High.
+
+## 2026-12-17 (Windows): the hook menu's enemy spawner fixed, button icons in its hints
+
+- **The spawner's freeze** (2026-12-13, open until now): Spawn Enemies called `0x3082E8` from host code
+  (`callGameFunctionF` in the frame update's after-hook), and with Tarkata (id 14) it never came back. The game calls
+  the same function itself only while a room loads (`0x1DFC98` through `0x1DD0E0`, with the counts zeroed), and the
+  spawn (`0x326E98` per enemy) brings in the enemy's character, which can wait for other threads; a host call's resume
+  loop never lets them run. Now Spawn Enemies only marks the spawn, and the after-hook of the frame update `0x1D7738`
+  (whose three callers keep no result of it) sends the game into `0x3082E8` with the return address of the frame
+  update's caller, so it runs as the game's own code. Verified (Kung Lao's saved game, route `continue`, `MKSM_HOOK=1`):
+  Enemy 1 Tarkata, amount 2, Spawn Enemies: two Tarkata appeared at the statue and fought, one late frame as they
+  loaded, 60 frames a second after.
+- **Icons**: the hook menu's hint line (the selected row's tip) is written with the game's button characters and
+  shown as the prompts show them (`withPrompts`, now shared with Photo Mode): the controller's icons, or the bound
+  keys' keycaps; rows without a tip show how the menu is worked ("Navigate", "Open" on the page list, "Select" and
+  "Back" in a page). Seen with the keyboard's keycaps on the page list, the Camera page and the Enemy Spawner page.
+  Still to check: the free camera, the FOV rows, the game modes, freeze, the debug menu row, the NPC select.
