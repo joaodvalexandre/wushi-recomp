@@ -299,7 +299,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   2026-12-17). Verified 2026-12-17: the free camera (moved, turned, back) and Ko-op mode (Liu Kang joined, both life
   bars). A secret set up in the launcher only (the user): settings.ini shows neither switch before the launcher's code
   is entered. Versus mode switches the HUD to the fighter's bar; Practice mode in a campaign room sends the camera
-  away and hides the HUD (likely the game's own; not compared with PCSX2). Still to check: freeze.
+  away and hides the HUD (likely the game's own; not compared with PCSX2). The character select swap works (player 1
+  in every select, player 2 on Versus' only); Freeze Characters stops the heroes, the enemies keep moving (the game's
+  flag).
 
 ## 5. Audio and language
 
@@ -317,6 +319,11 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   the voices (from the disc's sets, if it has more than English: research first); Menu and UI: the text (the disc's
   five languages or a text pack); Subtitles: the subtitles' language. Each chosen apart. In Classic mode a single
   choice, English, Spanish, Italian, French or German, sets all three together (no packs, not apart).
+- [ ] **Voice mods** (the user, 2026-12-17) - new, research first. Players bring their own voices: a pack of
+  replacement voice files in a folder of `Packs` (beside the HD textures), used over the disc's, line by line, with a
+  row on the launcher's Mods page (off in Classic mode). First find how the game stores and plays its voices (the
+  files, their format and ids, the streams of the cutscenes and the lines in play), then a pack format (named files
+  in a common format, converted when loaded) and a how-to for modders.
 - [ ] **Subtitles for the game and its cutscenes** (added 2026-12-14, the user's request) - new, research first. The
   spoken lines shown as text: the in-game cutscenes, the movies (Sofdec, `patches/0072`) and the lines spoken in play
   (Raiden's hints, the bosses, the characters' combat lines), in the game's font at the bottom of the picture, in the

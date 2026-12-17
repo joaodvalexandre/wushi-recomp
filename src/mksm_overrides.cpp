@@ -7822,10 +7822,15 @@ namespace
             ctx->pc = getRegU32(ctx, 31);
         }
 
-        // Up and Down on either pad change the character of the box under that player's cursor
+        // Up and Down on either pad change the character of the box under that player's cursor; the second pad only
+        // on Versus' select (the main menu's row 0x5CA5AC is 2, Versus Mode: the select reads it; the game mode word is
+        // set only after the select), the one where two players pick: elsewhere (one player, Ko-op, whose second player
+        // joins in play, Survival) the second port can see the first pad's presses (player 2's hidden box changed with
+        // player 1's)
         void selectAfter(uint8_t *rdram, R5900Context *)
         {
-            for (uint32_t port = 0; port < 2u; ++port)
+            const uint32_t ports = readU32(rdram, 0x005CA5ACu) == 2u ? 2u : 1u;
+            for (uint32_t port = 0; port < ports; ++port)
             {
                 const uint16_t pressed = padPressed(rdram, port);
                 if ((pressed & (kUp | kDown)) == 0u)

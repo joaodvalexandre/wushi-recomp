@@ -4428,7 +4428,19 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   Practice Mode (`game mode 3`, the room watcher reads it as one player) swept the camera off to another part of the
   room within a second, the menu still open, and after the Start menu the HUD was gone and Kung Lao out of sight, the
   game running on (frames advancing). Likely the game's practice setup in a room made for the campaign, not compared
-  with the original hook in PCSX2. Not tried: the FOV rows, freeze, the debug menu row, the NPC select.
+  with the original hook in PCSX2. Not tried: the FOV rows, the debug menu row.
+- **The character select swap** (`selectAfter`): on Single Player's select Up twice made player 1's box Liu Kang ->
+  Johnny Cage (90) -> Kitana (89), the name under the fighters changed (the model stays) and the new game started with
+  Kitana as the hero. It also changed player 2's hidden box each time: the second port sees the first pad's presses
+  outside Versus. Now the second pad counts only on Versus' select, told by the main menu's row `0x5CA5AC` (2; the
+  select reads it; the game mode word becomes 2 only after the select). Checked: Single Player, player 1 only; Versus
+  (the select is up about 1.5 s before the level select when nobody presses), both players' boxes changed (with one
+  keyboard the second box moved twice, the first pad's press seen on it too). In Ko-op only player 1 picks; player 2
+  joins in play.
+- **Freeze Characters** (`0x5160D4`): the flag skips one character update loop of `0x31E110` (the 14 entries from
+  `0x5E6E40`). With two Tarkata spawned and fighting, Freeze on: Kung Lao stood frozen in his pose (the pictures from 87
+  to 93 s identical where he is) while the Tarkata kept moving behind the statue, his health no longer dropping.
+  Likely the flag's own reach; not compared with the original hook in PCSX2.
 - **A secret of the launcher** (the user, 2026-12-17): `mods.mksmhook` and `launcher.hook_unlocked` are hidden settings
   (toolkit `Setting::hidden`): `settings.ini` has neither line, comment nor the `[mods]` section until the launcher's
   code is entered (then `hook_unlocked = 1` is written), and the game takes the file's `mksmhook` only once
