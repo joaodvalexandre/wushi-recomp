@@ -372,3 +372,16 @@ PS2 anchors come from `docs/MKSM.md`, `docs/research/2026-12-10-main-menu-contin
 Suggested order: 1, 2, 3 in one slice (front end, no gameplay change); then 4 (saves) and 5; then 6 using extras limited to
 the two story fighters (Liu Kang and Kung Lao, so no finisher or proportion work is needed); 7 and 8 last, because they
 pull in the story scripts.
+
+### 3.4 The game's own Survival unlock, from a player's guide (added 2026-12-18)
+
+The user's notes (a step-by-step video guide, PS2): all in the Foundry. 1. Through the door next to the room where
+Scorpion is found, Wall Climb the "ladder", take the big axe that smashes the crystals. 2. Throw an enemy into the
+left wall of the Foundry corridor (it opens the lava room with Scorpion for Versus on its ledge), then jump into the
+lava and back out. 3-9. Smash barrels with Circle in this order: the end of the Oni tunnel right of the save statue;
+the landing left of the lobby ramp, the nearest barrel on the right; the back barrel of the small room with the kama;
+the barrel left of the Test Your Might cubby at the end of the rock-crusher corridor; the kama room's other barrel; the
+landing's last barrel. 10. A ground smash (hold Circle) shows a green swirling portal behind the barrels (smash again
+if not). 11. R2 in it enters Survival Mode. The Cutting Room Floor also notes the mode was unfinished and removed from
+the menu (first stage Baraka, Nomads, Masked Guards; the second Demons).
+The port does not ask for this: Survival unlocks once a saved game has beaten Shao Kahn (the user, 2026-12-18).
