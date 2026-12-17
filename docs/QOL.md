@@ -111,10 +111,12 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 
 ## 3. Controls
 
-- [ ] **Remappable controller, keyboard and mouse** (primary and alternate key per action) - part (2026-12-13):
-  keyboard and gamepad remappable (`patches/0096`, `0097`; two keys and a gamepad button per game action in
-  `settings.ini`, gameplay and menu controls apart, the launcher's Controls page); the keyboard and the gamepad press together; player 2 on the second gamepad. Left:
-  a controls page in the game's own menus, the sticks on keys, the mouse.
+- [x] ~~**Remappable controller, keyboard and mouse**~~ (primary and alternate key per action) - done (2026-12-13,
+  finished 2026-12-18): keyboard and gamepad remappable (`patches/0096`, `0097`; keys and a gamepad button per game action in
+  `settings.ini`, gameplay and menu controls apart, the launcher's Controls page); the keyboard and the gamepad press
+  together; player 2 on the second gamepad; the sticks on keys (`move_*`, `camera_*`), the mouse's buttons and wheel
+  as keys, the mouse camera's rows, Recenter Camera. The controls stay in the launcher only, not in the game's menus
+  (the user, 2026-12-18); the whole table is `docs/CONTROLS.md`.
 - [ ] **Button prompts of the player's own controls** (added 2026-12-13, the user's request) - part (2026-12-13:
   key names on the keyboard, Xbox names on other pads, `patches/0100`, `controls.prompts`; 2026-12-14: icon pictures
   on the large font and the HUD atlas, `patches/0101`; 2026-12-17: the normal font's page (the Start menu's lists); seen in play 2026-12-17: Raiden's first tutorial band with
