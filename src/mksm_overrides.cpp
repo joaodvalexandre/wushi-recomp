@@ -26,6 +26,7 @@
 #include "ps2_frame_counter.h"
 #include "ps2_host_pacing.h"
 #include "menu_mouse.h"
+#include "button_map.h"
 #include "text_pack.h"
 #include "settings_live.h"
 #include "settings_file.h"
@@ -6397,26 +6398,14 @@ namespace
     std::string promptFor(char c, PromptStyle style, bool menu)
     {
         using namespace PS2PadBindings;
-        int button = -1, stick = -1;
-        const char *xbox = nullptr, *nintendo = nullptr; // the buttons at the PlayStation pad's places
-        switch (c)
-        {
-        case '=': button = Cross, xbox = "A", nintendo = "B"; break;
-        case '|': button = Circle, xbox = "B", nintendo = "A"; break;
-        case '*': button = Square, xbox = "X", nintendo = "Y"; break;
-        case '~': button = Triangle, xbox = "Y", nintendo = "X"; break;
-        case '@': button = L1, xbox = "LB", nintendo = "L"; break;
-        case '$': button = R1, xbox = "RB", nintendo = "R"; break;
-        case '#': button = L2, xbox = "LT", nintendo = "ZL"; break;
-        case '^': button = R2, xbox = "RT", nintendo = "ZR"; break;
-        case '`': stick = RightStickUp, xbox = "RS", nintendo = "RS"; break;
-        case ']': stick = LeftStickUp, xbox = "LS", nintendo = "LS"; break;
-        default: return {};
-        }
+        const button_map::Row *row = button_map::byGlyph(c); // the buttons at the PlayStation pad's places
+        if (!row)
+            return {};
+        const int button = row->button, stick = row->stick;
         if (style == PromptStyle::Xbox)
-            return xbox;
+            return row->xbox;
         if (style == PromptStyle::Nintendo)
-            return nintendo;
+            return row->nintendo;
         const Map &map = menu ? g_promptMenu : g_promptPlay;
         if (button >= 0)
             return map.buttons[button].keys.empty() ? std::string() : promptKeyName(map.buttons[button].keys[0]);
@@ -6550,22 +6539,11 @@ namespace
         if (!g_promptIcons)
             return {};
         using namespace PS2PadBindings;
-        int button = -1;
-        const char *ps = nullptr, *xbox = nullptr, *nintendo = nullptr; // Nintendo: the button at the same place
-        switch (c)
-        {
-        case '=': button = Cross, ps = "T_P5_Cross_Color", xbox = "T_X_A_Color", nintendo = "T_S_B"; break;
-        case '|': button = Circle, ps = "T_P5_Circle_Color", xbox = "T_X_B_Color", nintendo = "T_S_A"; break;
-        case '*': button = Square, ps = "T_P5_Square_Color", xbox = "T_X_X_Color", nintendo = "T_S_Y"; break;
-        case '~': button = Triangle, ps = "T_P5_Triangle_Color", xbox = "T_X_Y_Color", nintendo = "T_S_X"; break;
-        case '@': button = L1, ps = "T_P5_L1", xbox = "T_X_LB", nintendo = "T_S_LB"; break;
-        case '$': button = R1, ps = "T_P5_R1", xbox = "T_X_RB", nintendo = "T_S_RB"; break;
-        case '#': button = L2, ps = "T_P5_L2", xbox = "T_X_LT", nintendo = "T_S_LT"; break;
-        case '^': button = R2, ps = "T_P5_R2", xbox = "T_X_RT", nintendo = "T_S_RT"; break;
-        case '`': ps = "T_P5_R", xbox = "T_X_R", nintendo = "T_S_R"; break;
-        case ']': ps = "T_P5_L", xbox = "T_X_L", nintendo = "T_S_L"; break;
-        default: return {};
-        }
+        const button_map::Row *row = button_map::byGlyph(c); // Nintendo: the button at the same place
+        if (!row || !row->playstationIcon)
+            return {};
+        const int button = row->button;
+        const char *ps = row->playstationIcon, *xbox = row->xboxIcon, *nintendo = row->nintendoIcon;
         if (style == PromptStyle::Keyboard)
         {
             if (button < 0)

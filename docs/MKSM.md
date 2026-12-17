@@ -4073,3 +4073,12 @@ includes another), printed by `tools/pad_route.py <route> [presses...] [--delay 
 `tools/tests/test_pad_route.py`). The routes are the ones measured in this log: main menu, Continue, Load Game slot 2
 (Wu Shi Map 06 at the statue), the Start menu, the statue's overwrite question and save, a new game, the tutorial band,
 the main menu's Options and PC Settings pages.
+
+### The button mapping table (2026-12-17)
+
+`src/button_map.h` holds every button of the PS2 pad with the button at the same place on each controller
+(PlayStation, Xbox, Nintendo), the gamepad binding name, the prompt glyph and the three icons; the prompts
+(`promptFor`, `promptIconFile`) read it instead of their own switch tables. `docs/CONTROLS.md` shows it with the
+default keys (play and menus) and the game's actions, written from the code by `tools/tests/button_map_test.cpp --write`
+(174 checks: one row per button and glyph, the icons exist, the default gamepad binding agrees, the page matches).
+Checked in the game: Raiden's first tutorial band with `MKSM_PROMPTS=nintendo` shows Y, X, A, ZR and B, as before.
