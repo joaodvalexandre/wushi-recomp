@@ -41,6 +41,7 @@
 #include "runtime/ps2_pad_bindings.h"
 #include "runtime/ps2_pad_script.h"
 #include "ps2_picture_shots.h"
+#include "ps2_picture_filter.h"
 #include "runtime/ps2_bringup_trace.h"
 #include "ps2_vu_translated.h"
 
@@ -542,9 +543,31 @@ namespace
         {"continue_experience", "Experience"},
         {"label_photo_mode", "Photo Mode"},
         {"photo_controls_move", "] Move    ` Look    @ $ Down / Up    # ^ Zoom"},
-        {"photo_controls_take", "= Take Photo    * Hide    ~ Back"},
+        {"photo_controls_take", "= Take Photo    {/} </> Options    * Hide    ~ Back"},
         {"photo_saved", "Photo saved"},
         {"photo_failed", "The photo could not be saved"},
+        {"photo_saving", "Saving the photo..."},
+        {"photo_options", "Photo Options"},
+        {"photo_filter", "Filter"},
+        {"photo_intensity", "Intensity"},
+        {"photo_vignette", "Vignette"},
+        {"photo_tilt", "Tilt"},
+        {"photo_quality", "Quality"},
+        {"photo_range", "Camera Range"},
+        {"photo_reset_camera", "Reset Camera"},
+        {"photo_reset", "Reset Defaults"},
+        {"photo_filter_none", "None"},
+        {"photo_filter_bw", "Black and White"},
+        {"photo_filter_sepia", "Sepia"},
+        {"photo_filter_warm", "Warm"},
+        {"photo_filter_cool", "Cool"},
+        {"photo_filter_vivid", "Vivid"},
+        {"photo_filter_faded", "Faded"},
+        {"photo_quality_standard", "Standard"},
+        {"photo_quality_high", "High"},
+        {"photo_range_short", "Short"},
+        {"photo_range_normal", "Normal"},
+        {"photo_range_long", "Long"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -601,6 +624,28 @@ namespace
         kPortPhotoControlsTake,
         kPortPhotoSaved,
         kPortPhotoFailed,
+        kPortPhotoSaving,
+        kPortPhotoOptions,
+        kPortPhotoFilter,
+        kPortPhotoIntensity,
+        kPortPhotoVignette,
+        kPortPhotoTilt,
+        kPortPhotoQuality,
+        kPortPhotoRange,
+        kPortPhotoResetCamera,
+        kPortPhotoReset,
+        kPortPhotoFilterNone, // then the other filters, in ps2_picture_filter's order
+        kPortPhotoFilterBlackAndWhite,
+        kPortPhotoFilterSepia,
+        kPortPhotoFilterWarm,
+        kPortPhotoFilterCool,
+        kPortPhotoFilterVivid,
+        kPortPhotoFilterFaded,
+        kPortPhotoQualityStandard,
+        kPortPhotoQualityHigh,
+        kPortPhotoRangeShort,
+        kPortPhotoRangeNormal,
+        kPortPhotoRangeLong,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
@@ -8589,7 +8634,7 @@ namespace
         constexpr float kTurn = 4096.0f;              // the angles' units a turn
         constexpr float kMoveSpeed = 6.0f;            // units a frame, the stick full
         constexpr float kTurnSpeed = 14.0f;           // 4096ths a frame (about 74 degrees a second)
-        constexpr float kRange = 1200.0f;             // how far the eye goes from where it was
+        constexpr float kRanges[] = {600.0f, 1200.0f, 2400.0f}; // how far the eye goes from where it was
         constexpr float kFocalMin = 320.0f / 1.0f;    // 90 degrees wide (320 / tan 45)
         constexpr float kFocalMax = 320.0f / 0.1763f; // 20 degrees wide (320 / tan 10)
         constexpr int kShotDelay = 3;                 // frames without the text before the photo is asked for
@@ -8614,6 +8659,26 @@ namespace
         uint16_t g_lastHeld = 0; // the buttons held the frame before (the pad's own edges last more than a frame)
         int g_cursorBack = 0;    // frames the pause list's cursor is put back on the row after leaving
         std::filesystem::path g_folder;
+
+        // The options, a small panel in the top left corner while the camera stays free (the user: the D-pad works the
+        // panel, the sticks the camera), kept while the game runs: the colour filter and its intensity, the vignette (the
+        // runtime's ps2_picture_filter: the native renderer filters the world alone, before the game's text, which is
+        // the font's pages; paraLLEl-GS the whole picture), the tilt, the quality (High: the native renderer at twice
+        // its resolution, paraLLEl-GS at its 2x; the photos have the pixels), the camera's range, Reset Camera and
+        // Reset Defaults (Cross on them; on the other rows Cross takes the photo). The panel is the game's: its font,
+        // its colours, the button glyphs as its prompts show them (the user: it belongs in the game).
+        enum OptionRow { RowFilter, RowIntensity, RowVignette, RowTilt, RowQuality, RowRange, RowResetCamera, RowReset, RowCount };
+        struct Options
+        {
+            int filter = ps2_picture_filter::None;
+            int intensity = 10; // tenths
+            int vignette = 0;   // tenths
+            int quality = 0;    // 0 Standard, 1 High
+            int range = 1;      // kRanges
+        };
+        Options g_options;
+        int g_row = 0;
+        constexpr float kTiltMax = 45.0f; // degrees either way
 
         bool rowWanted(const uint8_t *rdram)
         {
@@ -8672,6 +8737,67 @@ namespace
             hookmod::writeFloat(rdram, kFov, fov);
         }
 
+        // the filter and the quality while the camera is free, the game's own otherwise
+        void applyLook()
+        {
+            ps2_picture_filter::Settings filter;
+            if (g_photo)
+            {
+                filter.mode = g_options.filter;
+                filter.intensity = static_cast<float>(g_options.intensity) / 10.0f;
+                filter.vignette = static_cast<float>(g_options.vignette) / 10.0f;
+            }
+            ps2_picture_filter::set(filter);
+        }
+
+        void applyQuality()
+        {
+            const bool high = g_photo && g_options.quality == 1;
+            if (high == (ps2_picture_shots::pictureScale() == 2u))
+                return;
+            ps2_picture_shots::setPictureScale(high ? 2u : 1u); // the native renderer
+            if (high && g_displayRuntime)                       // paraLLEl-GS: its 2x, with the samples it needs
+                g_displayRuntime->gs().setPictureSettings(
+                    static_cast<uint32_t>(std::max(4, std::atoi(mksm_settings::value("display.supersampling").c_str()))), true);
+            else
+                mksm_live::applyPicture();
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-photo] quality %s\n", high ? "high" : "standard");
+        }
+
+        float tiltDegrees() { return g_angles[2] * 360.0f / kTurn; }
+
+        void changeOption(int row, int step)
+        {
+            switch (row)
+            {
+            case RowFilter:
+                g_options.filter = (g_options.filter + step + ps2_picture_filter::ModeCount) % ps2_picture_filter::ModeCount;
+                break;
+            case RowIntensity: g_options.intensity = std::clamp(g_options.intensity + step, 1, 10); break;
+            case RowVignette: g_options.vignette = std::clamp(g_options.vignette + step, 0, 10); break;
+            case RowTilt:
+            {
+                const float tilt = std::clamp(std::round(tiltDegrees() / 5.0f) * 5.0f + 5.0f * step, -kTiltMax, kTiltMax);
+                g_angles[2] = tilt * kTurn / 360.0f;
+                break;
+            }
+            case RowQuality: g_options.quality = std::clamp(g_options.quality + step, 0, 1); break;
+            case RowRange: g_options.range = std::clamp(g_options.range + step, 0, 2); break;
+            default: break;
+            }
+            applyLook();
+            applyQuality();
+        }
+
+        void resetOptions()
+        {
+            g_options = Options{};
+            g_angles[2] = 0.0f;
+            applyLook();
+            applyQuality();
+        }
+
         void enter(uint8_t *rdram)
         {
             readCamera(rdram, g_startEye, g_startAngles, g_startFov);
@@ -8684,6 +8810,8 @@ namespace
             g_shotAsked = 0;
             g_toast = 0;
             g_lastHeld = 0xFFFFu; // the press that chose the row counts only once let go
+            applyLook();
+            applyQuality();
             if (g_trace)
                 std::fprintf(stderr, "[mksm-photo] on: eye %.1f %.1f %.1f, angles %.1f %.1f %.1f, focal %.1f\n", g_eye[0],
                              g_eye[1], g_eye[2], g_angles[0], g_angles[1], g_angles[2], g_fov);
@@ -8695,6 +8823,8 @@ namespace
             g_photo = false;
             g_shotDelay = -1;
             g_cursorBack = 2;
+            applyLook();
+            applyQuality();
             if (g_trace)
                 std::fprintf(stderr, "[mksm-photo] off\n");
         }
@@ -8761,28 +8891,28 @@ namespace
             for (int i = 0; i < 3; ++i)
                 d[i] = g_eye[i] - g_startEye[i], length += d[i] * d[i];
             length = std::sqrt(length);
-            if (length > kRange)
+            const float range = kRanges[std::clamp(g_options.range, 0, 2)];
+            if (length > range)
                 for (int i = 0; i < 3; ++i)
-                    g_eye[i] = g_startEye[i] + d[i] * (kRange / length);
-            // the right stick turns, the D-pad's left and right tilt, Up puts it back
+                    g_eye[i] = g_startEye[i] + d[i] * (range / length);
+            // the right stick turns (the tilt is the panel's)
             g_angles[1] += stick[2] * kTurnSpeed;
             g_angles[0] = std::clamp(g_angles[0] + stick[3] * kTurnSpeed, -kTurn * 0.24f, kTurn * 0.24f);
-            if (held & hookmod::kLeft)
-                g_angles[2] -= kTurnSpeed * 0.5f;
-            if (held & hookmod::kRight)
-                g_angles[2] += kTurnSpeed * 0.5f;
-            g_angles[2] = std::clamp(g_angles[2], -kTurn / 8.0f, kTurn / 8.0f);
             // L2 and R2 zoom out and in
             if (held & hookmod::kR2)
                 g_fov = std::min(g_fov * 1.02f, kFocalMax);
             if (held & hookmod::kL2)
                 g_fov = std::max(g_fov / 1.02f, kFocalMin);
-            if (held & hookmod::kUp)
-            {
-                std::memcpy(g_eye, g_startEye, sizeof g_eye);
-                std::memcpy(g_angles, g_startAngles, sizeof g_angles);
-                g_fov = g_startFov;
-            }
+        }
+
+        // the camera as it was when Photo Mode started, the tilt kept (an option)
+        void resetCamera()
+        {
+            const float tilt = g_angles[2];
+            std::memcpy(g_eye, g_startEye, sizeof g_eye);
+            std::memcpy(g_angles, g_startAngles, sizeof g_angles);
+            g_angles[2] = tilt;
+            g_fov = g_startFov;
         }
 
         // the menu's input, not run while the camera is free
@@ -8797,39 +8927,160 @@ namespace
             const uint16_t held = hookmod::padHeld(rdram, 0u) | hookmod::padHeld(rdram, 1u);
             const uint16_t pressed = held & ~g_lastHeld;
             g_lastHeld = held;
+            const bool busy = g_shotDelay >= 0 || g_shotAsked != 0u; // a photo on its way
             if (pressed & (hookmod::kTriangle | hookmod::kCircle | hookmod::kSelect))
                 leave(rdram);
             else
             {
                 steer(rdram);
-                if ((pressed & hookmod::kSquare) && g_shotDelay < 0 && g_shotAsked == 0u)
-                    g_hint = !g_hint;
-                if ((pressed & hookmod::kCross) && g_shotDelay < 0 && g_shotAsked == 0u)
-                    g_shotDelay = kShotDelay;
+                if (!busy)
+                {
+                    // the panel: the D-pad moves and changes (and shows it, if hidden)
+                    const uint16_t dpad = hookmod::kUp | hookmod::kDown | hookmod::kLeft | hookmod::kRight;
+                    if (pressed & dpad)
+                        g_hint = true;
+                    if (pressed & hookmod::kUp)
+                        g_row = (g_row + RowCount - 1) % RowCount;
+                    if (pressed & hookmod::kDown)
+                        g_row = (g_row + 1) % RowCount;
+                    if ((pressed & (hookmod::kLeft | hookmod::kRight)) && g_row < RowResetCamera)
+                        changeOption(g_row, (pressed & hookmod::kRight) ? 1 : -1);
+                    if (pressed & hookmod::kSquare)
+                        g_hint = !g_hint;
+                    if (pressed & hookmod::kCross)
+                    {
+                        if (g_row == RowResetCamera)
+                            resetCamera();
+                        else if (g_row == RowReset)
+                            resetOptions();
+                        else
+                            g_shotDelay = kShotDelay;
+                    }
+                }
                 writeCamera(rdram, g_eye, g_angles, g_fov);
             }
             ctx->pc = getRegU32(ctx, 31);
         }
 
-        // the controls' text (with the buttons of the controller in use) and the photo's result
+        // the game's text with the button characters as the prompts show them: the glyph where the font has a picture
+        // of the button (painted with the controller's icons, or the game's own), the name written out where there is
+        // none (a stick on the keyboard)
         std::string withPrompts(const std::string &text)
         {
             const PromptStyle style = promptStyle();
             std::string out;
             for (char c : text)
             {
-                const std::string with = promptIconFile(c, style, false).empty() ? promptFor(c, style, false) : std::string();
-                out += with.empty() ? std::string(1, c) : with;
+                if (c == '\0' || std::strchr(kPromptChars, c) == nullptr || style == PromptStyle::PlayStation ||
+                    !promptIconFile(c, style, false).empty())
+                {
+                    out += c;
+                    continue;
+                }
+                const std::string name = promptFor(c, style, false);
+                out += name.empty() ? std::string(1, c) : name;
             }
             return out;
         }
 
-        void drawLine(uint8_t *rdram, R5900Context *ctx, int32_t y, uint32_t id)
+        std::string optionValue(uint8_t *rdram, int row)
         {
-            const std::string text = withPrompts(gameText(rdram, g_portTextBase + id));
-            if (const uint32_t string = labelString(rdram, text))
+            const auto port = [&](uint32_t id) { return gameText(rdram, g_portTextBase + id); };
+            const auto tenths = [](int value) { return std::to_string(value * 10) + "%"; };
+            switch (row)
+            {
+            case RowFilter: return port(kPortPhotoFilterNone + static_cast<uint32_t>(g_options.filter));
+            case RowIntensity: return tenths(g_options.intensity);
+            case RowVignette: return g_options.vignette == 0 ? gameText(rdram, kTextOff) : tenths(g_options.vignette);
+            case RowTilt:
+            {
+                const int tilt = static_cast<int>(std::lround(tiltDegrees()));
+                return (tilt > 0 ? "+" : "") + std::to_string(tilt);
+            }
+            case RowQuality: return port(g_options.quality == 1 ? kPortPhotoQualityHigh : kPortPhotoQualityStandard);
+            case RowRange: return port(kPortPhotoRangeShort + static_cast<uint32_t>(std::clamp(g_options.range, 0, 2)));
+            default: return {};
+            }
+        }
+
+        // The game's colours for its centred text (0x2F53A0): a negative argument is the colour negated, alpha, red,
+        // green, blue, 0x80 full (alpha 0x7F: 0x80 would be the sign)
+        constexpr uint32_t kWhite = 0x7F484848u, kHighlight = 0x7F807010u, kTitle = 0x7F806828u,
+                           kShadow = 0x60000000u, kMarker = 0x01000000u;
+        constexpr uint32_t kFont = 1u;
+        enum class Align { Left, Centre, Right };
+
+        void drawString(uint8_t *rdram, R5900Context *ctx, float x, float y, const std::string &text, Align align,
+                        uint32_t colour, bool shadow = true)
+        {
+            const uint32_t string = labelString(rdram, text);
+            if (string == 0u)
+                return;
+            float centre = x;
+            if (align != Align::Centre)
+            {
+                const float width = static_cast<float>(static_cast<int32_t>(
+                    callGameFunctionF(rdram, ctx, g_displayRuntime, kFontMeasure, {string, kFont})));
+                centre = align == Align::Left ? x + width * 0.5f : x - width * 0.5f;
+            }
+            const auto draw = [&](float dx, float dy, uint32_t c)
+            {
                 callGameFunctionF(rdram, ctx, g_displayRuntime, kDrawCenteredText,
-                                  {320u, static_cast<uint32_t>(y), 0x7Fu, 1u, string});
+                                  {static_cast<uint32_t>(std::lround(centre + dx)), static_cast<uint32_t>(std::lround(y + dy)),
+                                   static_cast<uint32_t>(-static_cast<int32_t>(c)), kFont, string});
+            };
+            if (shadow)
+                draw(2.0f, 2.0f, kShadow);
+            draw(0.0f, 0.0f, colour);
+        }
+
+        // the panel in the top left corner: its title, the rows (the label at the left, the value at the right, the
+        // highlighted row in the game's yellow), Reset Camera and Reset Defaults a little apart
+        void drawPanel(uint8_t *rdram, R5900Context *ctx)
+        {
+            constexpr float kLeft = 28.0f, kRight = 262.0f, kTop = 34.0f, kLine = 17.0f;
+            const auto port = [&](uint32_t id) { return gameText(rdram, g_portTextBase + id); };
+            static const uint32_t kLabels[RowCount] = {kPortPhotoFilter,  kPortPhotoIntensity, kPortPhotoVignette,
+                                                       kPortPhotoTilt,    kPortPhotoQuality,   kPortPhotoRange,
+                                                       kPortPhotoResetCamera, kPortPhotoReset};
+            drawString(rdram, ctx, kLeft, kTop, port(kPortPhotoOptions), Align::Left, kTitle);
+            for (int row = 0; row < RowCount; ++row)
+            {
+                const float y = kTop + 22.0f + kLine * static_cast<float>(row) + (row >= RowResetCamera ? 6.0f : 0.0f);
+                const uint32_t colour = row == g_row ? kHighlight : kWhite;
+                drawString(rdram, ctx, kLeft, y, port(kLabels[row]), Align::Left, colour);
+                const std::string value = row >= RowResetCamera ? (row == g_row ? withPrompts("=") : std::string())
+                                                                : optionValue(rdram, row);
+                if (!value.empty())
+                    drawString(rdram, ctx, kRight, y, value, Align::Right, colour);
+            }
+        }
+
+        // what Photo Mode draws over the scene, in the game's font: the panel, the controls at the bottom, the note at
+        // the top; none of it while a photo is on its way, only the faint dot that tells the renderer where the world
+        // ends (the filter is put on what is drawn before the font's first draw)
+        void drawText(uint8_t *rdram, R5900Context *ctx)
+        {
+            if (g_portTextBase == 0u || g_displayRuntime == nullptr)
+                return;
+            drawString(rdram, ctx, 4.0f, 4.0f, ".", Align::Left, kMarker, false);
+            const bool taking = g_shotDelay >= 0 ||
+                                (g_shotAsked != 0u && ps2_picture_shots::photoStatus().taken < g_shotAsked);
+            if (taking)
+                return;
+            const auto port = [&](uint32_t id) { return gameText(rdram, g_portTextBase + id); };
+            if (g_hint)
+            {
+                drawPanel(rdram, ctx);
+                drawString(rdram, ctx, 320.0f, 404.0f, withPrompts(port(kPortPhotoControlsMove)), Align::Centre, kWhite);
+                drawString(rdram, ctx, 320.0f, 424.0f, withPrompts(port(kPortPhotoControlsTake)), Align::Centre, kWhite);
+            }
+            const float noteX = g_hint ? 452.0f : 320.0f;
+            if (g_shotAsked != 0u)
+                drawString(rdram, ctx, noteX, 40.0f, port(kPortPhotoSaving), Align::Centre, kTitle);
+            else if (g_toast > 0)
+                drawString(rdram, ctx, noteX, 40.0f, port(g_toastOk ? kPortPhotoSaved : kPortPhotoFailed), Align::Centre,
+                           kTitle);
         }
 
         void panelsBefore(uint8_t *rdram, R5900Context *ctx)
@@ -8853,7 +9104,8 @@ namespace
                 }
             }
             writeCamera(rdram, g_eye, g_angles, g_fov);
-            // the photo: asked for once the text has been gone for a few frames, the text back once it is written
+            // the photo: the next picture presented (the text is not drawn for a few frames before), the note once it
+            // is written
             if (g_shotDelay > 0)
                 --g_shotDelay;
             else if (g_shotDelay == 0)
@@ -8876,18 +9128,9 @@ namespace
                     std::fprintf(stderr, "[mksm-photo] %s %s\n", status.ok ? "saved" : "could not save", status.path.c_str());
                 }
             }
-            if (g_shotDelay >= 0 || g_shotAsked != 0u)
-                return; // nothing over the picture until the photo is taken
-            if (g_hint)
-            {
-                drawLine(rdram, ctx, 404, kPortPhotoControlsMove);
-                drawLine(rdram, ctx, 424, kPortPhotoControlsTake);
-            }
-            if (g_toast > 0)
-            {
+            else if (g_toast > 0)
                 --g_toast;
-                drawLine(rdram, ctx, 40, g_toastOk ? kPortPhotoSaved : kPortPhotoFailed);
-            }
+            drawText(rdram, ctx);
         }
 
         void panelsAfter(uint8_t *rdram, R5900Context *)
@@ -8946,6 +9189,8 @@ namespace
                 return;
             }
             g_folder = photoFolder();
+            // the font's pages end the world: the renderer filters what is drawn before them
+            ps2_picture_filter::setUiTextures({kPromptPages[0].tex, kPromptPages[1].tex});
             g_on = true;
             std::fprintf(stderr, "[mksm-photo] Photo Mode in the pause menu, photos to %s\n", g_folder.string().c_str());
         }

@@ -117,9 +117,31 @@ delete_label = * Apagar
 | `continue_experience` | Experience |
 | `label_photo_mode` | Photo Mode |
 | `photo_controls_move` | `` ] Move    ` Look    @ $ Down / Up    # ^ Zoom `` (the button characters stay: the left stick, the right stick, L1, R1, L2, R2) |
-| `photo_controls_take` | `= Take Photo    * Hide    ~ Back` (Cross, Square, Triangle) |
+| `photo_controls_take` | `= Take Photo    {/} </> Options    * Hide    ~ Back` (Cross, the D-pad, Square, Triangle) |
 | `photo_saved` | Photo saved |
 | `photo_failed` | The photo could not be saved |
+| `photo_saving` | Saving the photo... |
+| `photo_options` | Photo Options |
+| `photo_filter` | Filter |
+| `photo_intensity` | Intensity |
+| `photo_vignette` | Vignette |
+| `photo_tilt` | Tilt |
+| `photo_quality` | Quality |
+| `photo_range` | Camera Range |
+| `photo_reset_camera` | Reset Camera |
+| `photo_reset` | Reset Defaults |
+| `photo_filter_none` | None |
+| `photo_filter_bw` | Black and White |
+| `photo_filter_sepia` | Sepia |
+| `photo_filter_warm` | Warm |
+| `photo_filter_cool` | Cool |
+| `photo_filter_vivid` | Vivid |
+| `photo_filter_faded` | Faded |
+| `photo_quality_standard` | Standard |
+| `photo_quality_high` | High |
+| `photo_range_short` | Short |
+| `photo_range_normal` | Normal |
+| `photo_range_long` | Long |
 
 ## Checking
 

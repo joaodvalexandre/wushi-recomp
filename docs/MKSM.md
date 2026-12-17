@@ -4364,3 +4364,39 @@ The hook menu's enemy spawner (`MKSM_HOOK=1`) freezes the game: Spawn Enemies wi
   `Pictures\WuShi Recomp` (the tests used `MKSM_PHOTO_DIR`), Versus without the row (the state's `+0x88` check, the
   one Immortal uses).
 - **The `continue` pad route** now presses Cross twice (Yes in Continue's new box).
+
+## 2026-12-17 (Windows): Photo Mode, phase 2 (the options)
+
+- **The options** (the user: a small window in a corner, the D-pad on it, the sticks on the camera): a panel in the top
+  left corner while the camera stays free: Filter (None, Black and White, Sepia, Warm, Cool, Vivid, Faded), Intensity
+  (10 to 100%), Vignette (Off to 100%), Tilt (-45 to +45 degrees by 5; the D-pad no longer tilts), Quality (Standard,
+  High), Camera Range (Short 600, Normal 1200, Long 2400 units), Reset Camera, Reset Defaults (Cross on these two; on
+  the other rows Cross takes the photo). Up and Down move, Left and Right change; kept while the game runs (not in
+  settings.ini: a photo session's choices).
+- **The filter** (toolkit `a4e0cd1`, `ps2_picture_filter.h`): the window draws the picture through a GLSL 330 shader
+  while a filter or vignette is set, and a photo (and a `PS2X_SHOT_DIR` shot, `3e9abb2`) is filtered on the CPU with
+  the same arithmetic before it is written. First the panel was drawn in the game's font (0x2F53A0) and the filter
+  coloured it too (the text is in the picture); the user: only the world. A try with the window's overlay drawing the
+  panel after the picture (raylib, the port's colours) kept it out of the filter, but the user: it should look like
+  it belongs in the game, not an external tool. So the panel is the game's font again and the filter moved into the
+  native renderer (toolkit, `ps2_picture_filter::setUiTextures`, `filterWorld` in `gs_native_backend.cpp`): the game
+  names its 2D textures (the large and the normal font's pages, by the hashes of `kPromptPages`); the renderer marks
+  their decoded pictures and, before the first draw of one after other drawing into a target, filters what the target
+  holds within that draw's scissor; the text drawn after it stays as it is. The window's shader, the photos and the
+  periodic shots then leave the picture alone (`screenSettings`). Photo Mode draws a faint dot (alpha 1) every frame,
+  so the world is filtered with the panel hidden and while a photo is taken; the text is left out for 3 frames before
+  the photo is asked for and until it is taken (`PhotoStatus::taken`). On paraLLEl-GS the whole picture, text too, is
+  still filtered by the window. Found on the way: 0x2F53A0's colour argument is a grey when positive and the colour
+  negated when negative (alpha, red, green, blue; 0x80 full), so an alpha of 0x80 cannot be given (bit 31).
+- **Quality High** (toolkit `ps2_picture_shots::setPictureScale`): the native renderer draws at twice the size it would
+  (the window shows it scaled down); paraLLEl-GS gets its 2x with 4 samples or more. On this monitor the native
+  renderer reached its 8x ceiling: a 4779 x 3584 PNG, about 4 s to write; "Saving the photo..." shows meanwhile.
+- **Verified** (4:3, Kung Lao's saved game): the panel over the free camera, Filter to Sepia, Vignette to 30%, the
+  camera turned meanwhile; a window capture showed the world in sepia with the vignette and the panel and controls in
+  their own colours; the photo (1440 x 1080) sepia with the vignette, without the panel. Earlier runs of the page:
+  Tilt +10 in the photo, Quality High (4779 x 3584), Reset Defaults back to None, the highlight seen under Black and
+  White. With the filter in the native renderer (4:3, the same saved game, Sepia and Vignette 30%): window captures
+  showed the world in sepia with the vignette and the panel and the controls in the game's colours (the highlighted
+  row yellow, the keycaps in colour); with the panel hidden (Square) the world still filtered; the text gone while
+  the photo was taken; the photo (1440 x 1080) sepia with the vignette and without text. Not verified yet: Ko-op and
+  16:9 with the options, paraLLEl-GS's High.

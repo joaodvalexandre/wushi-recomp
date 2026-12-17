@@ -147,10 +147,15 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Foundry Map 1 starts, through the game's own activatetrigger command.
    The Select pause menu has a Photo Mode row after PC Settings (not in Versus; not with `MKSM_PC_OPTIONS=0`): the
    scene stays paused, the menu and the HUD hide, the left stick moves the camera in the horizontal plane, the right
-   stick turns it, L1 and R1 lower and raise it, L2 and R2 zoom, the D-pad's Left and Right tilt and Up puts it back
-   (within 1200 units of where it was); Cross saves the next picture as a PNG at the picture's resolution in
-   `Pictures\WuShi Recomp` (the runtime's `ps2_picture_shots::requestPhoto`; `MKSM_PHOTO_DIR=<folder>` names another),
-   Square hides the controls' text, Triangle, Circle or Select (Esc) go back to the pause menu
+   stick turns it, L1 and R1 lower and raise it, L2 and R2 zoom; a panel in the top left corner, worked with the D-pad
+   while the camera stays free, in the game's font and colours, has Filter (None, Black and White, Sepia, Warm, Cool, Vivid, Faded), Intensity,
+   Vignette (the runtime's `ps2_picture_filter`: the native renderer filters the world alone, before the first draw
+   of the font's pages, `setUiTextures`; paraLLEl-GS the whole picture), Tilt, Quality (High: the native renderer at twice its resolution,
+   `ps2_picture_shots::setPictureScale`, paraLLEl-GS at its 2x), Camera Range (Short, Normal, Long: 600, 1200, 2400
+   units from where it was), Reset Camera and Reset Defaults (Cross on them); Cross elsewhere saves the next picture as
+   a PNG at the picture's resolution, filtered, without the text, in `Pictures\WuShi Recomp` (the runtime's
+   `ps2_picture_shots::requestPhoto`; `MKSM_PHOTO_DIR=<folder>` names another), Square hides the panel and the
+   controls, Triangle, Circle or Select (Esc) go back to the pause menu
    (`MKSM_PHOTO_MODE=0`, `game.photo_mode`, the launcher's "Photo Mode" row, removes it; `MKSM_TRACE_PHOTO=1` logs it,
    `[mksm-photo]`). `MKSM_MEM_GUARD=1` (a diagnostic,
    `src/z_mem_guard.cpp`) watches the CRI callback slot a wide overwrite of memory reached in two freezes and logs every

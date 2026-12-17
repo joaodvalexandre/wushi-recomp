@@ -281,14 +281,17 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   (character, area, progress) at the picture's right edge, larger and outlined; Cross asks "Continue last saved
   game?" in the main menu's No/Yes box (Yes chosen), with the character, area, progress, difficulty (Immortal too)
   and experience under the title.
-- [ ] **Photo Mode** in the campaign and Survival, solo and Ko-op (not in Versus or Fatality scenes) - new. From the
+- [x] ~~**Photo Mode**~~ in the campaign and Survival, solo and Ko-op (not in Versus or Fatality scenes) - new. From the
   Select pause menu: left stick moves, right stick turns, triggers zoom, two buttons raise and lower; accept takes a
   photo, one button hides the controls, back returns to the pause menu; an options page (filter, intensity,
   vignette, tilt, quality, camera range, Reset Defaults). Photos as PNG in Pictures\<game>. No screenshot key outside
   Photo Mode (the user, 2026-12-17: F keys stay debug-only, and Steam's overlay has its own). Phase 1 done
   2026-12-17: the row (after PC Settings), the frozen scene without the menu and the HUD, the free camera (L1/R1 down
   and up, the D-pad tilts, Up resets), Cross saves a PNG at the picture's resolution in Pictures\WuShi Recomp, Square
-  hides the text, Triangle/Circle back (`game.photo_mode`, the launcher's row). Phase 2: the options page.
+  hides the text, Triangle/Circle back (`game.photo_mode`, the launcher's row). Phase 2 done 2026-12-17: the options
+  as a small panel in the top left corner worked with the D-pad while the sticks keep the camera (the user's layout):
+  filter and intensity, vignette, tilt, quality, camera range, Reset Camera, Reset Defaults; the filter changes the
+  world only (the native renderer filters before the game's text; the panel and the controls in the game's font).
 - [ ] Debug and cheat options (the user's list: free camera, enemy spawner, game modes, freeze) - part:
   `MKSM_DEBUG_MENU=1` opens the game's debug menu (map select, god mode, warp, reload).
 
