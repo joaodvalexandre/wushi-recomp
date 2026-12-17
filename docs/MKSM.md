@@ -4107,3 +4107,18 @@ and 0.041, the hold and the recenter worked, 60 frames a second. The PC Settings
 and steps them (Camera Hold Off to On). At 40 degrees the character is out of the picture on the fixed cameras: the
 limit may want to be smaller after the user tries it. Not checked: a real gamepad's L3, the Grave key by hand, the
 mouse camera with the hold.
+
+### The prompt icons in the native renderer (2026-12-18)
+
+The native renderer (`display.renderer = native`, the user's) drew the PS2's prompt pictures: only paraLLEl-GS painted
+the texture overlays. Toolkit c355a12: when a texture is decoded and overlays are wanted (`PS2X_TEXTURE_OVERLAYS`), its
+pack name is made (`packKey`, as `hdFor` made it) and a texture with overlay cells gets a composed picture through
+the HD path. Either the pack's PNG with the cells painted over, made on the loader thread (the cache's BC7 cannot be
+painted on), or the game's texture scaled up to about 1024 texels and painted at once. The composed picture is drawn
+with the Textures setting at Classic too, and a change of the overlays (another controller) decodes every texture
+again. Checked, native renderer, window maximized:
+- Raiden's band with `MKSM_PROMPTS=xbox` and the HD pack: X, Y, B, RT and A over the pack's sharp letters.
+- Continue into Wu Shi Map 06 with `MKSM_TEXTURES=classic` and `MKSM_PROMPTS=nintendo`: "ZR Activate".
+- The same prompt with paraLLEl-GS and `MKSM_PROMPTS=xbox`: "RT Activate".
+
+Not seen yet: the fatality prompts over an enemy (the HUD atlas's cells), and a switch of controller while playing.

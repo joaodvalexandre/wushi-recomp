@@ -185,8 +185,9 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    (with the sound unit it feeds) runs on a thread of its own as well, on the host clock when the game thread falls
    behind (`PS2X_IOP_THREAD=0` keeps it on the game thread). The native renderer (`src/lib/gs/gs_native_backend.cpp`, in development; its work on a `GsThread` of its own, `PS2X_GS_THREAD=0` keeps it on the VIF1 thread; the game's flips reach it in order with the drawing): `PS2X_GS_BACKEND=native` (`display.renderer = native`, the launcher's Renderer row) draws the primitives with the window's OpenGL 3.3 on the window thread, at the size the 4:3 picture would have on a screen of the set resolution (1x; `display.screen_resolution`, `PS2X_NATIVE_RESOLUTION=<w>x<h>`, the monitor's own by default, also in a window) or twice it, scaled down (2x, `display.resolution`), one scale for both axes (super-sampling, the game's 640x448 picture kept); progressive: every field drawn at full height, no weave, the game's half-line shift between the fields taken out by the field each display buffer holds (learnt by a vote, so late frames keep their place; `PS2X_NATIVE_FIELD_SHIFT=0` leaves it); HD pictures of the pack (their keys made only while `display.textures` is on); `PS2X_NATIVE_SCALE=<n>` draws at n times the PS2's resolution, `PS2X_NATIVE_TRACE=<picture>` logs the draws of one picture (`[gs-native]`), `PS2X_NATIVE_TRACE_DISPLAY=1` each change of the shown buffer (`=2` every present, with the shots' frame number and the buffer's draws); experiments, off: `MKSM_PROGRESSIVE=1` removes the game's own half-line offsets (with `PS2X_NATIVE_FIELD_SHIFT=0`), `MKSM_FRAME_MODE=1` also puts the game in its frame mode (stalls it, see `docs/MKSM.md`); CLAMP's region modes in the shader; anisotropic filtering `display.anisotropy`
    (`PS2X_NATIVE_ANISOTROPY=2|4|8|16`, the launcher's row); not done: the depth read as a texture
-   before the shadow blobs (it only writes an alpha bit nothing reads in the recorded scenes, `docs/MKSM.md`),
-   prompt overlays. Options of the GPU backend: `PS2X_GS_SSAA=2|4|8|16` super-samples the drawing, and
+   before the shadow blobs (it only writes an alpha bit nothing reads in the recorded scenes, `docs/MKSM.md`);
+   the prompt overlays are painted (over the pack's PNG on its loader thread, or over the game's texture scaled up,
+   also with the HD textures off). Options of the GPU backend: `PS2X_GS_SSAA=2|4|8|16` super-samples the drawing, and
    `PS2X_GS_RESOLUTION=2` (`display.resolution`) draws the picture twice as wide and sharp, still woven from its two
    fields (4 samples or more). HD textures: a pack in PCSX2's format in `Packs/replacements` (where the launcher unpacks the
    HD pack) replaces the game's textures (the game sets `PS2X_HD_TEXTURES` to the folder when it finds
@@ -237,6 +238,6 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    not with `MKSM_HOST_PAD=0`).
    The button prompts show icons of the controller in use (PlayStation, Xbox, or Nintendo's by the buttons' places: Cross is B) or the bound key's keycap (Julio Cacko's Input Prompts, CC0,
    `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large and normal fonts and the
-   HUD's button pictures by the GS backend's texture overlays (`PS2X_TEXTURE_OVERLAYS=1`, set by
+   HUD's button pictures by the GS backend's texture overlays (both GPU renderers) (`PS2X_TEXTURE_OVERLAYS=1`, set by
    `z_settings.cpp`); `MKSM_PROMPT_ICONS=0` (and Classic mode) keeps the PS2 icons. `MKSM_TRACE_FONT=1` logs the prompt
    glyph cells (`[mksm-font]`); `[mksm-prompts]` lines name the cells registered.
