@@ -384,4 +384,5 @@ the barrel left of the Test Your Might cubby at the end of the rock-crusher corr
 landing's last barrel. 10. A ground smash (hold Circle) shows a green swirling portal behind the barrels (smash again
 if not). 11. R2 in it enters Survival Mode. The Cutting Room Floor also notes the mode was unfinished and removed from
 the menu (first stage Baraka, Nomads, Masked Guards; the second Demons).
-The port does not ask for this: Survival unlocks once a saved game has beaten Shao Kahn (the user, 2026-12-18).
+The port's rule (the user, 2026-12-18): Survival unlocks once a saved game has both beaten Shao Kahn and opened this
+portal (shown; entering it is not needed).
