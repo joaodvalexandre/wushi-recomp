@@ -4805,3 +4805,35 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
 - Verified in the user's run (HD on): Xbox A at 58 s, the DualSense's game puck at 82 s, the keyboard's cap with X
   at 86 s, back and forth to 112 s; with the pack's folder renamed (the game's textures) the retro Xbox puck. Not
   verified: Nintendo's, the retro keyboard cap; Ko-op, where both players test their might (to do).
+
+## 2026-12-18 (Windows): the controllers of two players, Ko-op's prompts, Continue on Ko-op saved games
+
+- **Ko-op's "Player 2 Press START"** (the user: player 2's Start did nothing). Before the mode word says Ko-op any
+  gamepad's press took player 1, so player 2's Start moved player 1 to that gamepad. The dialog `0x5CA3C8` in mode 6
+  (its input `0x1306B0`) now counts as two players (`g_player2ConfirmAt`, as the character select's footer); and in a
+  two-player mode a press on any gamepad other than player 1's makes it player 2's (toolkit, `player1PadAfter`).
+- **Player 1 in the front end** (the user): free in the menus, held by the gamepad that chose Continue, Single
+  Player, Ko-op, Versus Mode, Survival Mode or Load Game (`g_feLock`, set by the main menu's Cross on those rows,
+  released when the main menu takes input again with no box up for half a second). Not in Classic mode (no main menu
+  hooks there). MK2 later.
+- **Prompts of the player they belong to** (the user; research `docs/research/2026-12-18-ko-op-prompt-owner.md`), in
+  Ko-op and Versus: the Start menu (the opener's index at `0x5D20E0 + 0x6B8`, read as its loop `0x19F2B0` starts), the
+  Select pause and its pages (the port whose pressed word `0x6B4630 + 0x24 + port * 0x98` has Select when the loop
+  `0x1A9958` starts), the statue's Save Game (`*0x5D2798`, loop `0x1A55E0`), Test Your Might (running while
+  `0x5CD1F4` is not 0, the player `0x5CD1DC`) and the "R2 Activate / Interact / Pick up" prompts (the players in range:
+  bits of `0x4A88EC`, read as `0x10DB90` clears it once a frame). Both players in range on controllers of two kinds:
+  "^/#", player two's R2 icon painted in the L2 cell (an L2 prompt on screen at that moment would show it too).
+  Verified by the user: Test Your Might in Ko-op, each player's puck. Not verified: the menus, the Interact prompts.
+- **The Ko-op load's boxes** show both players' buttons as the two-player character select (the dialog's footer is
+  drawn by its input function: `coopDialogFooter` around it), from "Player 2 Press START" to its No/Yes.
+- **Continue on Ko-op saved games** (the user): the slot's Ko-op flag (+0x88) no longer excludes it; the row and the
+  box name the pair by initials as the Load Game list does ("KL-LK": the second character at +0xD0). After Yes,
+  "Player 2 Press START" opens over the main menu (`0x377FD8(main menu, dialog, 2)`, `0x131498`); player 2's Start is
+  taken from the pad block before the dialog reads it (so its Load Game No/Yes never opens), its port written at
+  `+0x30`, the box closed back to the main menu, which leaves with Continue's own select animation and load
+  (`continueLaunch`). The main menu stays hidden behind the box (`g_coopAsking`). Verified with pad scripts
+  (`slot=3`, `22:start,26:cross,28:cross,33:start@2`): in Ko-op play at 34 s, no Load Game box.
+- **The native renderer kept an old picture** after two overlay changes (see the Test Your Might entry; toolkit).
+- **Ko-op's health bar** (the user: the green does not reach the ends, also with god mode): the game draws the fill
+  short itself (`MKSM_TRACE_WIDE`: the bar 75..566, the fill 198..443 at 4:3), each player's half as far as his own
+  health goes; read as the room for health upgrades, not changed. To check: a health upgrade, or Survival (top tier).

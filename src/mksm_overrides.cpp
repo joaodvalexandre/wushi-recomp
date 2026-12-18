@@ -1282,8 +1282,23 @@ namespace
         return false;
     }
 
+    // a Ko-op saved game being loaded: from "Player 2 Press START" to its No/Yes, the dialog's footer shows both
+    // players' buttons as the two-player character select's ("X/A Accept"; coopDialogFooter)
+    std::atomic<bool> g_coopDialog{false};
+    void coopDialogFooter(bool drawing);
+    // Continue on a Ko-op saved game, already confirmed in Continue's box: player 2's Start loads it at once (the
+    // dialog's No/Yes that follows is answered Yes in afterConfirmDialogInput)
+    bool g_coopContinue = false;
+    bool g_coopConfirmed = false; // player 2 pressed Start: Continue leaves the main menu as for one player
+    bool g_coopAsking = false;
+    bool g_coopP2Start = false;   // player 2's Start taken from the dialog this input    // its "Player 2 Press START" is up over the main menu (the menu stays hidden)
+    uint32_t g_dialogModeBefore = 0;
+    uint32_t callGameFunctionF(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t address,
+                               std::initializer_list<uint32_t> arguments, float f12, float f13);
     void beforeLoadGameInput(uint8_t *rdram, R5900Context *ctx)
     {
+        g_coopDialog = false; // the list again
+        g_coopContinue = false;
         if (g_deleteRow >= 0)
             restoreDialogTitle(rdram); // the list is live again: the dialog closed some other way
         const uint32_t screen = getRegU32(ctx, 4);
@@ -1337,8 +1352,39 @@ namespace
             restoreDialogTitle(rdram); // the game did not open the dialog
     }
 
+    // The dialog in mode 6 is "Player 2 Press START button to Confirm" (a Ko-op save loaded): two players while it
+    // asks, so the second gamepad's Start reaches port 2 instead of taking player 1 (roomTraceLoop)
+    std::atomic<int64_t> g_player2ConfirmAt{-1000000};
+    std::atomic<uint64_t> g_dialogInputFrame{0}; // the last frame a front-end dialog took input (the main menu's lock)
+
     void beforeConfirmDialogInput(uint8_t *rdram, R5900Context *ctx)
     {
+        g_dialogInputFrame = ps2_frame_counter::state().frames.load(std::memory_order_relaxed);
+        if (getRegU32(ctx, 4) == kConfirmDialog && readU32(rdram, kConfirmDialog + 0x3Cu) == 6u)
+        {
+            g_player2ConfirmAt = menuClockMs();
+            g_coopDialog = true;
+        }
+        if (g_coopDialog.load() && getRegU32(ctx, 4) == kConfirmDialog)
+            coopDialogFooter(true); // its footer is drawn by its input function
+        g_dialogModeBefore = getRegU32(ctx, 4) == kConfirmDialog ? readU32(rdram, kConfirmDialog + 0x3Cu) : 0u;
+        if (g_coopContinue && g_dialogModeBefore == 6u)
+        {
+            // Continue's Ko-op question: player 2's Start (port 2's pressed word in the pad block, 0x6B4630 + 0x24 +
+            // 0x98) is taken before the dialog sees it, so its Load Game No/Yes never opens; the port is kept at +0x30
+            // as the dialog keeps it, for the load (0x130470)
+            const uint32_t block = 0x006B4630u + 0x24u + 0x98u;
+            const uint32_t pressed = readU32(rdram, block);
+            if (pressed & 0x800u)
+            {
+                writeU32(rdram, block, pressed & ~0x800u);
+                const uint32_t pressedAddress = getRegU32(ctx, 6) & 0x1FFFFFFFu;
+                if (pressedAddress != 0u && pressedAddress < 0x02000000u - 4u)
+                    writeU32(rdram, pressedAddress, readU32(rdram, pressedAddress) & ~0x800u);
+                writeU32(rdram, kConfirmDialog + 0x30u, 1u);
+                g_coopP2Start = true;
+            }
+        }
         g_dialogPress.active = false;
         const uint32_t pressedAddress = getRegU32(ctx, 6) & 0x1FFFFFFFu;
         if ((g_deleteRow < 0 && !g_quitAnswer) || getRegU32(ctx, 4) != kConfirmDialog || pressedAddress == 0u ||
@@ -1352,6 +1398,23 @@ namespace
 
     void afterConfirmDialogInput(uint8_t *rdram, R5900Context *ctx)
     {
+        if (g_coopDialog.load())
+            coopDialogFooter(false);
+        if (g_coopContinue && (std::exchange(g_coopP2Start, false) ||
+                               (g_dialogModeBefore == 6u && readU32(rdram, kConfirmDialog + 0x3Cu) == 1u)))
+        {
+            // player 2 pressed Start (its port kept at +0x30): no Load Game question, the box closes and the main
+            // menu leaves with Continue's own select animation and load (continueLaunch), as for one player
+            g_coopContinue = false;
+            g_coopConfirmed = true;
+            writeU32(rdram, kConfirmDialog + kScreenNext, kMainMenuScreen);
+            writeU32(rdram, kConfirmDialog + kScreenTransition, 1u);
+            writeU32(rdram, kMainMenuScreen + kScreenTransition, 0u);
+            writeU32(rdram, kMainMenuScreen + kScreenEntryDelay, 1u);
+            g_continueConfirmed = true;
+            std::fprintf(stderr, "[mksm] Continue: player 2 confirmed\n");
+            return;
+        }
         if (!g_dialogPress.active)
             return;
         g_dialogPress.active = false;
@@ -1452,10 +1515,11 @@ namespace
 
     void installSaveDeletion(PS2Runtime &runtime)
     {
+        // the dialog's hook in Classic mode too (its Player 2 confirmation; the deletion and the boxes stay off there)
+        installGuestHook(runtime, g_confirmDialogInputHook, beforeConfirmDialogInput, afterConfirmDialogInput);
         if (const char *classic = std::getenv("MKSM_CLASSIC"); classic && *classic == '1')
             return; // Classic mode: Load Game as the game made it
         installGuestHook(runtime, g_loadGameInputHook, beforeLoadGameInput, afterLoadGameInput);
-        installGuestHook(runtime, g_confirmDialogInputHook, beforeConfirmDialogInput, afterConfirmDialogInput);
         installGuestHook(runtime, g_loadGameFooterHook, beforeLoadGameFooter, afterLoadGameFooter);
     }
 
@@ -3082,7 +3146,13 @@ namespace
         g_questionTexts.clear();
         g_questionTextsLast.clear();
     }
-    void startMenuBefore(uint8_t *, R5900Context *) { g_inStartMenu = true; }
+    std::atomic<int> g_startMenuOwner{-1}; // the player who opened the Start menu (0x19EC40 keeps it at 0x5D20E0 + 0x6B8)
+    void startMenuBefore(uint8_t *rdram, R5900Context *)
+    {
+        g_inStartMenu = true;
+        const uint32_t player = readU32(rdram, 0x005D20E0u + 0x6B8u);
+        g_startMenuOwner = player < 2u ? static_cast<int>(player) : -1;
+    }
     void startMenuAfter(uint8_t *, R5900Context *)
     {
         g_inStartMenu = false;
@@ -3145,8 +3215,18 @@ namespace
 
     void loadGameDrawBefore(uint8_t *, R5900Context *) { g_inLoadGameDraw = true; }
     void loadGameDrawAfter(uint8_t *, R5900Context *) { g_inLoadGameDraw = false; }
-    void dialogDrawBefore(uint8_t *, R5900Context *ctx) { g_dialogDrawing = getRegU32(ctx, 4); }
-    void dialogDrawAfter(uint8_t *, R5900Context *) { g_dialogDrawing = 0u; }
+    void dialogDrawBefore(uint8_t *, R5900Context *ctx)
+    {
+        g_dialogDrawing = getRegU32(ctx, 4);
+        if (g_coopDialog.load() && (g_dialogDrawing & 0x1FFFFFFFu) == kConfirmDialog)
+            coopDialogFooter(true);
+    }
+    void dialogDrawAfter(uint8_t *, R5900Context *)
+    {
+        if (g_coopDialog.load() && (g_dialogDrawing & 0x1FFFFFFFu) == kConfirmDialog)
+            coopDialogFooter(false);
+        g_dialogDrawing = 0u;
+    }
 
     // a string queued (x, y): one of Load Game's rows, or a dialog's option (its call to the font is on the stack)
     void noteFontLine(const uint8_t *rdram, const R5900Context *ctx, float x, float y)
@@ -4699,7 +4779,7 @@ namespace
     // 0x377FF0(screen, 0x130470) does from the Load Game dialog's Yes), with the slot's row at 0x5CA3BC and port 0 at
     // 0x5CA3F4. The slot is the last one loaded (0x1DAA18, slot in a1) or saved (0x1D2618, slot in a1 or -1 for the
     // first free), kept in continue.txt beside settings.ini; without it, the used one-player slot with the most play
-    // time (+0, in frames). Ko-op slots are left out (they ask the second player to press Start). MKSM_CONTINUE=0
+    // time (+0, in frames). A Ko-op slot asks player 2 to press Start first, over the main menu (continueLaunch). MKSM_CONTINUE=0
     // leaves the main menu as it is.
     constexpr uint32_t kLoadGameRow = 0x005CA3BCu, kLoadGamePort = 0x005CA3F4u;
     constexpr uint32_t kLoadCallback = 0x00130470u;
@@ -4708,6 +4788,7 @@ namespace
     constexpr uint32_t kSaveSlotCoopOffset = 0x88u;
     constexpr uint32_t kSaveSlotMapOffset = 0xC8u;      // the map the saved game is in
     constexpr uint32_t kSaveSlotPlayerOffset = 0xCCu;   // the character (game text kCharacterNames + it)
+    constexpr uint32_t kSaveSlotPlayer2Offset = 0xD0u;  // Ko-op's second character (the list's "KL-LK", 0x12EC00)
     constexpr uint32_t kSaveSlotProgressOffset = 0xDCu; // percent
     constexpr uint32_t kCharacterNames = 0x67Cu;        // 0x1E7130, as the Load Game list names a saved game's player
     GuestHook g_mainUpdateHook{0x00135528u, 0x00135C68u, 0x27BDFF40u, "the main menu update", nullptr, 0u};
@@ -4729,6 +4810,28 @@ namespace
     bool g_mmSurvivalClosing = false; // the menu closes for Survival's character select (Load Game's select animation)
     bool g_mmLoadEnabled = true;    // a slot is used: Load Game can be chosen (greyed and skipped otherwise)
     uint32_t g_mmPlayer = 0;        // the saved game Continue loads: its character and progress
+    bool g_mmCoop = false;          // a Ko-op saved game, its second character
+    uint32_t g_mmPlayer2 = 0;
+    // a Ko-op saved game's two characters by their initials, as the Load Game list names it ("KL-LK")
+    std::string coopInitials(uint8_t *rdram)
+    {
+        auto initials = [&](uint32_t character) {
+            std::string out;
+            bool start = true;
+            for (const char c : gameText(rdram, kCharacterNames + character))
+            {
+                if (c == ' ' || c == '-')
+                    start = true;
+                else if (start)
+                {
+                    out += c;
+                    start = false;
+                }
+            }
+            return out;
+        };
+        return initials(g_mmPlayer) + "-" + initials(g_mmPlayer2);
+    }
     // Survival Mode (docs/QOL.md): a row under Versus Mode, the game's rows below it (Load Game, Options, Kontent) and
     // Quit Game one more row step down, greyed and passed by until the save file holds the unlock (the port's bit 383
     // of the unlock block, file offset 4 + 0x2C bit 31: a saved game beat Shao Kahn and opened the Foundry's portal;
@@ -4842,7 +4945,7 @@ namespace
     {
         auto usable = [&](int slot) {
             const uint8_t *record = save + kSaveSlotsOffset + (slot - 1) * kSaveSlotSize;
-            return readU32(record, kSaveSlotUsedOffset) == 1u && readU32(record, kSaveSlotCoopOffset) != 1u;
+            return readU32(record, kSaveSlotUsedOffset) == 1u; // Ko-op's too: player 2 is asked to press Start
         };
         const int stored = storedContinueSlot();
         if (stored != 0 && usable(stored))
@@ -4879,6 +4982,8 @@ namespace
             return false;
         const uint8_t *record = file.data() + kSaveSlotsOffset + (slot - 1) * kSaveSlotSize;
         g_mmPlayer = readU32(record, kSaveSlotPlayerOffset);
+        g_mmCoop = readU32(record, kSaveSlotCoopOffset) == 1u;
+        g_mmPlayer2 = readU32(record, kSaveSlotPlayer2Offset);
         g_mmProgress = readU32(record, kSaveSlotProgressOffset);
         g_mmMap = readU32(record, kSaveSlotMapOffset);
         g_mmDifficulty = readU32(record, 0xD4u); // the state's level, as a load sets it again (0x130470)
@@ -5057,9 +5162,11 @@ namespace
             return;
         // at the picture's right edge while it has the cursor, as the Load Game list shows the saved game: its
         // character, where it is and its progress, a little smaller than the rows, outlined dark to read over the sky
-        const std::string name = gameText(rdram, kCharacterNames + g_mmPlayer);
+        std::string name = gameText(rdram, kCharacterNames + g_mmPlayer);
         if (name.empty())
             return;
+        if (g_mmCoop && g_mmPlayer2 <= 0x100u)
+            name = coopInitials(rdram);
         std::string details = name;
         if (const uint32_t area = mapAreaText(g_mmMap))
             details += "  " + gameText(rdram, area);
@@ -5114,6 +5221,12 @@ namespace
         drawLabelText(rdram, ctx, gameText(rdram, g_portTextBase + kPortLabelSurvivalMode), versus.left,
                       versus.top + 2.0f * step + mainLift(step), versus.height, false, alpha);
     }
+
+    // Player 1's controller in the front end (the user, 2026-12-18): free in the menus (any gamepad pressing takes
+    // player 1), held by the one that chose Continue, Single Player, Ko-op, Versus Mode, Survival Mode or Load Game
+    // until the main menu takes input again with no box up (roomTraceLoop: PSPadBackend::setPlayer1Lock)
+    std::atomic<bool> g_feLock{false};
+    uint64_t g_feLockFrame = 0;
 
     void mainUpdateBefore(uint8_t *rdram, R5900Context *ctx)
     {
@@ -5215,6 +5328,15 @@ namespace
         const uint32_t repeat = readU32(rdram, g_fePadAddress[0]);
         const uint32_t pressed = readU32(rdram, g_fePadAddress[1]);
         const uint32_t cursor = readU32(rdram, self + 0x34u);
+        if (g_coopAsking && frame - g_dialogInputFrame.load() > 5u)
+            g_coopAsking = false; // Continue's Ko-op question closed
+        if ((pressed & kPadCross) && (g_mmOnContinue || g_mmOnSurvival || (!g_mmOnQuit && cursor <= 3u)))
+        {
+            g_feLock = true; // a game is being started or loaded: player 1 stays on this controller
+            g_feLockFrame = frame;
+        }
+        else if (g_feLock && frame - g_feLockFrame > 30u && frame - g_dialogInputFrame.load() > 5u)
+            g_feLock = false; // back on the main menu, no box: the menus are free again
         auto toContinue = [&] {
             g_mmOnContinue = true;
             g_mmOnQuit = false;
@@ -5374,11 +5496,33 @@ namespace
         call(0x0013ABF0u, {});
         call(0x0013ACC8u, {});
         call(0x0013AD88u, {});
+        const bool coop = readU32(rdram + buffer + kSaveSlotsOffset + (slot - 1) * kSaveSlotSize, kSaveSlotCoopOffset) == 1u;
+        const bool coopConfirmed = std::exchange(g_coopConfirmed, false);
+        if (coop && !coopConfirmed)
+        {
+            // a Ko-op saved game: the dialog of Load Game's Cross on it (0x12F728), "Player 2 Press START button to
+            // Confirm" (0x131498, mode 6), over the main menu; player 2's Start brings its No/Yes, whose Yes loads the
+            // slot (0x377FF0(dialog, 0x130470)) and whose No goes back to the main menu
+            writeU32(rdram, kLoadGameRow, static_cast<uint32_t>(slot - 1));
+            writeU32(rdram, kConfirmDialog + 0x2Cu, 0u); // player 1's port
+            writeU32(rdram, self + kScreenEntryDelay, 0xFFFFFFFFu);
+            call(0x00377FD8u, {self, kConfirmDialog, 2u});
+            call(0x00131498u, {kConfirmDialog});
+            g_coopDialog = true;
+            g_coopContinue = true;
+            g_coopAsking = true;
+            g_mmBackOnContinue = true;
+            g_quitDialog = true;     // the main menu's rows and Continue's details hidden behind it, as for its box
+            g_quitAnswer = false;    // the game answers it
+            g_mainDialogTitle = 0u;  // with the game's own titles
+            std::fprintf(stderr, "[mksm] Continue: Ko-op saved game %d, player 2 asked to press Start\n", slot);
+            return;
+        }
         playScreenState(rdram, ctx, self, 7u); // the select animation of row 0, where Continue is
         call(0x00374D40u, {0x005C2520u});
         call(0x0012A9D0u, {0x34u, 0x85u, 0x1Au}); // the Load background
         writeU32(rdram, kLoadGameRow, static_cast<uint32_t>(slot - 1));
-        writeU32(rdram, kLoadGamePort, 0u);
+        writeU32(rdram, kLoadGamePort, 0u); // player 1's port (a Ko-op game: player 2's at +0x30, from its Start)
         call(0x0012ABA8u, {});            // its sound
         writeU32(rdram, self + 4u, kLoadCallback);
         writeU32(rdram, self + 0x18u, 3u);
@@ -5458,6 +5602,8 @@ namespace
         const float titleY = static_cast<float>(static_cast<int32_t>(readU32(rdram, list + 0x38u)) -
                                                 static_cast<int32_t>(readU32(rdram, list + 0x40u)));
         std::string first = gameText(rdram, kCharacterNames + g_mmPlayer);
+        if (g_mmCoop && g_mmPlayer2 <= 0x100u)
+            first = coopInitials(rdram);
         if (const uint32_t area = mapAreaText(g_mmMap))
             first += "  -  " + gameText(rdram, area);
         first += "  -  " + std::to_string(g_mmProgress) + "%";
@@ -5694,7 +5840,7 @@ namespace
         if (!g_renderingMain)
             return;
         // Quit Game's box answered and no longer drawn: the main menu draws itself again
-        if (g_quitDialog && !g_quitAnswer && !g_quitDialogRendered)
+        if (g_quitDialog && !g_quitAnswer && !g_coopAsking && !g_quitDialogRendered)
             g_quitDialog = false;
         g_quitDialogRendered = false;
         drawContinueRow(rdram, ctx);
@@ -7281,6 +7427,7 @@ namespace
     GuestHook g_selectFooterHook{0x0013AFA0u, 0x0013B178u, 0x27BDFF70u, "character select footer", nullptr, 0u};
     std::atomic<bool> g_inSelectFooter{false};
     std::atomic<int64_t> g_selectFooterAt{-1000000};
+    std::atomic<uint32_t> g_gameModeNow{0}; // the game's mode word (1 Ko-op, 2 Versus), from roomTraceLoop
     void selectFooterBefore(uint8_t *rdram, R5900Context *)
     {
         if (readU32(rdram, 0x005CA5ACu) != 0u)
@@ -7290,6 +7437,12 @@ namespace
         }
     }
     void selectFooterAfter(uint8_t *, R5900Context *) { g_inSelectFooter = false; }
+    void coopDialogFooter(bool drawing)
+    {
+        if (drawing)
+            g_selectFooterAt = menuClockMs();
+        g_inSelectFooter = drawing;
+    }
 
     void roomTraceLoop(PS2Runtime *runtime, bool log)
     {
@@ -7305,6 +7458,7 @@ namespace
             const uint32_t preferences = readU32(rdram, kPreferencesPointer);
             const uint32_t mode =
                 preferences >= 0x00100000u && preferences < 0x02000000u ? readU32(rdram, preferences + 0x88u) : 0u;
+            g_gameModeNow = mode;
             if (mode != lastMode)
             {
                 lastMode = mode;
@@ -7313,8 +7467,12 @@ namespace
                                  mode == 1u ? "Ko-op" : mode == 2u ? "Versus" : "one player");
             }
             // two players in Ko-op and Versus, and on their character select (its footer drawn in the last half second:
-            // with one gamepad, the gamepad picks player 2's fighter there)
-            const int multiplayer = mode == 1u || mode == 2u || menuClockMs() - g_selectFooterAt.load() < 500 ? 1 : 0;
+            // with one gamepad, the gamepad picks player 2's fighter there) and Load Game's "Player 2 Press START"
+            const int64_t clock = menuClockMs();
+            const int multiplayer = mode == 1u || mode == 2u || clock - g_selectFooterAt.load() < 500 ||
+                                            clock - g_player2ConfirmAt.load() < 500
+                                        ? 1
+                                        : 0;
             if (multiplayer != lastMultiplayer)
             {
                 lastMultiplayer = multiplayer;
@@ -7324,7 +7482,7 @@ namespace
             // reads disconnected, so the game pauses with its own message (system texts 1 and 2: "Controller 1 has
             // been disconnected. Connect controller back, or assign a new one, ..."); a gamepad back, newly connected or
             // pressing, or a key, plays on (the toolkit's PS2PadBindings::Player1Pad)
-            PSPadBackend::setPlayer1Lock(multiplayer == 0 && readU32(rdram, kFrontEndRunning) != 1u);
+            PSPadBackend::setPlayer1Lock(multiplayer == 0 && (readU32(rdram, kFrontEndRunning) != 1u || g_feLock.load()));
             if (map != last)
             {
                 last = map;
@@ -7585,6 +7743,78 @@ namespace
     // while the controller-disconnected box waits for a controller, its prompt steps through them, always in this
     // order, 6 s each (the user, 2026-12-18): the keyboard's key, Xbox, PlayStation, Nintendo (the south button)
     constexpr int64_t kPadBoxIconMs = 6000;
+
+    // In a two-player mode the prompts of a menu one player opened show that player's controller (the user,
+    // 2026-12-18): the Start menu (the player index the opener 0x19EC40 keeps at 0x5D20E0 + 0x6B8), the Select pause
+    // (both pads open it: the port whose pressed word at 0x6B4630 + 0x24 + port * 0x98 has Select, read as its loop
+    // 0x1A9958 starts; its Save and Load pages go with it) and the statue's Save Game (script command 0x20C keeps the
+    // player index at 0x5D2798 before the loop 0x1A55E0). Player n plays on port n.
+    GuestHook g_pauseLoopHook{0x001A9958u, 0x001A9CD0u, 0x27BDFF50u, "the Select pause's loop", nullptr, 0u};
+    GuestHook g_saveLoopHook{0x001A55E0u, 0x001A5888u, 0x27BDFF60u, "the Save Game loop", nullptr, 0u};
+    std::atomic<int> g_pauseOwner{-1}, g_saveOwner{-1};
+    void pauseLoopBefore(uint8_t *rdram, R5900Context *)
+    {
+        int owner = -1;
+        for (int port = 0; port < 2; ++port)
+            if (readU32(rdram, 0x006B4630u + 0x24u + static_cast<uint32_t>(port) * 0x98u) & 0x100u)
+                owner = owner < 0 ? port : -1; // both at once: nobody's
+        g_pauseOwner = owner;
+    }
+    void pauseLoopAfter(uint8_t *, R5900Context *) { g_pauseOwner = -1; }
+    void saveLoopBefore(uint8_t *rdram, R5900Context *)
+    {
+        const uint32_t player = readU32(rdram, 0x005D2798u);
+        g_saveOwner = player < 2u ? static_cast<int>(player) : -1;
+    }
+    void saveLoopAfter(uint8_t *, R5900Context *) { g_saveOwner = -1; }
+    // Play's own owners (docs/research/2026-12-18-ko-op-prompt-owner.md), read once a frame as 0x10DB90 clears the
+    // in-range mask after the characters' update: a Test Your Might running (0x5CD1F4 not 0) is the player
+    // 0x5CD1DC's, who alone reads his port for it; the players standing where R2 activates something (the
+    // "actionButton" condition 0x10DC08 sets bit n of 0x4A88EC for player n) own the "R2 Activate / Interact / Pick
+    // up" prompts, both at once showing both icons ("^/#", player two's R2 in the L2 cell, as the two-player footer)
+    GuestHook g_rangeClearHook{0x0010DB90u, 0x0010DBA0u, 0x3C02004Bu, "the R2 range mask's clear", nullptr, 0u};
+    std::atomic<int> g_tymPlayer{-1};
+    std::atomic<uint32_t> g_rangeMask{0};
+    std::atomic<int64_t> g_playSeenAt{-1000000};
+    PromptStyle promptStyle();
+    void registerPromptIcons(const uint8_t *rdram, PromptStyle style, bool menu, int second, bool play);
+    void rangeClearBefore(uint8_t *rdram, R5900Context *)
+    {
+        const uint32_t player = readU32(rdram, 0x005CD1DCu);
+        g_tymPlayer = readU32(rdram, 0x005CD1F4u) != 0u && player < 2u ? static_cast<int>(player) : -1;
+        g_rangeMask = readU32(rdram, 0x004A88ECu) & 3u;
+        g_playSeenAt = menuClockMs();
+        g_coopDialog = false; // the Ko-op saved game loaded: play
+        if (g_tymPlayer.load() >= 0)
+            registerPromptIcons(rdram, promptStyle(), false, -1, false); // the puck of the player testing his might
+    }
+    // the in-range mask of the frame just played (0 when play is not running)
+    uint32_t rangeMask()
+    {
+        const uint32_t mode = g_gameModeNow.load();
+        return (mode == 1u || mode == 2u) && menuClockMs() - g_playSeenAt.load() < 250 ? g_rangeMask.load() : 0u;
+    }
+
+    // the port whose controller the prompts show now, -1 for the device used last
+    int promptOwner()
+    {
+        const uint32_t mode = g_gameModeNow.load();
+        if (mode != 1u && mode != 2u)
+            return -1;
+        if (g_inStartMenu)
+            return g_startMenuOwner.load();
+        if (const int owner = g_pauseOwner.load(); owner >= 0)
+            return owner;
+        if (const int owner = g_saveOwner.load(); owner >= 0)
+            return owner;
+        if (menuClockMs() - g_playSeenAt.load() >= 250)
+            return -1;
+        if (const int owner = g_tymPlayer.load(); owner >= 0)
+            return owner;
+        const uint32_t mask = g_rangeMask.load();
+        return mask == 1u ? 0 : mask == 2u ? 1 : -1;
+    }
+
     PromptStyle promptStyle()
     {
         if (g_padBox.load() > 0 && g_promptSetting < 0 && PSPadBackend::player1PadLost())
@@ -7593,6 +7823,8 @@ namespace
                                                         PromptStyle::PlayStation, PromptStyle::Nintendo};
             return kRotation[((menuClockMs() - g_padBoxSince) / kPadBoxIconMs) % 4];
         }
+        if (const int owner = g_promptSetting < 0 ? promptOwner() : -1; owner >= 0)
+            return styleOf(PSPadBackend::portInputDevice(owner), PSPadBackend::portGamepadName(owner));
         return styleOf(PSPadBackend::lastInputDevice(), PSPadBackend::lastGamepadName());
     }
 
@@ -7603,6 +7835,7 @@ namespace
     // label keeps its place. Both players on the same kind of controller: one icon, as before.
     GuestHook g_textDrawHook{0x002F5188u, 0x002F53A0u, 0x27BDFFA0u, "text draw", nullptr, 0u};
     constexpr const char *kDualFrom = "=|~", *kDualTo = "@$#";
+    constexpr char kPlayDualFrom = '^', kPlayDualTo = '#'; // play's prompts for both players: R2, player two's in L2's cell
     // player two's prompt style while the two-player footer is drawn and differs from player one's, else -1
     int dualStyle(PromptStyle first)
     {
@@ -7954,12 +8187,12 @@ namespace
     }
 
     // The icons of the style in use registered (again when the style or, on the keyboard, the menu state changes)
-    void registerPromptIcons(const uint8_t *rdram, PromptStyle style, bool menu, int second = -1)
+    void registerPromptIcons(const uint8_t *rdram, PromptStyle style, bool menu, int second, bool play)
     {
         if (!g_promptIcons)
             return;
         const uint32_t key = static_cast<uint32_t>(style) | (menu && style == PromptStyle::Keyboard ? 0x10u : 0u) |
-                             static_cast<uint32_t>(second + 1) << 8;
+                             (play ? 0x20u : 0u) | static_cast<uint32_t>(second + 1) << 8;
         if (key == g_promptIconKey || rdram[0x0052D910u + '='] == 0u) // the fonts not loaded yet
             return;
         g_promptIconKey = key;
@@ -7970,9 +8203,11 @@ namespace
             {
                 for (const char c : std::string(kPromptChars))
                 {
-                    const char *dual = second >= 0 ? std::strchr(kDualTo, c) : nullptr;
-                    const std::string file = dual ? promptIconFile(kDualFrom[dual - kDualTo], static_cast<PromptStyle>(second), true)
-                                                  : promptIconFile(c, style, menu);
+                    const char *dual = second >= 0 && !play ? std::strchr(kDualTo, c) : nullptr;
+                    const std::string file =
+                        second >= 0 && play && c == kPlayDualTo ? promptIconFile(kPlayDualFrom, static_cast<PromptStyle>(second), false)
+                        : dual ? promptIconFile(kDualFrom[dual - kDualTo], static_cast<PromptStyle>(second), true)
+                               : promptIconFile(c, style, menu);
                     const uint32_t glyph = rdram[page.map + static_cast<uint8_t>(c)];
                     if (file.empty() || glyph == 0u)
                         continue;
@@ -8055,7 +8290,19 @@ namespace
             style = footerStyle();
             second = dualStyle(style);
         }
-        registerPromptIcons(rdram, style, style == PromptStyle::Keyboard && menuOpen(), second);
+        bool play = false;
+        if (second < 0 && g_promptIcons && g_promptSetting < 0 && promptOwner() < 0 && rangeMask() == 3u)
+        {
+            // both players stand where R2 activates something: player one's icon and player two's
+            style = footerStyle();
+            const PromptStyle other = styleOf(PSPadBackend::portInputDevice(1), PSPadBackend::portGamepadName(1));
+            if (other != style)
+            {
+                second = static_cast<int>(other);
+                play = true;
+            }
+        }
+        registerPromptIcons(rdram, style, style == PromptStyle::Keyboard && menuOpen(), second, play);
         if ((style == PromptStyle::PlayStation && second < 0) || g_promptBuffer == 0u)
             return;
         const uint32_t source = getRegU32(ctx, 2) & 0x1FFFFFFFu;
@@ -8068,7 +8315,9 @@ namespace
         const bool menu = style == PromptStyle::Keyboard && menuOpen();
         // the footer's glyph texts (a prompt character alone) get the second player's icon
         const bool dual = second >= 0 && g_inSelectFooter.load() && length == 1u && std::strchr(kDualFrom, text[0]) != nullptr;
-        const uint32_t key = static_cast<uint32_t>(style) | (menu ? 0x10u : 0u) | (dual ? static_cast<uint32_t>(second + 1) << 8 : 0u);
+        const bool playDual = play && std::strchr(std::string(text, length).c_str(), kPlayDualFrom) != nullptr;
+        const uint32_t key = static_cast<uint32_t>(style) | (menu ? 0x10u : 0u) | (playDual ? 0x20u : 0u) |
+                             (dual || playDual ? static_cast<uint32_t>(second + 1) << 8 : 0u);
         uint32_t slot;
         if (const auto it = g_promptSlotOf.find(source); it != g_promptSlotOf.end())
             slot = it->second;
@@ -8094,6 +8343,9 @@ namespace
             }
             if (dual)
                 out = std::string(1, text[0]) + "/" + kDualTo[std::strchr(kDualFrom, text[0]) - kDualFrom];
+            if (playDual)
+                for (size_t at = out.find(kPlayDualFrom); at != std::string::npos; at = out.find(kPlayDualFrom, at + 3u))
+                    out.replace(at, 1u, std::string{kPlayDualFrom, '/', kPlayDualTo});
             if (out.size() + 1u > kPromptSlotSize)
                 return; // too long for a slot: the icons stay
             std::memcpy(rdram + address, out.c_str(), out.size() + 1u);
@@ -8157,7 +8409,7 @@ namespace
     void padBoxFrame(uint8_t *rdram, R5900Context *ctx)
     {
         ++g_padBoxFrames;
-        registerPromptIcons(rdram, promptStyle(), false); // the rotating icon (promptStyle), or the controller's own
+        registerPromptIcons(rdram, promptStyle(), false, -1, false); // the rotating icon (promptStyle), or the controller's own
         // a controller there again (the same one, a new one or another one pressing: whichever presses Cross now plays
         // player 1, PSPadBackend::setPlayer1Choosing), the box asks to confirm (the user, 2026-12-18); the PC text only
         // (the reworded message begins "Controller "), so Classic mode and the other languages keep the game's
@@ -8260,6 +8512,12 @@ namespace
             std::fprintf(stderr, "[mksm] button prompts: %s\n", choice.empty() ? "auto" : choice.c_str());
         if (g_promptIcons && g_promptSetting < 0)
             installGuestHook(runtime, g_textDrawHook, textDrawBefore, nullptr);
+        if (g_promptSetting < 0)
+        {
+            installGuestHook(runtime, g_pauseLoopHook, pauseLoopBefore, pauseLoopAfter);
+            installGuestHook(runtime, g_saveLoopHook, saveLoopBefore, saveLoopAfter);
+            installGuestHook(runtime, g_rangeClearHook, rangeClearBefore, nullptr);
+        }
     }
 
     void installMenuControls(PS2Runtime &runtime)

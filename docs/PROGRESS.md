@@ -6,18 +6,18 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 [MKSM.md](MKSM.md)).
 
 <!-- progress:start -->
-**65% of the planned work done**: 34 of the 52 items of [QOL.md](QOL.md) (counted 2026-12-18; `python tools/progress.py` counts again).
+**67% of the planned work done**: 35 of the 52 items of [QOL.md](QOL.md) (counted 2026-12-18; `python tools/progress.py` counts again).
 
 | Section | Done | Progress |
 |---|---|---|
 | Graphics menu | 9 of 9 | `████████████████████` 100% |
 | Frame rate | 2 of 3 | `█████████████░░░░░░░` 67% |
-| Controls | 9 of 10 | `██████████████████░░` 90% |
+| Controls | 10 of 10 | `████████████████████` 100% |
 | Game modes and content | 10 of 14 | `██████████████░░░░░░` 71% |
 | Audio and language | 2 of 7 | `██████░░░░░░░░░░░░░░` 29% |
 | Game versions | 0 of 2 | `░░░░░░░░░░░░░░░░░░░░` 0% |
 | Distribution | 2 of 7 | `██████░░░░░░░░░░░░░░` 29% |
-| **All** | **34 of 52** | `█████████████░░░░░░░` **65%** |
+| **All** | **35 of 52** | `█████████████░░░░░░░` **67%** |
 <!-- progress:end -->
 
 ## Open issues
@@ -33,7 +33,9 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
   boss defeat seen in full ("Defeated Sub-Zero" for 30 s); a Versus mirror match ("Sub-Zero (P1) 1 - 0 Sub-Zero
   (P2)", built, not seen); the rounds kept on the way out of a match (built, not seen).
 - **Prompts**: the Survival Ko-op character select's two-player footer ("X/A Accept").
-- **Test Your Might**: Nintendo's puck, the retro keyboard cap (game's textures); Ko-op (to do).
+- **Test Your Might**: Nintendo's puck, the retro keyboard cap (game's textures).
+- **Ko-op prompts**: the Start menu, the Select pause and the statue's Save Game with each player's controller; the
+  Interact prompt for one player and for both ("RT/R2"); the load boxes' two-player footers.
 - **The controller-disconnected box**: Shao Kahn's taunt in Kahn's Arena (room 73, the only room with his voice
   loaded); the rotation and the sound are verified.
 - **Controllers**: Ko-op and Versus with the last two gamepads used as players 1 and 2; a key pressed while the
