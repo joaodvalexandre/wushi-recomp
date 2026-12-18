@@ -298,4 +298,4 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large and normal fonts and the
    HUD's button pictures by the GS backend's texture overlays (both GPU renderers) (`PS2X_TEXTURE_OVERLAYS=1`, set by
    `z_settings.cpp`); `MKSM_PROMPT_ICONS=0` (and Classic mode) keeps the PS2 icons. `MKSM_TRACE_FONT=1` logs the prompt
-   glyph cells (`[mksm-font]`); `[mksm-prompts]` lines name the cells registered.
+   glyph cells (`[mksm-font]`); `[mksm-prompts]` lines name the cells registered. Test Your Might's puck takes the controller's own (PlayStation keeps the game's; Xbox, Nintendo and the keyboard's cap with the bound key from `Packs/prompts/might/`, git-ignored, smooth with the HD pack, `_retro` with the game's textures). With the native renderer `PS2X_HD_TRACE=2` names every texture, in the pack or not, and `PS2X_HD_TRACE_DIR=<folder>` saves each named texture as a TGA.

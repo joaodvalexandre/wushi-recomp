@@ -4782,3 +4782,26 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   frame every copy of the text in memory is found and all are rewritten, and the game lays the new text out again
   (PC text only: Classic mode and the other languages keep the game's). Verified: `PS2X_PAD_LOST_TEST=55:70`, the
   text switched at 70 s and Cross closed the box; the user's run: the Xbox pad unplugged and back, the same.
+
+## 2026-12-18 (Windows): Test Your Might's button follows the controller
+
+- **The texture** (the user, 2026-12-18: the puck kept the PS2's cross). It is not the message manager's prompt (the
+  overlay picker `0x5CD178` and the table at `0x4B7918` were a dead end) but a HUD texture of its own, 128x128,
+  `4c6ef8e5955ef667-4968ac8063fd68f3-00001dd3` at GS `0x34D4` in Foundry Map 1 (room 64), named with the native
+  renderer's new `PS2X_HD_TRACE=2` (every texture named, in the pack or not) and seen with `PS2X_HD_TRACE_DIR=<folder>`
+  (each named texture saved as a TGA; toolkit). It holds the medallion, the meter's pieces and two pucks: pressed at
+  texels (1,107)-(39,128), up at (41,102)-(79,128). The HD pack has no picture of it.
+- **The pucks**: a page of `kPromptPages` with the two cells (`kMightCells`, `mightCells`). PlayStation keeps the
+  game's puck (its cross is the button); Xbox, Nintendo and the keyboard get pucks drawn after the game's (the user's
+  pictures, kept in `Packs/prompts/might/`, never in the repository: `<xbox|nintendo|keyboard>_<pressed|up>.png`,
+  smooth, with the HD pack, and `..._retro.png`, pixelled, with the game's own textures). The game draws the cells at
+  about 0.68 of their width, so the pictures are stretched to the cells' proportions. The keyboard's keycap gets the
+  bound key's letter: the light letters of the key's icon (`labelOnly`), squashed to 0.6 of their height, laid on the
+  cap's top face (`kMightFaces`) by a cell blended over the one below (toolkit: `GSTextureOverlay::Cell::over`).
+- **The renderer kept an old picture** (the user: the DualSense showed the Xbox puck). A change of the overlays marked
+  every texture of the native renderer stale by inverting its hash; two changes before the texture was drawn again
+  (the box's keyboard icon, then PlayStation) inverted it back, and the old composed picture was used. The textures
+  are now released instead (toolkit).
+- Verified in the user's run (HD on): Xbox A at 58 s, the DualSense's game puck at 82 s, the keyboard's cap with X
+  at 86 s, back and forth to 112 s; with the pack's folder renamed (the game's textures) the retro Xbox puck. Not
+  verified: Nintendo's, the retro keyboard cap; Ko-op, where both players test their might (to do).

@@ -56,6 +56,7 @@
 #include <ctime>
 #include <string>
 #include <string_view>
+#include <span>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -7688,19 +7689,6 @@ namespace
     // backend over the HD pack's picture or the game's own texture. A prompt character whose icon is drawn stays in
     // the text; one without (a key with no keycap picture, the sticks on the keyboard) is written out as before.
     // MKSM_PROMPT_ICONS=0 (and Classic mode) keeps the game's PS2 icons.
-    struct PromptPage
-    {
-        uint64_t tex, clut;
-        uint32_t font, map; // a font: its struct and character map (the cells read from it); 0: the cells below
-        const char *name;
-    };
-    constexpr PromptPage kPromptPages[] = {
-        {0xb643c293854b83a2ull, 0x942c949cc21bab48ull, 0x006CC350u, 0x0052D910u, "large font"},
-        // the normal font's page (128x128 T8 at GS 0x3EE8 in play; its name found with PS2X_HD_TRACE=2): the Start
-        // menu's lists of moves, the descriptions
-        {0x575ba8aa7bf78534ull, 0x7820ec72ebbbb96eull, 0x006DD130u, 0x0052D810u, "normal font"},
-        {0x35e49bbfbce8a47bull, 0x605e6cb56f0cfc97ull, 0u, 0u, "HUD atlas"},
-    };
     struct AtlasCell
     {
         char c;
@@ -7710,7 +7698,28 @@ namespace
     constexpr AtlasCell kHudAtlasCells[] = {{'~', 0.2236f, 0.4502f, 0.3467f, 0.5732f}, {'*', 0.3486f, 0.4502f, 0.4717f, 0.5732f},
                                             {'=', 0.2236f, 0.5752f, 0.3467f, 0.6982f}, {'|', 0.3486f, 0.5752f, 0.4717f, 0.6982f},
                                             {'@', 0.5947f, 0.8994f, 0.7998f, 0.9951f}};
+    // Test Your Might's sheet (128x128, at GS 0x34D4 in Foundry Map 1; named with PS2X_HD_TRACE=2 and
+    // PS2X_HD_TRACE_DIR): the Cross puck to mash, pressed (left, flatter: its icon fits smaller and lower) and up
+    constexpr AtlasCell kMightCells[] = {{'=', 1.0f / 128, 107.0f / 128, 39.0f / 128, 1.0f},
+                                         {'=', 41.0f / 128, 102.0f / 128, 79.0f / 128, 1.0f}};
+    struct PromptPage
+    {
+        uint64_t tex, clut;
+        uint32_t font, map; // a font: its struct and character map (the cells read from it); 0: the cells below
+        const char *name;
+        const AtlasCell *cells = nullptr; // a picture of buttons: its cells
+        size_t cellCount = 0;
+    };
+    constexpr PromptPage kPromptPages[] = {
+        {0xb643c293854b83a2ull, 0x942c949cc21bab48ull, 0x006CC350u, 0x0052D910u, "large font"},
+        // the normal font's page (128x128 T8 at GS 0x3EE8 in play; its name found with PS2X_HD_TRACE=2): the Start
+        // menu's lists of moves, the descriptions
+        {0x575ba8aa7bf78534ull, 0x7820ec72ebbbb96eull, 0x006DD130u, 0x0052D810u, "normal font"},
+        {0x35e49bbfbce8a47bull, 0x605e6cb56f0cfc97ull, 0u, 0u, "HUD atlas", kHudAtlasCells, std::size(kHudAtlasCells)},
+        {0x4c6ef8e5955ef667ull, 0x4968ac8063fd68f3ull, 0u, 0u, "Test Your Might", kMightCells, std::size(kMightCells)},
+    };
     std::filesystem::path g_promptIconDir;
+    std::filesystem::path g_mightDir; // Test Your Might's pucks (mightCells)
     uint32_t g_promptIconKey = 0xFFFFFFFFu;
     struct IconPicture
     {
@@ -7847,6 +7856,103 @@ namespace
         return cell;
     }
 
+    // Test Your Might's puck (kMightCells: pressed, up), only the south button (the game takes the others too): a
+    // picture of the controller's puck made after the game's own, <xbox|nintendo|keyboard>_<pressed|up>.png in
+    // Packs/prompts/might (g_mightDir; the cells' proportions, 38x21 and 38x26 texels, transparent around; art after
+    // the game's, so never in the repository); the keyboard's is a blank keycap, the bound key's label (its icon's
+    // letters) laid on its face (kMightFaces, flattened to its angle) so a rebound key shows; a style without its pictures has the flat
+    // icon; PlayStation keeps the game's puck (its blue cross is the button). Two looks: smooth with the HD pack,
+    // retro (<name>_<state>_retro.png) with the game's own textures. The game draws the cells at about 0.68 of their
+    // width, so the pictures fill them stretched to the cells' proportions and show on screen about as drawn
+    struct MightFace
+    {
+        float u0, v0, u1, v1; // the puck's top face in its cell, 0..1
+    };
+    // the middle of the keyboard keycap's top face (measured on Packs/prompts/might/keyboard_*.png): [retro][pressed, up]
+    constexpr MightFace kMightFaces[2][2] = {{{0.32f, 0.12f, 0.68f, 0.48f}, {0.30f, 0.10f, 0.70f, 0.40f}},
+                                             {{0.30f, 0.12f, 0.72f, 0.48f}, {0.30f, 0.09f, 0.70f, 0.45f}}};
+    bool g_mightRetro = false; // the game's own textures (no HD pack): the pucks' retro pictures, *_retro.png
+    constexpr float kMightFaceTilt = 0.6f; // the face seen from above at an angle: a cap's height on it
+
+    // a picture's height scaled by k (bilinear between rows): an upright cap laid on the puck's face
+    void squashCell(GSTextureOverlay::Cell &cell, float k)
+    {
+        if (!cell.width || !cell.height || cell.rgba.size() < size_t(cell.width) * cell.height * 4)
+            return;
+        const uint32_t h = std::max(1u, static_cast<uint32_t>(std::lround(cell.height * k)));
+        std::vector<uint8_t> out(size_t(cell.width) * h * 4);
+        for (uint32_t y = 0; y < h; ++y)
+        {
+            const float sy = std::clamp((y + 0.5f) * cell.height / h - 0.5f, 0.0f, float(cell.height - 1));
+            const uint32_t a = static_cast<uint32_t>(sy), b = std::min(a + 1, cell.height - 1);
+            const float f = sy - float(a);
+            for (uint32_t x = 0; x < cell.width; ++x)
+                for (int c = 0; c < 4; ++c)
+                    out[(size_t(y) * cell.width + x) * 4 + c] = static_cast<uint8_t>(std::lround(
+                        cell.rgba[(size_t(a) * cell.width + x) * 4 + c] * (1.0f - f) +
+                        cell.rgba[(size_t(b) * cell.width + x) * 4 + c] * f));
+        }
+        cell.rgba = std::move(out);
+        cell.height = h;
+    }
+
+    // a keycap icon's label alone: its light letters in white, the dark key made clear, trimmed to the letters
+    void labelOnly(GSTextureOverlay::Cell &cell)
+    {
+        if (!cell.width || !cell.height || cell.rgba.size() < size_t(cell.width) * cell.height * 4)
+            return;
+        uint32_t x0 = cell.width, y0 = cell.height, x1 = 0, y1 = 0;
+        for (uint32_t y = 0; y < cell.height; ++y)
+            for (uint32_t x = 0; x < cell.width; ++x)
+            {
+                uint8_t *p = &cell.rgba[(size_t(y) * cell.width + x) * 4];
+                const float light = std::clamp((std::max({p[0], p[1], p[2]}) - 96.0f) / 128.0f, 0.0f, 1.0f);
+                p[0] = p[1] = p[2] = 255;
+                p[3] = static_cast<uint8_t>(std::lround(p[3] * light));
+                if (p[3] > 8)
+                    x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
+            }
+        if (x1 <= x0 || y1 <= y0)
+            return;
+        std::vector<uint8_t> out(size_t(x1 - x0) * (y1 - y0) * 4);
+        for (uint32_t y = y0; y < y1; ++y)
+            std::memcpy(&out[size_t(y - y0) * (x1 - x0) * 4], &cell.rgba[(size_t(y) * cell.width + x0) * 4], size_t(x1 - x0) * 4);
+        cell.rgba = std::move(out);
+        cell.width = x1 - x0;
+        cell.height = y1 - y0;
+    }
+
+    void mightCells(GSTextureOverlay::Set &set, PromptStyle style, bool menu)
+    {
+        if (style == PromptStyle::PlayStation)
+            return;
+        const char *name = style == PromptStyle::Xbox ? "xbox" : style == PromptStyle::Nintendo ? "nintendo" : "keyboard";
+        const std::string icon = promptIconFile('=', style, menu);
+        for (size_t i = 0; i < std::size(kMightCells); ++i)
+        {
+            const AtlasCell &cell = kMightCells[i];
+            const std::string puck = (g_mightDir / (std::string(name) + (i == 0 ? "_pressed" : "_up") +
+                                                    (g_mightRetro ? "_retro.png" : ".png"))).string();
+            if (!promptIconPicture(puck))
+            {
+                if (!icon.empty())
+                    set.cells.push_back(promptCell(icon, cell.u0, cell.v0, cell.u1, cell.v1));
+                continue;
+            }
+            set.cells.push_back(promptCell(puck, cell.u0, cell.v0, cell.u1, cell.v1));
+            if (style != PromptStyle::Keyboard || icon.empty())
+                continue;
+            const MightFace &f = kMightFaces[g_mightRetro ? 1 : 0][i];
+            const float w = cell.u1 - cell.u0, h = cell.v1 - cell.v0;
+            GSTextureOverlay::Cell cap = promptCell(icon, cell.u0 + f.u0 * w, cell.v0 + f.v0 * h, cell.u0 + f.u1 * w,
+                                                    cell.v0 + f.v1 * h);
+            labelOnly(cap);
+            squashCell(cap, kMightFaceTilt);
+            cap.over = true;
+            set.cells.push_back(std::move(cap));
+        }
+    }
+
     // The icons of the style in use registered (again when the style or, on the keyboard, the menu state changes)
     void registerPromptIcons(const uint8_t *rdram, PromptStyle style, bool menu, int second = -1)
     {
@@ -7876,8 +7982,10 @@ namespace
                     set->cells.push_back(promptCell(file, r[0], r[1], r[2], r[3]));
                 }
             }
+            else if (page.cells == kMightCells)
+                mightCells(*set, style, menu);
             else
-                for (const AtlasCell &cell : kHudAtlasCells)
+                for (const AtlasCell &cell : std::span(page.cells, page.cellCount))
                 {
                     const std::string file = promptIconFile(cell.c, style, menu);
                     if (!file.empty())
@@ -8130,8 +8238,11 @@ namespace
             const std::filesystem::path root = mksm_settings::path().parent_path();
             std::error_code error;
             g_promptIconDir = root / "Packs" / "prompts";
-            if (!std::filesystem::is_directory(g_promptIconDir, error))
+            if (!std::filesystem::is_directory(g_promptIconDir / "xbox", error))
                 g_promptIconDir = root / "assets" / "prompts"; // a build from the repository
+            g_mightDir = root / "Packs" / "prompts" / "might"; // never in the repository (art after the game's)
+            const char *pack = std::getenv("PS2X_HD_TEXTURES"); // set by findTexturePack while the pack is used
+            g_mightRetro = !(pack && *pack);
             std::fprintf(stderr, "[mksm-prompts] icons from %s\n", g_promptIconDir.string().c_str());
         }
         if (g_promptSetting == static_cast<int>(PromptStyle::PlayStation) && !g_promptIcons)

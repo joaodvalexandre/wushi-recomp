@@ -180,9 +180,10 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   Xbox, PlayStation, Nintendo (the south button: X, A, ×, B), the game's message box sound when it appears and, where
   his voice is loaded (Kahn's Arena), a random one of Shao Kahn's taunts (`docs/MKSM.md`; the research:
   `docs/research/2026-12-18-pad-disconnect-box.md`). The taunt in room 73 is not verified yet.
-- [ ] **Test Your Might's button** (the user, 2026-12-18) - new. Its prompt still shows the PS2 button picture: paint
-  the icon of the controller in use over it, as the other prompts (find its texture and cell with `MKSM_TRACE_FONT` or
-  `PS2X_HD_TRACE=2`, then a texture overlay as `registerPromptIcons` does).
+- [ ] **Test Your Might's button** (the user, 2026-12-18) - in progress. One player: done, the puck of the controller
+  in use (PlayStation keeps the game's; Xbox, Nintendo and the keyboard's cap with the bound key, smooth with the HD
+  pack and retro with the game's textures, `Packs/prompts/might/`). Left: Ko-op, where each player can test their
+  might with a controller of another kind (one texture for both: the picture chosen by where it is drawn).
 
 ## 4. Game modes and content
 

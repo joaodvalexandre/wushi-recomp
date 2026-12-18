@@ -24,6 +24,8 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 
 - **A freeze at a Versus KO by Sub-Zero's slide** (2026-12-18, once): the fighter-angle function `0x2EF228` returned to
   `0x33C0`. Not reproduced in three later matches; a guard logs and repairs it (`MKSM_FIGHTER_ANGLE_GUARD`).
+- **Inputs after a controller is unplugged and back** (the user, 2026-12-18): something still goes wrong with the
+  inputs, not described yet; to look into later.
 - **Discord**: the stale Discord entry of QOL.md to rewrite and tick; the Discord application's pictures (`logo`, the
   small images) are on the application's side.
 
@@ -33,7 +35,7 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
   boss defeat seen in full ("Defeated Sub-Zero" for 30 s); a Versus mirror match ("Sub-Zero (P1) 1 - 0 Sub-Zero
   (P2)", built, not seen); the rounds kept on the way out of a match (built, not seen).
 - **Prompts**: the Survival Ko-op character select's two-player footer ("X/A Accept").
-- **Test Your Might**: its button picture follows the controller in use (to do, QOL.md section 3).
+- **Test Your Might**: Nintendo's puck, the retro keyboard cap (game's textures); Ko-op (to do).
 - **The controller-disconnected box**: Shao Kahn's taunt in Kahn's Arena (room 73, the only room with his voice
   loaded); the rotation and the sound are verified.
 - **Controllers**: Ko-op and Versus with the last two gamepads used as players 1 and 2; a key pressed while the
