@@ -4234,9 +4234,45 @@ namespace
     void cardWriteBefore(uint8_t *, R5900Context *) { ++g_cardWriting; }
     void cardWriteAfter(uint8_t *, R5900Context *) { --g_cardWriting; }
 
-    void frameRendererBefore(uint8_t *, R5900Context *ctx)
+    // The controller-disconnected box (0x2C5C18(player, port), modal: it returns once the pad is back and Cross is
+    // pressed; docs/research/2026-12-18-pad-disconnect-box.md), opened when player 1's gamepad is lost in play (the
+    // toolkit's Player1Pad: the port reads disconnected). Its frames are drawn by the system dialog drawer 0x2F8F98 as
+    // the save box's are (the frame renderer returning to 0x2F9754), after 8 bare lead-in frames (0x2416A0 returning to
+    // 0x2C5D38 and 0x2C5DC8): in play the paused scene is drawn in all of them and darkened under the box, as for the
+    // save box (in the front end, where it can open too, there is no scene). On its first frame (the game has stopped
+    // the sound effects by then) the game's message box sound plays, with a Shao Kahn taunt where his voice is loaded,
+    // and the prompt's icon steps through the controllers while none is there (padBoxFrame).
+    GuestHook g_padBoxHook{0x002C5C18u, 0x002C6148u, 0x27BDFC10u, "the controller-disconnected box", nullptr, 0u};
+    std::atomic<int> g_padBox{0};
+    bool g_padBoxInPlay = false; // opened in play, not in the front end (*0x52B01C)
+    int g_padBoxFrames = 0;
+    int64_t g_padBoxSince = 0;
+    void padBoxFrame(uint8_t *rdram, R5900Context *ctx); // after the prompts
+
+    void padBoxBefore(uint8_t *rdram, R5900Context *ctx)
     {
-        g_saveWorldPending = g_cardWriting.load() > 0 && getRegU32(ctx, 31) == kBoxFrameReturn;
+        g_padBoxInPlay = readU32(rdram, 0x0052B01Cu) != 1u;
+        g_padBoxFrames = 0;
+        g_padBoxSince = menuClockMs();
+        ++g_padBox;
+        std::fprintf(stderr, "[mksm-pad] the controller-disconnected box (port %u, %s)\n", getRegU32(ctx, 5) + 1u,
+                     g_padBoxInPlay ? "in play" : "front end");
+    }
+    void padBoxAfter(uint8_t *, R5900Context *)
+    {
+        --g_padBox;
+        std::fprintf(stderr, "[mksm-pad] the box closed after %d frames\n", g_padBoxFrames);
+    }
+
+    void frameRendererBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        const uint32_t ra = getRegU32(ctx, 31);
+        const bool padBox = g_padBox.load() > 0;
+        if (padBox && ra == kBoxFrameReturn)
+            padBoxFrame(rdram, ctx);
+        g_saveWorldPending = (g_cardWriting.load() > 0 && ra == kBoxFrameReturn) ||
+                             (padBox && g_padBoxInPlay &&
+                              (ra == kBoxFrameReturn || ra == 0x002C5D38u || ra == 0x002C5DC8u));
     }
 
     void frameRendererAfter(uint8_t *rdram, R5900Context *ctx)
@@ -4318,7 +4354,7 @@ namespace
 
     void drawSaveBackdrop(uint8_t *rdram, R5900Context *ctx)
     {
-        if (g_cardWriting.load() <= 0 || !g_displayRuntime)
+        if ((g_cardWriting.load() <= 0 && !(g_padBox.load() > 0 && g_padBoxInPlay)) || !g_displayRuntime)
             return;
         // black, a = 0x40: half, as dark as the overwrite question's scene
         const int32_t width = static_cast<int32_t>(readU32(rdram, kScreenWidthAddress));
@@ -4339,6 +4375,7 @@ namespace
         {
             installGuestHook(runtime, g_frameRendererHook, frameRendererBefore, frameRendererAfter);
             installGuestHook(runtime, g_screenClipHook, drawSaveBackdrop, [](uint8_t *, R5900Context *) {});
+            installGuestHook(runtime, g_padBoxHook, padBoxBefore, padBoxAfter);
         }
     }
 
@@ -7200,12 +7237,11 @@ namespace
             }
             // the finisher's own list by its kind (1 fatality, 2 multality, 3 brutality), set when it starts (in the
             // buttons' window the word still holds the last one's: that window keeps the line before it)
-            // Versus: its own lists, with the fighters' names, the one who won the rounds performing it
+            // Versus: its own list of fatalities (it has no brutalities), with the fighters' names, the one who won
+            // the rounds performing it
             if (finisherHeld && versus)
                 activity = mksm_presence::versusLine(
-                    lines.line(finisherKind == 3u ? mksm_presence::ActivityLines::VersusBrutality
-                                                  : mksm_presence::ActivityLines::VersusFatality,
-                               static_cast<uint64_t>(menuClockMs())),
+                    lines.line(mksm_presence::ActivityLines::VersusFatality, static_cast<uint64_t>(menuClockMs())),
                     rounds2 > rounds1 ? hero2 : hero1, rounds2 > rounds1 ? hero1 : hero2);
             else if (finisherHeld)
                 activity = lines.line(finisherKind == 3u   ? mksm_presence::ActivityLines::Brutality
@@ -7538,8 +7574,17 @@ namespace
         }
     }
 
+    // while the controller-disconnected box waits for a controller, its prompt steps through them, always in this
+    // order, 6 s each (the user, 2026-12-18): the keyboard's key, Xbox, PlayStation, Nintendo (the south button)
+    constexpr int64_t kPadBoxIconMs = 6000;
     PromptStyle promptStyle()
     {
+        if (g_padBox.load() > 0 && g_promptSetting < 0 && PSPadBackend::player1PadLost())
+        {
+            static constexpr PromptStyle kRotation[] = {PromptStyle::Keyboard, PromptStyle::Xbox,
+                                                        PromptStyle::PlayStation, PromptStyle::Nintendo};
+            return kRotation[((menuClockMs() - g_padBoxSince) / kPadBoxIconMs) % 4];
+        }
         return styleOf(PSPadBackend::lastInputDevice(), PSPadBackend::lastGamepadName());
     }
 
@@ -7942,8 +7987,93 @@ namespace
         setReturnU32(ctx, address);
     }
 
+    // The game's sound calls (0x31C600 a plain id, 0x31AA00 a bank's variation group) read f12 (the volume) to f17:
+    // 1.0, 0, 0, 0, -1.0 (no volume override), 0, as the game's own wrappers set them. Returns the handle, 0 when
+    // nothing played (the sound not loaded, or the sound off during a load).
+    constexpr uint32_t kSoundSystem = 0x006FA978u;
+    uint32_t playGameSound(uint8_t *rdram, R5900Context *ctx, uint32_t function, std::initializer_list<uint32_t> arguments)
+    {
+        if (g_displayRuntime == nullptr)
+            return 0u;
+        const float kept[4] = {ctx->f[14], ctx->f[15], ctx->f[16], ctx->f[17]};
+        ctx->f[14] = 0.0f;
+        ctx->f[15] = 0.0f;
+        ctx->f[16] = -1.0f;
+        ctx->f[17] = 0.0f;
+        const uint32_t handle = callGameFunctionF(rdram, ctx, g_displayRuntime, function, arguments, 1.0f, 0.0f);
+        for (int i = 0; i < 4; ++i)
+            ctx->f[14 + i] = kept[i];
+        return handle;
+    }
+
+    // the slot of a loaded bank of the sound system holding a variation group (-1 none): the slots (count at +0xC,
+    // 0x18 bytes each from *(+0x14)) hold the bank's header at +4 (0: nothing loaded) and its groups at +0xC (a count,
+    // then records: id, takes n, cursor, n take ids)
+    int soundGroupSlot(const uint8_t *rdram, uint32_t group)
+    {
+        const auto valid = [](uint32_t a, uint32_t size) { return a >= 0x00100000u && a + size <= PS2_RAM_SIZE; };
+        const uint32_t count = readU32(rdram, kSoundSystem + 0xCu);
+        const uint32_t slots = readU32(rdram, kSoundSystem + 0x14u) & 0x1FFFFFFFu;
+        if (count > 64u || !valid(slots, count * 0x18u))
+            return -1;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const uint32_t slot = slots + i * 0x18u;
+            const uint32_t groups = readU32(rdram, slot + 0xCu) & 0x1FFFFFFFu;
+            if (readU32(rdram, slot + 4u) == 0u || !valid(groups, 4u))
+                continue;
+            const uint32_t records = readU32(rdram, groups);
+            uint32_t at = groups + 4u;
+            for (uint32_t r = 0; r < records && r < 4096u && valid(at, 12u); ++r)
+            {
+                const uint32_t takes = readU32(rdram, at + 4u);
+                if (readU32(rdram, at) == group)
+                    return static_cast<int>(i);
+                if (takes > 256u)
+                    break;
+                at += 12u + 4u * takes;
+            }
+        }
+        return -1;
+    }
+
+    bool g_padBoxExtras = true; // the sound and the taunt (not in Classic mode)
+
+    void padBoxFrame(uint8_t *rdram, R5900Context *ctx)
+    {
+        ++g_padBoxFrames;
+        registerPromptIcons(rdram, promptStyle(), false); // the rotating icon (promptStyle), or the controller's own
+        if (g_padBoxFrames != 1 || !g_padBoxExtras)
+            return;
+        // the in-game message box's own sound, then Shao Kahn: a random take of one of his taunt groups loaded now
+        // (his battle taunts, the arena's voice lines: only in Kahn's Arena), with the game's own shuffle (0x31AA00)
+        constexpr uint32_t kBoxSound = 0xC3745D1Cu;
+        const uint32_t sound = playGameSound(rdram, ctx, 0x0031C600u, {kSoundSystem, kBoxSound, 0u});
+        static const uint32_t kKahnGroups[] = {0xFEDCADEAu, 0x56E516CAu, 0x8D3BE233u};
+        std::vector<std::pair<uint32_t, int>> loaded;
+        for (const uint32_t group : kKahnGroups)
+            if (const int slot = soundGroupSlot(rdram, group); slot >= 0)
+                loaded.emplace_back(group, slot);
+        uint32_t taunt = 0u;
+        if (!loaded.empty())
+        {
+            static uint32_t pick = static_cast<uint32_t>(menuClockMs());
+            pick = pick * 1103515245u + 12345u;
+            const auto &[group, slot] = loaded[(pick >> 16) % loaded.size()];
+            writeU32(rdram, 0x0052C124u, 1u); // as the voice command does around its call
+            taunt = playGameSound(rdram, ctx, 0x0031AA00u, {kSoundSystem, static_cast<uint32_t>(slot), group, 0u});
+            writeU32(rdram, 0x0052C124u, 0u);
+            std::fprintf(stderr, "[mksm-pad] Shao Kahn's taunt group 0x%08X (slot %d): %s\n", group, slot,
+                         taunt ? "playing" : "not played");
+        }
+        std::fprintf(stderr, "[mksm-pad] the box's sound %s%s\n", sound ? "playing" : "not played (not loaded)",
+                     loaded.empty() ? "; no Shao Kahn voice loaded here" : "");
+    }
+
     void installButtonPrompts(PS2Runtime &runtime)
     {
+        if (const char *classic = std::getenv("MKSM_CLASSIC"); classic && *classic == '1')
+            g_padBoxExtras = false; // Classic mode: the controller-disconnected box as the game made it
         const std::string setting = mksm_settings::value("controls.prompts");
         const char *env = std::getenv("MKSM_PROMPTS");
         const std::string choice = env && *env ? env : setting;

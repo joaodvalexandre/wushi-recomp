@@ -4755,3 +4755,22 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   player 1's port moves the prompts (`d368532`). Verified: with `PS2X_PAD_LOST_TEST=55:70` (a test switch) the game's
   box showed at 57 s and play went on after Cross at 75 s; in the user's run gamepad 0 unplugged, the DualSense
   took over as gamepad 1, was unplugged in turn and came back as gamepad 0.
+- **The controller-disconnected box, finished** (2026-12-18, the user: the paused scene behind it, its button icon
+  rotating, a sound and a taunt of Shao Kahn's). The box is `0x2C5C18(player, port)` (modal; research in
+  `docs/research/2026-12-18-pad-disconnect-box.md`), hooked as the save box's (`g_padBoxHook`): its frames go
+  through the frame renderer from `0x2F9754` as the save box's, its 8 lead-in frames from `0x2C5D38` and `0x2C5DC8`,
+  and in play (not the front end, `*0x52B01C != 1`) the paused world steps before each of them and is darkened under
+  the box by the save backdrop (`drawSaveBackdrop`). While the box shows and player 1's pad is lost, with the prompts
+  on Auto, `promptStyle()` steps through the keyboard's key, Xbox, PlayStation and Nintendo every 6 s, always in that
+  order, so the "press = to continue" icon shows each south button (X, A, ×, B). On its first frame it plays the
+  in-play message box sound `0xC3745D1C` (`0x31C600` on the sound system `0x6FA978`) and, where one is loaded, a random
+  group of Shao Kahn's taunts (`0xFEDCADEA`, `0x56E516CA`, `0x8D3BE233`) through the game's own shuffle `0x31AA00`, with
+  the voice command's flag `0x52C124` held around it; those banks are loaded only in Kahn's Arena (room 73), so
+  elsewhere the box has the sound alone (`[mksm-pad] ... no Shao Kahn voice loaded here`). Classic mode keeps the box
+  as it was (no sound, no taunt; the icons follow `MKSM_PROMPTS`). Verified with `PS2X_PAD_LOST_TEST=55:78` on the
+  `continue` route: the box at 57 s over the darkened statue scene, the icon X (keyboard) at 58 s, A at 64 s, × at 70 s,
+  B at 76 s, the sound logged, play back after Cross at 82 s (1579 frames). Not verified: the taunt in room 73.
+  In the user's run (four losses, the Xbox pad and the DualSense swapped between slots 0 and 1) every box came and
+  went; the Xbox pad plugged back into slot 0, where the DualSense had been, showed PlayStation icons: the prompts kept
+  the name read when another slot first pressed. They now read the pressing controller's own name on every press
+  (toolkit `b0daa2a`, `PS2PadBindings::promptPadChanged`): the icons follow the controller used, not its slot.

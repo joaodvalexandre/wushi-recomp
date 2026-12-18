@@ -116,7 +116,7 @@ int main()
         EQ(versusLine("{1} and {1}", "{1}", "x"), "{1} and {1}");
         {
             ActivityLines vs;
-            const std::string line = vs.line(ActivityLines::VersusBrutality, 1000u, tableLines());
+            const std::string line = vs.line(ActivityLines::VersusFatality, 1000u, tableLines());
             CHECK(line.find("{1}") != std::string::npos);
         }
         EQ(presenceText(v).state, "Wins 1 - 0 \xC2\xB7 Rooftops");

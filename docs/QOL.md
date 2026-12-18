@@ -174,12 +174,12 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 - [x] ~~**Local Ko-op with two controllers, or keyboard and mouse plus a controller**~~ - done (2026-12-13,
   `patches/0112`): player 2 on the second gamepad, or on the first when it is the only one, player 1 on the keyboard
   (`controls.player2 = auto | pad2 | pad1`).
-- [ ] **The controller-disconnected box, finished** (the user, 2026-12-18) - in progress. Player 1's gamepad lost
-  in one-player play already pauses with the game's own box (system message 1/2, reworded; the toolkit's
-  `Player1Pad`, `docs/MKSM.md`). Still to do: the paused scene behind the box (as the save box, the world steps after
-  its frame renderer call), the box's button icon rotating, always in this order: the keyboard's key, Xbox,
-  PlayStation, Nintendo (the south button: A, ×, B), each about 6 s (the user: 5 to 10 s), a game sound when the box appears, and a random one of Shao
-  Kahn's taunts with it (the research: `docs/research/2026-12-18-pad-disconnect-box.md`).
+- [x] ~~**The controller-disconnected box, finished**~~ (the user, 2026-12-18) - done (2026-12-18). Player 1's
+  gamepad lost in one-player play pauses with the game's own box (system message 1/2, reworded; the toolkit's
+  `Player1Pad`), the paused scene darkened behind it, its button icon rotating every 6 s, always the keyboard's key,
+  Xbox, PlayStation, Nintendo (the south button: X, A, ×, B), the game's message box sound when it appears and, where
+  his voice is loaded (Kahn's Arena), a random one of Shao Kahn's taunts (`docs/MKSM.md`; the research:
+  `docs/research/2026-12-18-pad-disconnect-box.md`). The taunt in room 73 is not verified yet.
 - [ ] **Test Your Might's button** (the user, 2026-12-18) - new. Its prompt still shows the PS2 button picture: paint
   the icon of the controller in use over it, as the other prompts (find its texture and cell with `MKSM_TRACE_FONT` or
   `PS2X_HD_TRACE=2`, then a texture overlay as `registerPromptIcons` does).
@@ -416,9 +416,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
       (`kDiscordAppId`; `MKSM_DISCORD_APP_ID` still wins); a run with Discord open sent every state.
     - [ ] the Rich Presence assets: `logo` and, for the small images (`kDiscordSmallImages`), `story`, `koop`,
       `versus`, `survival`.
-- [ ] **Versus on Discord: fatalities only** (the user, 2026-12-18) - new. Versus has fatalities and no
-  brutalities: drop the `versus_brutality` lines (`config/discord_lines.json`, `kVersusBrutalityLines` in
-  `src/presence_state.h`, the build's list, the Versus brutality branch of `presenceWatch`) and their tests.
+- [x] ~~**Versus on Discord: fatalities only**~~ (the user, 2026-12-18) - done (2026-12-18). Versus has fatalities
+  and no brutalities: the `versus_brutality` lines are gone (`config/discord_lines.json`, `src/presence_state.h`, the
+  build's list, `presenceWatch`), a finisher in Versus takes a `versus_fatality` line.
 - [x] ~~**Launcher with "Add to Steam"**~~ (added 2026-12-09, the user's request) - done (2026-12-11): the launcher's
   Steam page adds "Mortal Kombat: Shaolin Monks" to the signed-in account with pictures made from the HD pack,
   closing and reopening Steam when it runs; tried by the user on their library (docs/MKSM.md). The description below

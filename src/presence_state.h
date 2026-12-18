@@ -278,20 +278,18 @@ namespace mksm_presence
     inline constexpr const char *kBrutalityLines[] = {
         "Performing a brutality", "Tearing them apart", "Blow after blow", "Brutality!",
     };
-    // Versus (the user, 2026-12-17): a finisher between two fighters, {1} the one performing it, {2} the other
+    // Versus (the user, 2026-12-17): a fatality between two fighters, {1} the one performing it, {2} the other (Versus
+    // has fatalities and no brutalities, the user, 2026-12-18)
     inline constexpr const char *kVersusFatalityLines[] = {
         "{1} finishes {2}", "{1} shows {2} no mercy", "{2} falls to {1}'s fatality", "{1} delivers the final blow to {2}",
         "Fatality! {1} over {2}",
-    };
-    inline constexpr const char *kVersusBrutalityLines[] = {
-        "{1} brutalizes {2}", "{1} tears {2} apart", "{2} takes {1}'s brutality", "Brutality! {1} over {2}",
     };
     // the longest line kept (Discord's state line holds 128 bytes, the level and " - " come before it)
     constexpr size_t kMaxLineBytes = 80u;
 
     struct LineTables
     {
-        std::vector<std::string> cutscene, exploring, fatality, multality, brutality, versusFatality, versusBrutality;
+        std::vector<std::string> cutscene, exploring, fatality, multality, brutality, versusFatality;
     };
 
     // A Versus line with its fighters: {1} the one performing the finisher, {2} the other
@@ -313,7 +311,6 @@ namespace mksm_presence
         t.multality.assign(std::begin(kMultalityLines), std::end(kMultalityLines));
         t.brutality.assign(std::begin(kBrutalityLines), std::end(kBrutalityLines));
         t.versusFatality.assign(std::begin(kVersusFatalityLines), std::end(kVersusFatalityLines));
-        t.versusBrutality.assign(std::begin(kVersusBrutalityLines), std::end(kVersusBrutalityLines));
         return t;
     }
 
@@ -355,7 +352,6 @@ namespace mksm_presence
             built.multality = linesOf(mksm_presence_lines::kMultality, tables.multality);
             built.brutality = linesOf(mksm_presence_lines::kBrutality, tables.brutality);
             built.versusFatality = linesOf(mksm_presence_lines::kVersusFatality, tables.versusFatality);
-            built.versusBrutality = linesOf(mksm_presence_lines::kVersusBrutality, tables.versusBrutality);
             return built;
         }();
 #else
@@ -376,7 +372,6 @@ namespace mksm_presence
             Multality,
             Brutality,
             VersusFatality, // Versus: a fatality (or a multality), with {1} and {2} for the fighters (versusLine)
-            VersusBrutality,
         };
 
         // the line for play, a cutscene or a fatality, at nowMs (milliseconds of any steady clock), from the tables
@@ -387,7 +382,6 @@ namespace mksm_presence
                                                     : kind == Multality ? tables.multality
                                                     : kind == Brutality ? tables.brutality
                                                     : kind == VersusFatality  ? tables.versusFatality
-                                                    : kind == VersusBrutality ? tables.versusBrutality
                                                                         : tables.exploring;
             if (lines.empty())
                 return {};
