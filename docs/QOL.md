@@ -187,8 +187,24 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 ## 4. Game modes and content
 
 - [ ] **Online mode** (added 2026-12-09, the user's request; options brainstormed 2026-12-15) - new, research first,
-  large. The PS2 game has no online play, so everything is new. Ko-op (two players, same campaign) is the natural
+  large; **next after the rest of this list** (the user, 2026-12-18: the game playable online, in a way that works
+  nicely). The PS2 game has no online play, so everything is new. Ko-op (two players, same campaign) is the natural
   first target, Versus second. Nothing is decided; the options below are for the user to weigh.
+  - **The research task** (first step, before any code): answer with measurements, in
+    `docs/research/<date>-online-mode.md`, then bring the user a recommendation to decide on.
+    1. Determinism: two instances fed the same inputs by the pad script (worker threads off, then on), a checksum of
+       the game's state compared every frame for minutes, in a room, a fight, a cutscene and a load; what diverges
+       and why (the blockers below), and what it takes to make each deterministic.
+    2. Rollback's cost: the size of a save state (EE, VU, IOP and sound memory, the GS state), the time to save and
+       restore it, and the time to run a frame without drawing or sound: whether going back several frames fits in
+       one 16.7 ms frame.
+    3. Feel: the input delay that lockstep would need at typical distances (same country, across Europe), and
+       whether Ko-op and Versus stay pleasant with it; how the game's own pause, loads and menus behave when one
+       side waits.
+    4. Connection: direct with hole punching, a relay, invites (a launcher lobby, Discord's "Ask to join" through
+       the Rich Presence the port already has); what needs hosting and what it costs.
+    5. The recommendation: the design for Ko-op and for Versus, the order of the work, what goes in ps2x-toolkit
+       (generic) and what in the game module and launcher, and the risks.
   - **Designs.**
     1. **Lockstep input sync**: both machines run the whole game; each frame's pad input is sent to the other side,
        played a few frames later on both (a fixed input delay), and a machine waits when the other's input is late.
@@ -203,16 +219,17 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
        online today, and a built-in version mainly saves the friend installing anything.
     4. **Game-state sync**: send only the game's own state (fighters, enemies, health) and run each side's part.
        Fully game-specific and very large; listed only for completeness, not recommended.
-  - **Where the code goes.** The PS2Recomp fork (generic, useful to any game): a deterministic mode, the input
-    exchange (the remote pad enters where the pad script does, the override state of `patches/0081`), the
+  - **Where the code goes.** ps2x-toolkit (generic, useful to any game): a deterministic mode, the input
+    exchange (the remote pad enters where the pad script does, the pad override state of `scePadRead`), the
     connection, desync checks (a checksum of guest RAM per frame), save states (rollback) and the streaming option.
     The game module and launcher (MKSM): when online play is allowed (Ko-op, then Versus) and how Player 2 joins,
     the same starting state on both machines (save, settings, language), which RAM to checksum (game state, not
     buffers), any game randomness to seed alike, the in-game messages ("Waiting for Player 2", disconnects), and
     the launcher's lobby page.
-  - **Determinism blockers to check** (the runtime follows the host clock on purpose today): the EE clock catching
-    up with the host (`patches/0005`), the IOP on the host clock (`0062`), the worker threads (VIF1/VU1 `0059`, the
-    GS thread `0047`/`0114`, the IOP thread `0062`), disc read completion times, sound callbacks, reads of the host
+  - **Determinism blockers to check** (the runtime follows the host clock on purpose today; the patch numbers are
+    of the old PS2Recomp patches, now in ps2x-toolkit): the EE clock catching up with the host (`0005`), the IOP on
+    the host clock (`0062`), the worker threads (VIF1/VU1 `0059`, the GS thread `0047`/`0114`, the IOP thread
+    `0062`), faster loads (`PS2X_LOAD_TURBO`: vertical blanks sooner), disc read completion times, sound callbacks, reads of the host
     clock by the game (time, random seeds), and skipped or doubled frames when the host is slow. A netplay mode
     would step all of them on the game's frame instead.
   - **Connection options.** Direct (UPnP or hole punching, fails behind some routers); a relay for when direct
