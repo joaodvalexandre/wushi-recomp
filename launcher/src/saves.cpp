@@ -122,6 +122,7 @@ namespace saves
             slot.player = le32(record + kPlayerOffset);
             slot.progress = le32(record + kProgressOffset);
             slot.experience = le32(record + kExperienceOffset);
+            slot.time = le32(record + kFormat.time);
             return slot;
         }
     }
@@ -141,6 +142,25 @@ namespace saves
         save.crcOk = le32(data.data()) == crc(data.data() + kFormat.crcCoversFrom, data.size() - kFormat.crcCoversFrom);
         for (uint32_t i = 0; i < kSlotCount; ++i)
             save.slots[i] = describe(data.data() + kSlotsOffset + i * kSlotSize);
+        // the unlocks: bit n of the table is byte n / 8, bit n % 8
+        for (uint32_t g = 0; g < kFormat.unlockGroupCount; ++g)
+        {
+            UnlockCount count;
+            count.name = kFormat.unlockGroups[g].name;
+            for (uint32_t r = 0; r < kFormat.unlockGroups[g].rangeCount; ++r)
+                for (uint32_t i = 0; i < kFormat.unlockGroups[g].ranges[r].count; ++i)
+                {
+                    const uint32_t bit = kFormat.unlockGroups[g].ranges[r].first + i;
+                    const size_t at = kFormat.unlocksOffset + bit / 8u;
+                    ++count.total;
+                    if (at < data.size() && (data[at] >> (bit % 8u)) & 1u)
+                        ++count.unlocked;
+                }
+            save.unlocks.push_back(count);
+        }
+        for (uint32_t f = 0; f < kFormat.unlockFlagCount; ++f)
+            save.flags.push_back({kFormat.unlockFlags[f].name,
+                                  kFormat.unlockFlags[f].offset + 4u <= data.size() && le32(data.data() + kFormat.unlockFlags[f].offset) != 0u});
         return save;
     }
 
@@ -149,6 +169,20 @@ namespace saves
         // the game names a saved game's player with its text 0x67C + player (as the Load Game list does); the save
         // checked on 2026-12-10 (Load Game: "Kung Lao") holds 1
         return player < kFormat.characterCount && kFormat.characters[player] ? kFormat.characters[player] : std::string();
+    }
+
+    std::string playTime(uint32_t frames)
+    {
+        // the game's own format (0x12EC00): hours and minutes, without padding
+        return std::to_string(frames / 216000u) + "h " + std::to_string(frames % 216000u / 3600u) + "m";
+    }
+
+    std::string playTimeFull(uint32_t frames)
+    {
+        const uint32_t seconds = frames / 60u;
+        char text[32];
+        std::snprintf(text, sizeof text, "%u:%02u:%02u", seconds / 3600u, seconds / 60u % 60u, seconds % 60u);
+        return text;
     }
 
     std::filesystem::path backup(const std::filesystem::path &file, const std::filesystem::path &backupFolder, std::string &error)

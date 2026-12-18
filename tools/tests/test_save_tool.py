@@ -240,7 +240,7 @@ class SaveToolTest(unittest.TestCase):
         with open(other, "wb") as f:
             f.write(changed)
         self.assertEqual(st.part_of(0x48), "options")
-        self.assertEqual(st.part_of(0x700), "world")
+        self.assertEqual(st.part_of(0x700), "objects")
         self.assertEqual(st.part_of(st.SLOTS_OFFSET + st.SLOT_SIZE + 0x10), "slot 2 +0x10")
         self.assertEqual(st.main(["diff", self.path, other]), 0)
 

@@ -34,6 +34,21 @@ namespace saves
         uint32_t player = 0;   // the character
         uint32_t progress = 0; // percent, as Load Game shows it
         uint32_t experience = 0;
+        uint32_t time = 0;     // play time in the game's frames (60 a second)
+    };
+
+    // a group of unlocks (Versus fighters, Concept art, ...): how many of its bits are set
+    struct UnlockCount
+    {
+        const char *name = nullptr;
+        uint32_t unlocked = 0;
+        uint32_t total = 0;
+    };
+
+    struct UnlockFlag
+    {
+        const char *name = nullptr;
+        bool on = false;
     };
 
     struct SaveFile
@@ -42,6 +57,8 @@ namespace saves
         bool sizeOk = false;
         bool crcOk = false;
         std::array<Slot, kSlotCount> slots{};
+        std::vector<UnlockCount> unlocks; // the file's, shared by every saved game
+        std::vector<UnlockFlag> flags;
         int usedCount() const;
     };
 
@@ -50,6 +67,9 @@ namespace saves
     SaveFile read(const std::filesystem::path &file);
     // The character's name ("Liu Kang", "Kung Lao"); empty when unknown.
     std::string characterName(uint32_t player);
+    // A play time as the game's Load Game list shows it ("2h 5m") and in full ("2:05:09").
+    std::string playTime(uint32_t frames);
+    std::string playTimeFull(uint32_t frames);
 
     // Backups go to their own folder (saves\backups), never beside the save: the game takes any other file in the
     // save's folder for damaged save data. Returns the copy's path; empty with error set on failure.

@@ -417,6 +417,10 @@ namespace
         put32(data, slot + 0xCC, 1);
         put32(data, slot + 0xDC, 7);
         put32(data, slot + 0x4BA4, 1234);
+        put32(data, slot + 0x0, 2u * 216000u + 5u * 3600u + 9u * 60u); // 2h 5m 9s of frames
+        data[4 + 82 / 8] |= uint8_t(1u << (82 % 8));   // a Versus fighter
+        data[4 + 383 / 8] |= uint8_t(1u << (383 % 8)); // Survival Mode
+        put32(data, 52, 1);                             // the first flag
         put32(data, 0, saves::crc(data.data() + 4, data.size() - 4));
         return data;
     }
@@ -435,6 +439,10 @@ namespace
         CHECK(save.slots[1].used && save.slots[1].coop && save.slots[1].map == 0x65 && save.slots[1].progress == 7);
         CHECK(save.slots[1].experience == 1234);
         CHECK(saves::characterName(save.slots[1].player) == "Kung Lao");
+        CHECK(saves::playTime(save.slots[1].time) == "2h 5m" && saves::playTimeFull(save.slots[1].time) == "2:05:09");
+        CHECK(save.unlocks.size() == 7 && save.unlocks[0].unlocked == 1 && save.unlocks[0].total == 6);
+        CHECK(save.unlocks[6].unlocked == 1 && save.unlocks[6].total == 1 && save.unlocks[4].total == 176);
+        CHECK(save.flags.size() == 4 && save.flags[0].on && !save.flags[1].on);
 
         std::string error;
         // copy a saved game: within the save, and into another save (which keeps everything else of its own)

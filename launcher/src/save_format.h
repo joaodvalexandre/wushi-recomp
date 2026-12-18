@@ -26,6 +26,8 @@ namespace launcher
         // the sound settings: three floats (0 to 1) and the output's byte (0 Mono, 1 Stereo, 2 Surround, 3 Digital);
         // all 0 for a game with none
         uint32_t music, effects, speech, output;
+        // a record's play time: a word counting the game's frames (60 a second)
+        uint32_t time;
         // the parts of the file shown on the Saves page (name, offset, size); at most 4
         struct Part
         {
@@ -42,6 +44,29 @@ namespace launcher
         // the characters a record's player number names
         const char *characters[8];
         uint32_t characterCount;
+        // the unlocks: a bit table at unlocksOffset, its groups (ranges of bits, counted as unlocked out of all) and
+        // words that are flags (not zero: on); none for a game without
+        struct UnlockRange
+        {
+            uint32_t first;
+            uint32_t count;
+        };
+        struct UnlockGroup
+        {
+            const char *name;
+            UnlockRange ranges[2];
+            uint32_t rangeCount;
+        };
+        struct UnlockFlag
+        {
+            const char *name;
+            uint32_t offset; // in the file
+        };
+        uint32_t unlocksOffset;
+        UnlockGroup unlockGroups[8];
+        uint32_t unlockGroupCount;
+        UnlockFlag unlockFlags[4];
+        uint32_t unlockFlagCount;
     };
 
     // Wu Shi Recomp's game (the PAL release SLES-53524). The same numbers as config/save_format.json.
@@ -51,10 +76,24 @@ namespace launcher
         0x84u, 0x88u, 0xC8u, 0xCCu, 0xD8u, 0xDCu, 0x4BA0u + 4u,
         16u,
         0x48u, 0x4Cu, 0x50u, 0x54u,
-        {{"Header", 0x4u, 0x40u}, {"Options", 0x44u, 0x660u}, {"World data (unlocks)", 0x6A4u, 0xC84u}, {nullptr, 0u, 0u}},
+        0x0u,
+        {{"Unlocks", 0x4u, 0x40u}, {"Options", 0x44u, 0x660u}, {"Opened objects", 0x6A4u, 0xC84u}, {nullptr, 0u, 0u}},
         3u,
         0x004E1260u, 0x1Cu,
         {"Liu Kang", "Kung Lao", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
         2u,
+        // docs/research/2026-12-18-save-time-and-unlocks.md
+        0x4u,
+        {{"Versus fighters", {{82u, 3u}, {88u, 3u}}, 2u},
+         {"Versus arenas", {{360u, 15u}, {0u, 0u}}, 1u},
+         {"Movies", {{92u, 8u}, {0u, 0u}}, 1u},
+         {"Arena art", {{101u, 64u}, {0u, 0u}}, 1u},
+         {"Concept art", {{166u, 176u}, {0u, 0u}}, 1u},
+         {"Photos", {{343u, 16u}, {0u, 0u}}, 1u},
+         {"Survival Mode", {{383u, 1u}, {0u, 0u}}, 1u},
+         {nullptr, {{0u, 0u}, {0u, 0u}}, 0u}},
+        7u,
+        {{"Klassic MK2", 52u}, {"Scorpion in the story", 56u}, {"Sub-Zero in the story", 60u}, {"Ko-op with the same fighter", 64u}},
+        4u,
     };
 }

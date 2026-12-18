@@ -172,8 +172,31 @@ def cmd_info(args):
         print("   upgrades P2 %s" % list(s["upgrades_p2"]))
         print("   progress %d%% (word +0xDC)"
               % s["word_0xDC"])
-        print("   Player / Level / Time columns: offsets not known yet (not decoded)")
+        frames = struct.unpack_from("<I", data, SLOTS_OFFSET + i * SLOT_SIZE + FORMAT["slot"]["time"])[0]
+        print("   time %s (%d frames; the Load Game list shows %dh %dm)"
+              % (play_time_full(frames), frames, frames // 216000, frames % 216000 // 3600))
+    if ok_size:
+        print("unlocks (for every saved game):")
+        for name, opened, total in unlock_counts(data):
+            print("   %-28s %s" % (name, ("open" if opened else "locked") if total == 1 else "%d of %d" % (opened, total)))
+        for name, offset in FORMAT["unlocks"]["flags"]:
+            print("   %-28s %s" % (name, "open" if struct.unpack_from("<I", data, offset)[0] else "locked"))
     return 0 if ok_size and stored == actual else 2
+
+
+def play_time_full(frames):
+    seconds = frames // 60
+    return "%d:%02d:%02d" % (seconds // 3600, seconds // 60 % 60, seconds % 60)
+
+
+def unlock_counts(data):
+    """(name, unlocked, total) of each unlock group: bit n of the table is byte n // 8, bit n % 8."""
+    base = FORMAT["unlocks"]["offset"]
+    counts = []
+    for name, ranges in FORMAT["unlocks"]["groups"]:
+        bits = [first + i for first, count in ranges for i in range(count)]
+        counts.append((name, sum(1 for b in bits if data[base + b // 8] >> (b % 8) & 1), len(bits)))
+    return counts
 
 
 def cmd_verify(args):
@@ -227,12 +250,12 @@ def cmd_delete(args):
 # The save's parts, by the loader 0x1A6BC0 (docs/research/2026-12-12-save-manager.md): file range, where the game keeps it.
 PARTS = (
     ("crc", 0x0000, 0x0004),
-    # from config/save_format.json: the header (0x40 bytes, a 512-bit table at RAM 0x5E8580), the options (0x660 bytes at
-    # RAM 0x5C3F80: sound volumes, output, brightness, camera) and the world (0xC84 bytes at RAM 0x5C9010: the unlock
-    # lists are built from it)
-    ("header", FORMAT["parts"][0][1], FORMAT["parts"][0][1] + FORMAT["parts"][0][2]),
+    # from config/save_format.json: the unlocks (0x40 bytes, the 512-bit table at RAM 0x5D8580), the options (0x660
+    # bytes at RAM 0x5C3F80: sound volumes, output, brightness, camera) and the opened objects (0xC84 bytes at RAM
+    # 0x5B9010: up to 400 {room, object} records and their count; docs/research/2026-12-18-save-time-and-unlocks.md)
+    ("unlocks", FORMAT["parts"][0][1], FORMAT["parts"][0][1] + FORMAT["parts"][0][2]),
     ("options", FORMAT["parts"][1][1], FORMAT["parts"][1][1] + FORMAT["parts"][1][2]),
-    ("world", FORMAT["parts"][2][1], FORMAT["parts"][2][1] + FORMAT["parts"][2][2]),
+    ("objects", FORMAT["parts"][2][1], FORMAT["parts"][2][1] + FORMAT["parts"][2][2]),
     ("slots", SLOTS_OFFSET, SLOTS_OFFSET + SLOT_COUNT * SLOT_SIZE),
     ("tail", SLOTS_OFFSET + SLOT_COUNT * SLOT_SIZE, FILE_SIZE),
 )

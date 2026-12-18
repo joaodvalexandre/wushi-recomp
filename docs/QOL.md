@@ -368,8 +368,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   UTF-8 file of `<number> = <text>` lines over one of the disc's sets; strings can be any length; `MKSM_TEXT_EXPORT`
   writes the complete template. How-to for translators: [`docs/TRANSLATING.md`](TRANSLATING.md). Into the settings
   menu and the launcher later (a language list).
-- [ ] **Disc languages** - part: the PAL disc has English, French, Italian, German and Spanish text, picked by the
-  system language; `MKSM_LANGUAGE=fr|it|de|es` shows one.
+- [x] ~~**Disc languages**~~ - done (2026-12-18): the PAL disc has English, French, Italian, German and Spanish
+  text, picked by the launcher's Language row (`MKSM_LANGUAGE=fr|it|de|es`), and the same five dubbed voice sets, by
+  its Voices row (`MKSM_VOICE_LANGUAGE`).
 - [x] ~~**Language choice in the settings menu**~~ - done (2026-12-13): the launcher's Language row lists the disc
   languages and the packs found in `Packs/lang`; the language is chosen there only, no in-game row (the user, 2026-12-14).
 - [ ] **Three language settings in the launcher: audio, menu and UI, subtitles** (the user, 2026-12-17) - part
@@ -466,7 +467,8 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   first (`tools/add_to_steam.py`, testable on synthetic VDF files on Linux).
 - [ ] **Save manager in the launcher** (added 2026-12-11, the user's request; later) - part (2026-12-13: copy a saved
   game to another slot or out of a backup, export and import one saved game (`.mksmslot`), the parts' check sums, no
-  writes while the game runs; left: the unlocks' layout, a Time column). The game keeps more than
+  writes while the game runs; 2026-12-18: a Time column and an Unlocks section with counts per group, the parts
+  named after what they hold, `docs/research/2026-12-18-save-time-and-unlocks.md`; left: editing the unlocks, if wanted). The game keeps more than
   the gameplay saves: one file holds the nine saved games and another part (or file) the settings, the unlockables
   and the rest of the profile (the world data and header table, docs/research/2026-12-11-sound-options-and-language.md
   A4). A manager page that shows both: each saved game (character, progress, as the Continue row reads them), the

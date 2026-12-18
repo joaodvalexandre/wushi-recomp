@@ -1215,7 +1215,7 @@ namespace
             if (!save.crcOk)
                 ImGui::TextColored(kGold, "The save file's check sum is wrong: the game will call it damaged. Restore a backup below.");
             ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6.0f, 2.0f));
-            if (ImGui::BeginTable("slots", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
+            if (ImGui::BeginTable("slots", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
             {
                 ImGui::TableSetupColumn("Slot", ImGuiTableColumnFlags_WidthFixed, 44.0f);
                 ImGui::TableSetupColumn("Character");
@@ -1223,6 +1223,7 @@ namespace
                 ImGui::TableSetupColumn("Progress", ImGuiTableColumnFlags_WidthFixed, 80.0f);
                 ImGui::TableSetupColumn("Players", ImGuiTableColumnFlags_WidthFixed, 80.0f);
                 ImGui::TableSetupColumn("Experience", ImGuiTableColumnFlags_WidthFixed, 100.0f);
+                ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 80.0f);
                 ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 225.0f);
                 ImGui::TableHeadersRow();
                 for (uint32_t i = 0; i < saves::kSlotCount; ++i)
@@ -1235,7 +1236,7 @@ namespace
                     {
                         ImGui::TableNextColumn();
                         ImGui::TextDisabled("empty");
-                        for (int column = 0; column < 4; ++column)
+                        for (int column = 0; column < 5; ++column)
                             ImGui::TableNextColumn();
                         ImGui::TableNextColumn();
                         ImGui::PushID(static_cast<int>(i));
@@ -1258,6 +1259,10 @@ namespace
                     ImGui::TextUnformatted(slot.coop ? "Ko-op" : "One");
                     ImGui::TableNextColumn();
                     ImGui::Text("%u", slot.experience);
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(saves::playTime(slot.time).c_str());
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("Played %s", saves::playTimeFull(slot.time).c_str());
                     ImGui::TableNextColumn();
                     ImGui::PushID(static_cast<int>(i));
                     if (ImGui::SmallButton("Copy..."))
@@ -1297,6 +1302,26 @@ namespace
                 ImGui::EndTable();
             }
             ImGui::PopStyleVar();
+            if (!save.unlocks.empty() && ImGui::TreeNode("Unlocks"))
+            {
+                ImGui::TextDisabled("What the saved games opened, kept once for all of them.");
+                for (const saves::UnlockCount &group : save.unlocks)
+                {
+                    ImGui::TextUnformatted(group.name);
+                    ImGui::SameLine(260.0f);
+                    if (group.total == 1)
+                        ImGui::TextUnformatted(group.unlocked ? "open" : "locked");
+                    else
+                        ImGui::Text("%u of %u", group.unlocked, group.total);
+                }
+                for (const saves::UnlockFlag &flag : save.flags)
+                {
+                    ImGui::TextUnformatted(flag.name);
+                    ImGui::SameLine(260.0f);
+                    ImGui::TextUnformatted(flag.on ? "open" : "locked");
+                }
+                ImGui::TreePop();
+            }
             if (ImGui::TreeNode("Parts of the save file"))
             {
                 ImGui::TextDisabled("Their check sums, to tell what a change touched (a bug report can name them).");
