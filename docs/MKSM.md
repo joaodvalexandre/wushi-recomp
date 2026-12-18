@@ -4932,3 +4932,8 @@ limit. Folding the GS, VIF1 or IOP threads back onto the game thread does not he
 now spin only with 6 usable threads or more (`PS2X_SPIN_WAITS`), and the window's pacing waits on a condition at the
 vertical blank (toolkit `ca5d51c`): 1-3 frames a second more on the dual cores. The frame panel (`MKSM_FRAME_INFO=1`)
 shows the threads usable, RAM, video memory and the PC. Next: profile the game thread on two cores.
+Later the same day: `MKSM_TRACE_HOST_THREADS=1` (new, `src/z_stats.cpp`, `[mksm-hostthreads]`) gave each host
+thread's CPU. The frame panel's own sampler cost 12 per cent of a thread (a snapshot of every thread of the machine
+twice a second): now 1-2. With a window frame cap above 60, raylib's busy wait took about 15: without spare
+processors the window sleeps instead (toolkit `43a8929`). The i3 2016 profile with the default frame rate now plays
+Wu Shi at 56-60 and Forest Map 9 at 49-54, the i3 2010 at 36-48 and 31-40 (the research note has the table).

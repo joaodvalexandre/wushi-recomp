@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <iterator>
@@ -231,6 +232,15 @@ namespace host_stats
             uint64_t lastWall = 0, lastProcess = 0, lastIdle = 0, lastSystem = 0;
             std::map<DWORD, uint64_t> lastThread; // thread id -> its CPU time
             std::map<DWORD, std::string> names;
+            // MKSM_TRACE_HOST_THREADS=1: every 5 s, each thread's CPU in per cent of one processor thread, by name
+            // ([mksm-hostthreads]; the threads without a name, the drivers' among them, added up as "unnamed")
+            const char *traceEnv = std::getenv("MKSM_TRACE_HOST_THREADS");
+            const bool trace = traceEnv && *traceEnv && *traceEnv != '0';
+            std::map<std::string, uint64_t> traceCpu;
+            uint64_t traceStart = 0, traceProcess = 0;
+            unsigned gpuTurn = 0;
+            unsigned snapshotTurn = 0;
+            std::map<DWORD, HANDLE> handles; // the process's threads, open
             for (;;)
             {
                 FILETIME now{}, created{}, exited{}, kernel{}, user{}, idle{}, sysKernel{}, sysUser{};
@@ -247,39 +257,61 @@ namespace host_stats
                 float named[std::size(kNamed)] = {};
                 float threadsTotal = 0.0f;
                 std::map<DWORD, uint64_t> seen;
-                HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-                if (snapshot != INVALID_HANDLE_VALUE)
+                // the process's threads: a snapshot of every thread of the machine is costly (about a tenth of a
+                // processor thread at two a second), so it is taken every 5 s and the handles kept between
+                if (snapshotTurn++ % 10 == 0)
                 {
-                    THREADENTRY32 entry{};
-                    entry.dwSize = sizeof entry;
-                    for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry))
+                    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+                    if (snapshot != INVALID_HANDLE_VALUE)
                     {
-                        if (entry.th32OwnerProcessID != self)
-                            continue;
-                        HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID);
-                        if (!thread)
-                            continue;
-                        FILETIME c{}, e{}, k{}, u{};
-                        if (GetThreadTimes(thread, &c, &e, &k, &u))
+                        THREADENTRY32 entry{};
+                        entry.dwSize = sizeof entry;
+                        for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry))
                         {
-                            const uint64_t t = fileTime(k) + fileTime(u);
-                            seen[entry.th32ThreadID] = t;
-                            auto name = names.find(entry.th32ThreadID);
-                            if (name == names.end() || name->second.empty())
-                                name = names.insert_or_assign(entry.th32ThreadID, threadName(thread)).first;
-                            const auto last = lastThread.find(entry.th32ThreadID);
-                            if (!first && last != lastThread.end() && elapsed > 0.0)
-                            {
-                                const float percent = float(double(t - last->second) / elapsed * 100.0);
-                                threadsTotal += percent;
-                                for (size_t i = 0; i < std::size(kNamed); ++i)
-                                    if (name->second == kNamed[i])
-                                        named[i] += percent;
-                            }
+                            if (entry.th32OwnerProcessID != self || handles.count(entry.th32ThreadID))
+                                continue;
+                            if (HANDLE thread = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID))
+                                handles[entry.th32ThreadID] = thread;
                         }
-                        CloseHandle(thread);
+                        CloseHandle(snapshot);
                     }
-                    CloseHandle(snapshot);
+                }
+                for (auto it = handles.begin(); it != handles.end();)
+                {
+                    const DWORD id = it->first;
+                    HANDLE thread = it->second;
+                    FILETIME c{}, e{}, k{}, u{};
+                    if (!GetThreadTimes(thread, &c, &e, &k, &u))
+                    {
+                        CloseHandle(thread);
+                        it = handles.erase(it);
+                        continue;
+                    }
+                    const uint64_t t = fileTime(k) + fileTime(u);
+                    seen[id] = t;
+                    auto name = names.find(id);
+                    if (name == names.end() || name->second.empty())
+                        name = names.insert_or_assign(id, threadName(thread)).first;
+                    const auto last = lastThread.find(id);
+                    if (trace && !first && last != lastThread.end())
+                        traceCpu[name->second.empty() ? std::string("unnamed") : name->second] += t - last->second;
+                    if (!first && last != lastThread.end() && elapsed > 0.0)
+                    {
+                        const float percent = float(double(t - last->second) / elapsed * 100.0);
+                        threadsTotal += percent;
+                        for (size_t i = 0; i < std::size(kNamed); ++i)
+                            if (name->second == kNamed[i])
+                                named[i] += percent;
+                    }
+                    DWORD code = 0;
+                    if (GetExitCodeThread(thread, &code) && code != STILL_ACTIVE)
+                    {
+                        CloseHandle(thread);
+                        names.erase(id);
+                        it = handles.erase(it);
+                        continue;
+                    }
+                    ++it;
                 }
                 lastThread.swap(seen);
 
@@ -303,7 +335,9 @@ namespace host_stats
                 MEMORYSTATUSEX system{};
                 system.dwLength = sizeof system;
                 GlobalMemoryStatusEx(&system);
-                gpu.sample(s);
+                // the GPU's counters cost the most (a wildcard query over every engine of the machine): every 2 s
+                if (gpuTurn++ % 4 == 0)
+                    gpu.sample(s);
 
                 if (!first && elapsed > 0.0)
                 {
@@ -345,6 +379,35 @@ namespace host_stats
                     std::lock_guard<std::mutex> lock(g_mutex);
                     g_latest = s;
                 }
+                if (trace)
+                {
+                    if (traceStart == 0)
+                    {
+                        traceStart = wall;
+                        traceProcess = process;
+                        traceCpu.clear();
+                    }
+                    else if (wall - traceStart >= 50000000ull)
+                    {
+                        const double span = double(wall - traceStart);
+                        std::vector<std::pair<std::string, uint64_t>> sorted(traceCpu.begin(), traceCpu.end());
+                        std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+                        std::string line;
+                        char part[96];
+                        for (const auto &[threadName, cpu] : sorted)
+                        {
+                            if (cpu * 200 < uint64_t(span)) // under 0.5 per cent
+                                break;
+                            std::snprintf(part, sizeof part, " %s=%.1f", threadName.c_str(), double(cpu) / span * 100.0);
+                            line += part;
+                        }
+                        std::fprintf(stderr, "[mksm-hostthreads] process=%.1f%s\n", double(process - traceProcess) / span * 100.0,
+                                     line.c_str());
+                        traceStart = wall;
+                        traceProcess = process;
+                        traceCpu.clear();
+                    }
+                }
                 lastWall = wall;
                 lastProcess = process;
                 lastIdle = sysIdle;
@@ -366,6 +429,17 @@ namespace host_stats
             }).detach();
         });
 #endif
+    }
+
+    namespace
+    {
+        // MKSM_TRACE_HOST_THREADS starts the sampler at boot, without the panel
+        const bool g_traceThreadsStarted = [] {
+            const char *value = std::getenv("MKSM_TRACE_HOST_THREADS");
+            if (value && *value && *value != '0')
+                start();
+            return true;
+        }();
     }
 
     Snapshot latest()

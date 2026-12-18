@@ -78,3 +78,33 @@ recompiled game code, the VU0 programs and the EE's side of the hardware), which
 - Minimum: a dual-core with two threads per core or two fast cores (an i3 from 2016 plays at 40-58, the heaviest
   rooms at 40), 2 GB RAM, 512 MB of video memory with classic textures.
 - Below that (2010 dual cores) the game runs at half speed or less.
+
+## Where the time goes, and two more fixes
+
+The host profile (`MKSM_PROFILE=host`) on the i3 2016 profile showed every thread mostly waiting (the game thread 72 %,
+VIF1 97 %, GS 86 %): no one thread is the limit, the process as a whole runs out of its CPU budget and a frame
+that misses a vertical blank waits for the next. `MKSM_TRACE_HOST_THREADS=1` (new) gives each thread's share, in per
+cent of one processor thread, on this PC in Forest Map 9: the game thread 32-53, GS 23-27, VIF1 22-25, the window
+21-24 (in the menus too), the driver's threads 8-16, the IOP 3-6, and the frame panel's sampler 12; 130-170 in all,
+where the i3 2016 profile allows about 120.
+
+- The frame panel's sampler took a snapshot of every thread of the machine twice a second (and the GPU counters,
+  a wildcard query over every engine): now the handles are kept and the snapshot taken every 5 s, the GPU read every
+  2 s: 12 per cent of a thread down to 1-2. (The test runs show the panel; players do not.)
+- The window, with a frame cap above 60 (the test settings had `display.framerate = 240`), ended each frame in
+  raylib's busy wait on the timer, about 15 per cent of a thread: without spare processors it now sleeps until the
+  next frame's time (toolkit `43a8929`). With the default of 60 (one frame per vertical blank, waited on a
+  condition) the window thread takes 1-5 per cent.
+
+Measured after both (the PC locked):
+
+| Profile | Wu Shi Map 06 | Forest Map 9 |
+|---|---|---|
+| i3 2016, `framerate = 240`, panel | 54-60 | 45-53 |
+| i3 2016, `framerate = 60`, panel | 58-60 | 50-56 |
+| i3 2016, `framerate = 60`, no panel (a player's default) | 56-60 | 49-54 |
+| i3 2010, `framerate = 60`, no panel | 36-48 | 31-40 |
+
+The i3 2016 profile now uses 80-93 per cent of a thread in the Forest, under its 120: what is left is the chain
+of a frame (the game thread waits for VIF1, VIF1 for the GS) and the CPU rate cap's own throttling, which a real dual
+core does not have. The specifications above stand, the minimum now nearer 50-60.
