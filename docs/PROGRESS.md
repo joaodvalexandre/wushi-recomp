@@ -8,14 +8,6 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 <!-- progress:start -->
 **63% of the planned work done**: 32 of the 51 items of [QOL.md](QOL.md) (counted 2026-12-18; `python tools/progress.py` counts again).
 
-```mermaid
-xychart-beta
-    title "Items done per section (%)"
-    x-axis ["Graphics menu", "Frame rate", "Controls", "Game modes and content", "Audio and language", "Game versions", "Distribution"]
-    y-axis "Done (%)" 0 --> 100
-    bar [100, 67, 80, 71, 29, 0, 17]
-```
-
 | Section | Done | Progress |
 |---|---|---|
 | Graphics menu | 9 of 9 | `████████████████████` 100% |

@@ -49,14 +49,6 @@ def chart(rows, today):
         f"**{percent}% of the planned work done**: {done} of the {total} items of [QOL.md](QOL.md) "
         f"(counted {today}; `python tools/progress.py` counts again).",
         "",
-        "```mermaid",
-        "xychart-beta",
-        '    title "Items done per section (%)"',
-        "    x-axis [" + ", ".join(f'"{name}"' for name, _, _ in rows) + "]",
-        '    y-axis "Done (%)" 0 --> 100',
-        "    bar [" + ", ".join(str(round(100 * d / t)) for _, d, t in rows) + "]",
-        "```",
-        "",
         "| Section | Done | Progress |",
         "|---|---|---|",
     ]
