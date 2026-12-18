@@ -185,8 +185,9 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    resolution, renderer and window settings stay as chosen.
    Discord's Rich Presence (`discord.presence`, `MKSM_DISCORD=0` off, the launcher's "Discord Rich Presence" row): "In
    the menus", or the characters and the level ("Kung Lao", "Wu-Shi Academy"; "Liu Kang & Kung Lao", player one
-   first; "Scorpion 1 - 0 Sub-Zero", "Rooftops"; "Survival - Level 3"), in Story and Ko-op with what the player is doing:
-   a line of play, of a cutscene (or a movie) or of a finisher being performed from `config/discord_lines.json` (`cutscene`, `exploring`, `fatality`, `multality` and `brutality`, lists of
+   first; "Survival - Level 3"; Versus: the rounds "Scorpion 1 - 0 Sub-Zero", a finisher "Scorpion finishes Sub-Zero", then
+   "Scorpion wins!", over the game's matches won and the arena, "Wins 1 - 0 · Rooftops"), in Story and Ko-op with what the player is doing:
+   a line of play, of a cutscene (or a movie) or of a finisher being performed from `config/discord_lines.json` (`cutscene`, `exploring`, `fatality`, `multality`, `brutality`, and Versus' `versus_fatality` and `versus_brutality` with `{1}` and `{2}` for the fighters, lists of
    lines: `scripts/build.ps1` writes them into the build as `discord_lines.h`, the built-in `kCutsceneLines` and
    `kExploringLines` without it; "Exploring", "Fate unfolds", ...: a new one at each change, play's every 5 min; none
    on the loading screen), "Fighting Sub-Zero" while the game draws a boss bar,
@@ -283,7 +284,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    highlight, the presses); the test tool `PS2X_POINTER_SCRIPT=<seconds>:<u>:<v>[:left|right|up|down],...` moves a
    pointer of its own over the picture (u, v from 0 to 1) and leaves the real mouse alone (its presses need the host pad:
    not with `MKSM_HOST_PAD=0`).
-   The button prompts show icons of the controller in use (PlayStation, Xbox, or Nintendo's by the buttons' places: Cross is B) or the bound key's keycap (Julio Cacko's Input Prompts, CC0,
+   The button prompts show icons of the controller pressed last, on either player's port (PlayStation, Xbox, or Nintendo's by the buttons' places: Cross is B) or the bound key's keycap; the two-player character select (Ko-op, Versus, Survival's Ko-op; with one gamepad, that gamepad plays player 2 there) shows both players' buttons in its footer, "X/A Accept", one icon when both use the same kind (Julio Cacko's Input Prompts, CC0,
    `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large and normal fonts and the
    HUD's button pictures by the GS backend's texture overlays (both GPU renderers) (`PS2X_TEXTURE_OVERLAYS=1`, set by
    `z_settings.cpp`); `MKSM_PROMPT_ICONS=0` (and Classic mode) keeps the PS2 icons. `MKSM_TRACE_FONT=1` logs the prompt

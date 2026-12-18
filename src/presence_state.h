@@ -278,13 +278,31 @@ namespace mksm_presence
     inline constexpr const char *kBrutalityLines[] = {
         "Performing a brutality", "Tearing them apart", "Blow after blow", "Brutality!",
     };
+    // Versus (the user, 2026-12-17): a finisher between two fighters, {1} the one performing it, {2} the other
+    inline constexpr const char *kVersusFatalityLines[] = {
+        "{1} finishes {2}", "{1} shows {2} no mercy", "{2} falls to {1}'s fatality", "{1} delivers the final blow to {2}",
+        "Fatality! {1} over {2}",
+    };
+    inline constexpr const char *kVersusBrutalityLines[] = {
+        "{1} brutalizes {2}", "{1} tears {2} apart", "{2} takes {1}'s brutality", "Brutality! {1} over {2}",
+    };
     // the longest line kept (Discord's state line holds 128 bytes, the level and " - " come before it)
     constexpr size_t kMaxLineBytes = 80u;
 
     struct LineTables
     {
-        std::vector<std::string> cutscene, exploring, fatality, multality, brutality;
+        std::vector<std::string> cutscene, exploring, fatality, multality, brutality, versusFatality, versusBrutality;
     };
+
+    // A Versus line with its fighters: {1} the one performing the finisher, {2} the other
+    inline std::string versusLine(std::string line, const std::string &performer, const std::string &other)
+    {
+        for (const auto &[mark, name] : {std::pair<std::string, const std::string &>{"{1}", performer},
+                                         std::pair<std::string, const std::string &>{"{2}", other}})
+            for (size_t at = line.find(mark); at != std::string::npos; at = line.find(mark, at + name.size()))
+                line.replace(at, mark.size(), name);
+        return line;
+    }
 
     inline LineTables tableLines()
     {
@@ -294,6 +312,8 @@ namespace mksm_presence
         t.fatality.assign(std::begin(kFatalityLines), std::end(kFatalityLines));
         t.multality.assign(std::begin(kMultalityLines), std::end(kMultalityLines));
         t.brutality.assign(std::begin(kBrutalityLines), std::end(kBrutalityLines));
+        t.versusFatality.assign(std::begin(kVersusFatalityLines), std::end(kVersusFatalityLines));
+        t.versusBrutality.assign(std::begin(kVersusBrutalityLines), std::end(kVersusBrutalityLines));
         return t;
     }
 
@@ -334,6 +354,8 @@ namespace mksm_presence
             built.fatality = linesOf(mksm_presence_lines::kFatality, tables.fatality);
             built.multality = linesOf(mksm_presence_lines::kMultality, tables.multality);
             built.brutality = linesOf(mksm_presence_lines::kBrutality, tables.brutality);
+            built.versusFatality = linesOf(mksm_presence_lines::kVersusFatality, tables.versusFatality);
+            built.versusBrutality = linesOf(mksm_presence_lines::kVersusBrutality, tables.versusBrutality);
             return built;
         }();
 #else
@@ -353,6 +375,8 @@ namespace mksm_presence
             Fatality,
             Multality,
             Brutality,
+            VersusFatality, // Versus: a fatality (or a multality), with {1} and {2} for the fighters (versusLine)
+            VersusBrutality,
         };
 
         // the line for play, a cutscene or a fatality, at nowMs (milliseconds of any steady clock), from the tables
@@ -362,6 +386,8 @@ namespace mksm_presence
                                                     : kind == Fatality  ? tables.fatality
                                                     : kind == Multality ? tables.multality
                                                     : kind == Brutality ? tables.brutality
+                                                    : kind == VersusFatality  ? tables.versusFatality
+                                                    : kind == VersusBrutality ? tables.versusBrutality
                                                                         : tables.exploring;
             if (lines.empty())
                 return {};
@@ -387,7 +413,7 @@ namespace mksm_presence
     private:
         int m_kind = -1;
         uint64_t m_since = 0, m_seed = 0x9E3779B97F4A7C15ull;
-        size_t m_last[5] = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
+        size_t m_last[7] = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
     };
 
     struct State
@@ -397,14 +423,17 @@ namespace mksm_presence
         uint32_t room = 0;         // the room manager's map number
         Mode mode = Mode::Story;
         std::string hero1, hero2;  // the heroes' names (UTF-8), empty when unknown; hero2 only in two-player modes
-        int wins1 = -1, wins2 = -1; // Versus: the rounds each fighter won, -1 unknown
-        std::string activity;      // what the player does: the boss line (BossTracker), a cutscene's or play's line (ActivityLines); or empty
+        int wins1 = -1, wins2 = -1; // Versus: the matches each fighter won (the HUD's "1 WIN"), -1 unknown
+        int rounds1 = -1, rounds2 = -1; // Versus: the rounds each won in this match, -1 unknown
+        std::string winner;        // Versus: the match's winner once it is over (after the finishing move)
+        std::string activity;      // what the player does: the boss line (BossTracker), a cutscene's or play's line
+                                   // (ActivityLines), in Versus a finisher's line; or empty
 
         bool operator==(const State &o) const
         {
             return frontEnd == o.frontEnd && area == o.area && room == o.room && mode == o.mode && hero1 == o.hero1 &&
-                   hero2 == o.hero2 && wins1 == o.wins1 && wins2 == o.wins2 &&
-                   activity == o.activity;
+                   hero2 == o.hero2 && wins1 == o.wins1 && wins2 == o.wins2 && rounds1 == o.rounds1 &&
+                   rounds2 == o.rounds2 && winner == o.winner && activity == o.activity;
         }
         bool operator!=(const State &o) const { return !(*this == o); }
     };
@@ -435,14 +464,21 @@ namespace mksm_presence
             t.details = "In the menus";
             return t;
         }
-        // the place on the first line, the characters on the second (the user, 2026-12-17): player one first, then
-        // player two; Versus with the score, "Scorpion 1 - 0 Sub-Zero"
+        // the characters on the first line, the place on the second (the user, 2026-12-17): player one first, then
+        // player two; Versus (the user, 2026-12-17): the match on the first line, the rounds "Scorpion 1 - 0
+        // Sub-Zero", a finisher "Scorpion finishes Sub-Zero", the end "Scorpion wins!", and the matches
+        // won before the arena on the second, "Wins 1 - 0 · Rooftops"
         const bool twoHeroes = (s.mode == Mode::Koop || s.mode == Mode::Versus) && !s.hero2.empty();
+        const bool versus = twoHeroes && s.mode == Mode::Versus && !s.hero1.empty();
         std::string heroes = s.hero1;
         if (twoHeroes && s.hero1.empty())
             heroes = s.hero2;
-        else if (twoHeroes && s.mode == Mode::Versus && s.wins1 >= 0 && s.wins2 >= 0)
-            heroes = s.hero1 + " " + std::to_string(s.wins1) + " - " + std::to_string(s.wins2) + " " + s.hero2;
+        else if (versus && !s.winner.empty())
+            heroes = s.winner + " wins!";
+        else if (versus && !s.activity.empty())
+            heroes = s.activity; // a finisher's line with the fighters' names (versusLine)
+        else if (versus && s.rounds1 >= 0 && s.rounds2 >= 0)
+            heroes = s.hero1 + " " + std::to_string(s.rounds1) + " - " + std::to_string(s.rounds2) + " " + s.hero2;
         else if (twoHeroes)
             heroes = s.hero1 + (s.mode == Mode::Versus ? " vs " : " & ") + s.hero2;
         // Discord's lines: the application's name (its own), the characters, the level; no mode, no pause (the user)
@@ -451,8 +487,10 @@ namespace mksm_presence
         t.state = level > 0 ? "Survival - Level " + std::to_string(level) : s.area;
         if (t.state.empty())
             t.state = "Playing";
+        if (versus && s.wins1 >= 0 && s.wins2 >= 0)
+            t.state = "Wins " + std::to_string(s.wins1) + " - " + std::to_string(s.wins2) + " \xC2\xB7 " + t.state;
         // what the player is doing (the user): fighting or having defeated a boss, a cutscene, exploring
-        if (!s.activity.empty() && level == 0)
+        else if (!s.activity.empty() && level == 0)
             t.state += " - " + s.activity;
         t.smallImage = level > 0 ? "survival" : s.mode == Mode::Koop ? "koop" : s.mode == Mode::Story ? "story" : "versus";
         t.smallText = level > 0 ? "Survival" : modeName(s.mode);
@@ -466,7 +504,8 @@ namespace mksm_presence
         // What the room watcher reads from the game's memory.
         void setWatched(bool frontEnd, uint32_t room, const std::string &area, Mode mode, const std::string &hero1,
                         const std::string &hero2, int wins1 = -1, int wins2 = -1,
-                        const std::string &activity = std::string())
+                        const std::string &activity = std::string(), int rounds1 = -1, int rounds2 = -1,
+                        const std::string &winner = std::string())
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             State next = m_state;
@@ -479,6 +518,9 @@ namespace mksm_presence
             next.wins1 = wins1;
             next.wins2 = wins2;
             next.activity = activity;
+            next.rounds1 = rounds1;
+            next.rounds2 = rounds2;
+            next.winner = winner;
             set(next);
         }
 

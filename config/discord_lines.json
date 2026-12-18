@@ -3,6 +3,7 @@
     "The lines Discord's Rich Presence shows after the level, outside a boss fight (\"Wasteland - Exploring\").",
     "scripts/build.ps1 compiles this file into the game (discord_lines.h beside the override module): edit it and build.",
     "cutscene: while a cutscene or a movie plays; exploring: in play; fatality, multality, brutality: while the player performs one. A new line is picked each time one of them starts, and every 5 minutes of play.",
+    "versus_fatality, versus_brutality: in Versus, the first line while a fighter performs one (a multality uses versus_fatality): {1} is the fighter performing it, {2} the other.",
     "A line longer than 80 bytes is cut at its last space before; an empty list uses the tables in src/presence_state.h."
   ],
   "cutscene": [
@@ -42,5 +43,18 @@
     "Tearing them apart",
     "Blow after blow",
     "Brutality!"
+  ],
+  "versus_fatality": [
+    "{1} finishes {2}",
+    "{1} shows {2} no mercy",
+    "{2} falls to {1}'s fatality",
+    "{1} delivers the final blow to {2}",
+    "Fatality! {1} over {2}"
+  ],
+  "versus_brutality": [
+    "{1} brutalizes {2}",
+    "{1} tears {2} apart",
+    "{2} takes {1}'s brutality",
+    "Brutality! {1} over {2}"
   ]
 }

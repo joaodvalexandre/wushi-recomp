@@ -488,7 +488,8 @@ namespace
                  !classicOn());
         onOffRow("Discord Rich Presence", "discord.presence",
                  "While the Discord app runs on this PC, your Discord profile shows what you are playing: the menus, or "
-                 "the area, the heroes and the mode, and the time played. Nothing is sent anywhere else.");
+                 "the characters and the level, what is happening (a boss fight, a cutscene, a fatality), the Versus "
+                 "score, and the time played. Nothing is sent anywhere else.");
         ImGui::Spacing();
         heading("Enhancements");
         onOffRow("Cinematic Bars", "enhancements.cinematic_bars",

@@ -6995,9 +6995,13 @@ namespace
             hero1 = hero(0xCCu);
         if (recordValid && mode != 0u)
             hero2 = hero(0xD0u);
-        // Versus' score: the rounds won, in the record *0x4D8E1C (0x1DB120), +0x0C for the fighter whose player field
-        // (+0x68) is 1 and +0x10 for the other, as the HUD's win rings read them (0x18ECB8)
-        int wins1 = -1, wins2 = -1;
+        // Versus (the user, 2026-12-17): the rounds won in the record *0x4D8E1C (0x1DB120), +0x0C player one's and
+        // +0x10 player two's (the HUD's win rings, 0x18ECB8), its state +0x1C (4 a round, 5 its end, 8 the match won:
+        // the loser dizzy, the finisher's time, then 5 and 6 as it closes); the matches won, the HUD's "1 WIN", at
+        // 0x4A76F4 and 0x4A76F8 (the winner's count goes up, the loser's back to 0). Two rounds win the match: the
+        // winner named once its finishing time is over, until the next match's first round
+        int wins1 = -1, wins2 = -1, rounds1 = -1, rounds2 = -1;
+        uint32_t matchState = 0u;
         if (mode == 2u)
         {
             const uint32_t rounds = readU32(rdram, 0x004D8E1Cu);
@@ -7005,17 +7009,29 @@ namespace
             {
                 const uint32_t a = readU32(rdram, rounds + 0x0Cu), b = readU32(rdram, rounds + 0x10u);
                 if (a < 10u && b < 10u)
-                    wins1 = static_cast<int>(a), wins2 = static_cast<int>(b);
+                    rounds1 = static_cast<int>(a), rounds2 = static_cast<int>(b);
+                matchState = readU32(rdram, rounds + 0x1Cu);
             }
+            const uint32_t m1 = readU32(rdram, 0x004A76F4u), m2 = readU32(rdram, 0x004A76F8u);
+            if (m1 < 1000u && m2 < 1000u)
+                wins1 = static_cast<int>(m1), wins2 = static_cast<int>(m2);
         }
+        static std::string versusWinner;
+        if (mode != 2u || frontEnd || (rounds1 >= 0 && rounds1 < 2 && rounds2 < 2 && matchState >= 1u && matchState <= 4u))
+            versusWinner.clear();
+        else if (versusWinner.empty() && matchState != 8u && (rounds1 >= 2 || rounds2 >= 2) && rounds1 != rounds2)
+            versusWinner = rounds1 > rounds2 ? hero1 : hero2;
         // what the player is doing, in Story and Ko-op play: the boss line, else a cutscene's line (ActivityLines: the cinematic bars up:
         // their slide callback 0x323398 writes 0x51AE9C = 1 while the bar sprite is shown, +0x70 0, and 0 once slid
         // out and hidden; or a movie playing, its player's step in the last half second), else a line of play
         static mksm_presence::BossTracker bosses;
         static const bool traceBoss = std::getenv("MKSM_TRACE_DISCORD") != nullptr;
         std::string activity;
-        if (mode <= 1u && !frontEnd && !loading && !loadingScreen)
+        if (mode <= 2u && !frontEnd && !loading && !loadingScreen)
         {
+            // Versus (the user, 2026-12-17): the finishers' lines, the rounds and the match's winner; no boss, play or
+            // cutscene line
+            const bool versus = mode == 2u;
             // the player alive: health above 0 and not at "finish him" (a boss's finishing scene of the player, before
             // the Game Over, is a cutscene with the player's health 1)
             BossRecord player;
@@ -7036,11 +7052,14 @@ namespace
                 bosses.roomChanged();
                 fightRoom = map;
             }
-            std::vector<std::string> present;
-            const std::vector<std::string> fighting = bossesFighting(rdram, cutscene, traceBoss, present);
-            activity = bosses.update(area, fighting, cutscene,
-                                     readU32(rdram, kInBossBattle) != 0u, playerAlive,
-                                     static_cast<uint64_t>(menuClockMs()), present);
+            if (!versus)
+            {
+                std::vector<std::string> present;
+                const std::vector<std::string> fighting = bossesFighting(rdram, cutscene, traceBoss, present);
+                activity = bosses.update(area, fighting, cutscene,
+                                         readU32(rdram, kInBossBattle) != 0u, playerAlive,
+                                         static_cast<uint64_t>(menuClockMs()), present);
+            }
             // a fatality (a multality, a brutality) being performed: the finisher's phase word 0x4AD7F4, 1 the
             // buttons' window (0x1271D0), 2 the finisher in play, 3 the cinematic one (it raises the cutscene's
             // signals too), 5 a boss's; 0 when none, set back by 0x122030 once it ended. Its line wins over the
@@ -7127,12 +7146,21 @@ namespace
             }
             // the finisher's own list by its kind (1 fatality, 2 multality, 3 brutality), set when it starts (in the
             // buttons' window the word still holds the last one's: that window keeps the line before it)
-            if (finisherHeld)
+            // Versus: its own lists, with the fighters' names, the one who won the rounds performing it
+            if (finisherHeld && versus)
+                activity = mksm_presence::versusLine(
+                    lines.line(finisherKind == 3u ? mksm_presence::ActivityLines::VersusBrutality
+                                                  : mksm_presence::ActivityLines::VersusFatality,
+                               static_cast<uint64_t>(menuClockMs())),
+                    rounds2 > rounds1 ? hero2 : hero1, rounds2 > rounds1 ? hero1 : hero2);
+            else if (finisherHeld)
                 activity = lines.line(finisherKind == 3u   ? mksm_presence::ActivityLines::Brutality
                                       : finisherKind == 2u ? mksm_presence::ActivityLines::Multality
                                                            : mksm_presence::ActivityLines::Fatality,
                                       static_cast<uint64_t>(menuClockMs()));
             // the player down, before the boss's finishing scene raises its flag: the level alone, no play line
+            else if (versus)
+                ; // the rounds and the winner on the first line
             else if (activity.empty() && !(bosses.down() && !cutscene))
                 activity = lines.line(cutscene || menuClockMs() - g_movieStepAt.load() <= 500,
                                       static_cast<uint64_t>(menuClockMs()));
@@ -7147,8 +7175,23 @@ namespace
         }
         mksm_presence::store().setWatched(frontEnd || !seenFrontEnd || loading, map, area,
                                           mode <= 3u ? static_cast<mksm_presence::Mode>(mode) : mksm_presence::Mode::Story,
-                                          hero1, hero2, wins1, wins2, activity);
+                                          hero1, hero2, wins1, wins2, activity, rounds1, rounds2, versusWinner);
     }
+
+    // The two-player character select (Ko-op, Versus, Survival's Ko-op: the main menu's row 0x5CA5AC not 0 when its
+    // footer 0x13AFA0 is drawn): two players there (the pads) and both players' prompts in its footer
+    GuestHook g_selectFooterHook{0x0013AFA0u, 0x0013B178u, 0x27BDFF70u, "character select footer", nullptr, 0u};
+    std::atomic<bool> g_inSelectFooter{false};
+    std::atomic<int64_t> g_selectFooterAt{-1000000};
+    void selectFooterBefore(uint8_t *rdram, R5900Context *)
+    {
+        if (readU32(rdram, 0x005CA5ACu) != 0u)
+        {
+            g_selectFooterAt = menuClockMs();
+            g_inSelectFooter = true;
+        }
+    }
+    void selectFooterAfter(uint8_t *, R5900Context *) { g_inSelectFooter = false; }
 
     void roomTraceLoop(PS2Runtime *runtime, bool log)
     {
@@ -7156,6 +7199,7 @@ namespace
         const auto start = std::chrono::steady_clock::now();
         uint32_t last = 0xFFFFFFFFu;
         uint32_t lastMode = 0xFFFFFFFFu;
+        int lastMultiplayer = -1;
         while (true)
         {
             const uint8_t *rdram = runtime->memory().getRDRAM();
@@ -7166,10 +7210,17 @@ namespace
             if (mode != lastMode)
             {
                 lastMode = mode;
-                PSPadBackend::setMultiplayer(mode == 1u || mode == 2u);
                 if (log)
                     std::fprintf(stderr, "[mksm-room] game mode %u (%s)\n", mode,
                                  mode == 1u ? "Ko-op" : mode == 2u ? "Versus" : "one player");
+            }
+            // two players in Ko-op and Versus, and on their character select (its footer drawn in the last half second:
+            // with one gamepad, the gamepad picks player 2's fighter there)
+            const int multiplayer = mode == 1u || mode == 2u || menuClockMs() - g_selectFooterAt.load() < 500 ? 1 : 0;
+            if (multiplayer != lastMultiplayer)
+            {
+                lastMultiplayer = multiplayer;
+                PSPadBackend::setMultiplayer(multiplayer != 0);
             }
             if (map != last)
             {
@@ -7389,6 +7440,7 @@ namespace
     GuestHook g_textGetHook{0x001E7158u, 0x001E71B8u, 0x3C03004Du, "the game text fetch", nullptr, 0u};
     enum class PromptStyle { PlayStation, Xbox, Keyboard, Nintendo };
     int g_promptSetting = -1; // -1 auto, else a PromptStyle
+    bool g_promptIcons = false; // the prompt icons painted (MKSM_PROMPT_ICONS)
     constexpr uint32_t kPromptSlots = 128u, kPromptSlotSize = 224u;
     uint32_t g_promptBuffer = 0;
     struct PromptSlot
@@ -7402,15 +7454,15 @@ namespace
     PS2PadBindings::Map g_promptPlay, g_promptMenu;
     constexpr const char *kPromptChars = "=|*~@$#^`]";
 
-    PromptStyle promptStyle()
+    PromptStyle styleOf(PSPadBackend::InputDevice device, const std::string &gamepadName)
     {
         if (g_promptSetting >= 0)
             return static_cast<PromptStyle>(g_promptSetting);
-        switch (PSPadBackend::lastInputDevice())
+        switch (device)
         {
         case PSPadBackend::InputDevice::Gamepad:
         {
-            std::string name = PSPadBackend::lastGamepadName();
+            std::string name = gamepadName;
             for (char &c : name)
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             // a Nintendo pad: its face buttons by position (the game's Cross is the bottom one, B on it)
@@ -7425,6 +7477,45 @@ namespace
         default:
             return PromptStyle::Keyboard; // also before the first press
         }
+    }
+
+    PromptStyle promptStyle()
+    {
+        return styleOf(PSPadBackend::lastInputDevice(), PSPadBackend::lastGamepadName());
+    }
+
+    // The two-player character select's footer (0x13AFA0: Ko-op, Versus and Survival's Ko-op, the main menu's row
+    // 0x5CA5AC not 0) shows both players' buttons, "X/A Accept" (the user, 2026-12-17): player one's in the prompt
+    // character's own cell, player two's in the cell of a character the footer does not use, of the same size (L1,
+    // R1, L2: '@', '$', '#'), the footer's glyph texts written "=/@" and moved left by the second icon's width so the
+    // label keeps its place. Both players on the same kind of controller: one icon, as before.
+    GuestHook g_textDrawHook{0x002F5188u, 0x002F53A0u, 0x27BDFFA0u, "text draw", nullptr, 0u};
+    constexpr const char *kDualFrom = "=|~", *kDualTo = "@$#";
+    // player two's prompt style while the two-player footer is drawn and differs from player one's, else -1
+    int dualStyle(PromptStyle first)
+    {
+        if (!g_promptIcons || g_promptSetting >= 0 || menuClockMs() - g_selectFooterAt.load() > 300)
+            return -1;
+        const PSPadBackend::InputDevice device = PSPadBackend::portInputDevice(1);
+        if (device == PSPadBackend::InputDevice::None)
+            return -1;
+        const PromptStyle second = styleOf(device, PSPadBackend::portGamepadName(1));
+        return second == first ? -1 : static_cast<int>(second);
+    }
+    // player one's style there: what port 0 pressed last
+    PromptStyle footerStyle()
+    {
+        return styleOf(PSPadBackend::portInputDevice(0), PSPadBackend::portGamepadName(0));
+    }
+    // a glyph text of the footer with the second icon: moved left by its width and the slash's (a0 the x, t0 the text)
+    void textDrawBefore(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (!g_inSelectFooter.load())
+            return;
+        const uint32_t text = getRegU32(ctx, 8) & 0x1FFFFFFFu;
+        if (text == 0u || text + 4u >= PS2_RAM_SIZE || rdram[text + 1] != '/')
+            return;
+        ctx->r[4] = _mm_set_epi64x(0, static_cast<int64_t>(static_cast<int32_t>(getRegU32(ctx, 4))) - 30);
     }
 
     std::string promptKeyName(int code)
@@ -7508,7 +7599,6 @@ namespace
     constexpr AtlasCell kHudAtlasCells[] = {{'~', 0.2236f, 0.4502f, 0.3467f, 0.5732f}, {'*', 0.3486f, 0.4502f, 0.4717f, 0.5732f},
                                             {'=', 0.2236f, 0.5752f, 0.3467f, 0.6982f}, {'|', 0.3486f, 0.5752f, 0.4717f, 0.6982f},
                                             {'@', 0.5947f, 0.8994f, 0.7998f, 0.9951f}};
-    bool g_promptIcons = false;
     std::filesystem::path g_promptIconDir;
     uint32_t g_promptIconKey = 0xFFFFFFFFu;
     struct IconPicture
@@ -7647,11 +7737,12 @@ namespace
     }
 
     // The icons of the style in use registered (again when the style or, on the keyboard, the menu state changes)
-    void registerPromptIcons(const uint8_t *rdram, PromptStyle style, bool menu)
+    void registerPromptIcons(const uint8_t *rdram, PromptStyle style, bool menu, int second = -1)
     {
         if (!g_promptIcons)
             return;
-        const uint32_t key = static_cast<uint32_t>(style) | (menu && style == PromptStyle::Keyboard ? 0x10u : 0u);
+        const uint32_t key = static_cast<uint32_t>(style) | (menu && style == PromptStyle::Keyboard ? 0x10u : 0u) |
+                             static_cast<uint32_t>(second + 1) << 8;
         if (key == g_promptIconKey || rdram[0x0052D910u + '='] == 0u) // the fonts not loaded yet
             return;
         g_promptIconKey = key;
@@ -7662,7 +7753,9 @@ namespace
             {
                 for (const char c : std::string(kPromptChars))
                 {
-                    const std::string file = promptIconFile(c, style, menu);
+                    const char *dual = second >= 0 ? std::strchr(kDualTo, c) : nullptr;
+                    const std::string file = dual ? promptIconFile(kDualFrom[dual - kDualTo], static_cast<PromptStyle>(second), true)
+                                                  : promptIconFile(c, style, menu);
                     const uint32_t glyph = rdram[page.map + static_cast<uint8_t>(c)];
                     if (file.empty() || glyph == 0u)
                         continue;
@@ -7687,7 +7780,17 @@ namespace
         }
     }
 
-    void textGetBefore(uint8_t *, R5900Context *) {}
+    // MKSM_TRACE_PROMPT_TEXT=1: each game text fetched once per caller, with its id and the caller ([mksm-prompts])
+    void textGetBefore(uint8_t *, R5900Context *ctx)
+    {
+        static const bool trace = std::getenv("MKSM_TRACE_PROMPT_TEXT") != nullptr;
+        if (!trace)
+            return;
+        static std::set<uint64_t> seen;
+        const uint32_t id = getRegU32(ctx, 4), from = getRegU32(ctx, 31);
+        if (seen.insert((uint64_t(id) << 32) | from).second)
+            std::fprintf(stderr, "[mksm-prompts] text 0x%X from 0x%X\n", id, from);
+    }
 
     // MKSM_TRACE_FONT=1: once, the glyph cell of each prompt character in the normal and large fonts ([mksm-font]:
     // the character, the glyph index from the maps 0x52D810 / 0x52D910, its rectangle at font + 0x6EFC, u0,v0-u1,v1 normalized)
@@ -7726,9 +7829,15 @@ namespace
     void textGetAfter(uint8_t *rdram, R5900Context *ctx)
     {
         traceFontCells(rdram);
-        const PromptStyle style = promptStyle();
-        registerPromptIcons(rdram, style, style == PromptStyle::Keyboard && menuOpen());
-        if (style == PromptStyle::PlayStation || g_promptBuffer == 0u)
+        int second = -1;
+        PromptStyle style = promptStyle();
+        if (menuClockMs() - g_selectFooterAt.load() <= 300)
+        {
+            style = footerStyle();
+            second = dualStyle(style);
+        }
+        registerPromptIcons(rdram, style, style == PromptStyle::Keyboard && menuOpen(), second);
+        if ((style == PromptStyle::PlayStation && second < 0) || g_promptBuffer == 0u)
             return;
         const uint32_t source = getRegU32(ctx, 2) & 0x1FFFFFFFu;
         if (source == 0u || source >= PS2_RAM_SIZE)
@@ -7738,7 +7847,9 @@ namespace
         if (std::strpbrk(std::string(text, length).c_str(), kPromptChars) == nullptr)
             return;
         const bool menu = style == PromptStyle::Keyboard && menuOpen();
-        const uint32_t key = static_cast<uint32_t>(style) | (menu ? 0x10u : 0u);
+        // the footer's glyph texts (a prompt character alone) get the second player's icon
+        const bool dual = second >= 0 && g_inSelectFooter.load() && length == 1u && std::strchr(kDualFrom, text[0]) != nullptr;
+        const uint32_t key = static_cast<uint32_t>(style) | (menu ? 0x10u : 0u) | (dual ? static_cast<uint32_t>(second + 1) << 8 : 0u);
         uint32_t slot;
         if (const auto it = g_promptSlotOf.find(source); it != g_promptSlotOf.end())
             slot = it->second;
@@ -7762,6 +7873,8 @@ namespace
                 const std::string with = promptIconFile(text[i], style, menu).empty() ? promptFor(text[i], style, menu) : std::string();
                 out += with.empty() ? std::string(1, text[i]) : with;
             }
+            if (dual)
+                out = std::string(1, text[0]) + "/" + kDualTo[std::strchr(kDualFrom, text[0]) - kDualFrom];
             if (out.size() + 1u > kPromptSlotSize)
                 return; // too long for a slot: the icons stay
             std::memcpy(rdram + address, out.c_str(), out.size() + 1u);
@@ -7804,6 +7917,8 @@ namespace
         g_promptSlots.assign(kPromptSlots, PromptSlot{});
         if (installGuestHook(runtime, g_textGetHook, textGetBefore, textGetAfter))
             std::fprintf(stderr, "[mksm] button prompts: %s\n", choice.empty() ? "auto" : choice.c_str());
+        if (g_promptIcons && g_promptSetting < 0)
+            installGuestHook(runtime, g_textDrawHook, textDrawBefore, nullptr);
     }
 
     void installMenuControls(PS2Runtime &runtime)
@@ -9712,6 +9827,7 @@ namespace
         installMenuControls(runtime);
         installSaveBackdrop(runtime);
         installButtonPrompts(runtime);
+        installGuestHook(runtime, g_selectFooterHook, selectFooterBefore, selectFooterAfter);
         installUnlockAll(runtime);
         installProgressive(runtime);
         hookmod::install(runtime); // the hook menu (MKSM_HOOK=1), inspired by MKSMHook

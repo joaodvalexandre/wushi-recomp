@@ -94,14 +94,34 @@ int main()
     // Ko-op: player one first
     EQ(presenceText(play("Goro's Lair", Mode::Koop, "Liu Kang", "Kung Lao")).details, "Liu Kang & Kung Lao");
     EQ(presenceText(play("Goro's Lair", Mode::Koop, "", "Kung Lao")).details, "Kung Lao");
-    // Versus: the score, when known
+    // Versus (the user, 2026-12-17): the rounds on the first line, a finisher between the names, the winner, and
+    // the matches won before the arena on the second
     {
         State v = play("Rooftops", Mode::Versus, "Scorpion", "Sub-Zero");
         EQ(presenceText(v).details, "Scorpion vs Sub-Zero");
         EQ(presenceText(v).state, "Rooftops");
+        v.rounds1 = 0;
+        v.rounds2 = 0;
+        EQ(presenceText(v).details, "Scorpion 0 - 0 Sub-Zero");
+        v.rounds1 = 2;
+        EQ(presenceText(v).details, "Scorpion 2 - 0 Sub-Zero");
         v.wins1 = 1;
         v.wins2 = 0;
-        EQ(presenceText(v).details, "Scorpion 1 - 0 Sub-Zero");
+        EQ(presenceText(v).state, "Wins 1 - 0 \xC2\xB7 Rooftops");
+        v.activity = versusLine("{1} finishes {2}", "Scorpion", "Sub-Zero");
+        EQ(presenceText(v).details, "Scorpion finishes Sub-Zero");
+        EQ(versusLine("{2} falls to {1}'s fatality, {1}!", "Scorpion", "Sub-Zero"),
+           "Sub-Zero falls to Scorpion's fatality, Scorpion!");
+        EQ(versusLine("No names", "Scorpion", "Sub-Zero"), "No names");
+        EQ(versusLine("{1} and {1}", "{1}", "x"), "{1} and {1}");
+        {
+            ActivityLines vs;
+            const std::string line = vs.line(ActivityLines::VersusBrutality, 1000u, tableLines());
+            CHECK(line.find("{1}") != std::string::npos);
+        }
+        EQ(presenceText(v).state, "Wins 1 - 0 \xC2\xB7 Rooftops");
+        v.winner = "Scorpion";
+        EQ(presenceText(v).details, "Scorpion wins!");
         EQ(presenceText(play("Rooftops", Mode::Practice, "Scorpion", "Sub-Zero")).details, "Scorpion");
     }
     // no names, no map
@@ -302,10 +322,11 @@ int main()
         CHECK(store.version() == 1u);
         store.setWatched(false, 6u, "Wu-Shi Academy", Mode::Story, "Kung Lao", "");
         CHECK(store.version() == 1u);
-        store.setWatched(false, 180u, "Rooftops", Mode::Versus, "Scorpion", "Sub-Zero", 1, 0);
+        store.setWatched(false, 180u, "Rooftops", Mode::Versus, "Scorpion", "Sub-Zero", 1, 0, "", 2, 1, "Scorpion");
         CHECK(store.version() == 2u);
         const State s = store.get();
-        CHECK(s.wins1 == 1 && s.wins2 == 0);
+        CHECK(s.wins1 == 1 && s.wins2 == 0 && s.rounds1 == 2 && s.rounds2 == 1);
+        EQ(s.winner, "Scorpion");
         EQ(s.area, "Rooftops");
         store.setWatched(true, 6u, "Wu-Shi Academy", Mode::Story, "Kung Lao", "");
         CHECK(store.version() == 3u);

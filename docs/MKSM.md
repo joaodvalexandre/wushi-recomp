@@ -4706,3 +4706,30 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   at 10 and then empty, about 1 s before the stance's moves (`0x19E`, `0x19F`, `0x1BB`) came back. A bug of the
   first try: a trace block put between the phase's `if` and the release's `else if` took the release, and the line
   stuck while traced.
+- **Versus on Discord and the two players' prompts** (2026-12-17/18, the user's runs with an Xbox and a PS5 pad).
+  The match record `*0x4D8E1C` (`0x1DB120`): `+0x0C` player one's rounds, `+0x10` player two's (the user played
+  player two and won: 0 - 1, 0 - 2), `+0x04` 3 (best of three), `+0x1C` the match state (4 a round, 5 its end, 8 the
+  match won: the loser dizzy and the finisher's time, then 5 and 6 as it closes). The matches won, the HUD's "1 WIN",
+  are `0x4A76F4` and `0x4A76F8` (drawn by the function at `pseudo_0010` line 2807, text `0x182`/`0x183`): the winner's
+  goes up and the loser's back to 0 (a streak), about 5 s after the finishing time, kept across the menus. Discord:
+  "Scorpion 1 - 0 Sub-Zero" (rounds), "Scorpion 2 - 0 Sub-Zero" while the loser is dizzy, a line of
+  `versus_fatality` / `versus_brutality` with `{1}` the round leader and `{2}` the other ("Kung Lao finishes
+  Sub-Zero"), "Scorpion wins!" once the state leaves 8, until the next match's first round; the second line "Wins
+  2 - 0 · Rooftops". Seen in the user's run: 0 - 0, 1 - 0, 2 - 0, the fatality, "Kung Lao wins!", then "Wins 2 - 0".
+  Prompts: the toolkit (`b06798a`, `5af1946`) lets every port set the prompts' device (player two's fatality and
+  pause show its pad) and keeps each port's own (`portInputDevice`). The character select's footer `0x13AFA0`
+  (also the Level Select's) draws each glyph text (`0x5B3`, `0x5B4`, `0x5B2`) and its label at fixed places; with the
+  row `0x5CA5AC` not 0 and the players on different kinds of controller, the glyph texts become "=/@", "|/$",
+  "~/#" (player two's Cross, Circle and Triangle painted in the L1, R1 and L2 cells, the same size) and move 30 left
+  (a hook on the text draw `0x2F5188`, t0 the text). Seen: "Y/△ Cancel", "B/○ Random", "A/× Accept". The select
+  footer drawn in the last 0.5 s also makes the pads two-player (one gamepad plays player 2 there, as in the match).
+  `MKSM_TRACE_PROMPT_TEXT=1` logs each game text fetched (`0x1E7158`) once per caller, with its id (`[mksm-prompts]
+  text 0x5B3 from 0x13AFFC`): how the footer was found.
+- **A freeze at a Versus KO by Sub-Zero's slide** (2026-12-18, the user's run, not reproduced yet): as the slide
+  took player one's health to -6, `[guest-branch:missing-target] ... target=0x33c0 ... ra=0x33c0 sp=0x1fffb50`,
+  the trace ending `0x1f6f68 -> 0x2ef228 -> 0x305f68 -> 0x207c20 (atan2f) ... -> 0x305f68`. `0x2EF228` (the angle
+  from fighter a0 to fighter a1, records of `0x33C0` bytes at `0x5E3A80`) saves ra at `sp+0x10` and computes
+  `(a0 + 1) * 0x33C0` (0x33C0 for player one); it returned to 0x33C0, so the saved ra read back was that value: the
+  slot written over during the call, or sp off when the epilogue ran (its `lq` restores read s1 = 0x301F74). Its
+  generated code matches the ELF (the EE's three-operand `mult` writes rd). Next: a guard on `0x2EF228` that logs
+  and repairs a changed return address, and a reproduction (Versus, Sub-Zero's slide ending a round).
