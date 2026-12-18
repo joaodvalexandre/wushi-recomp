@@ -110,6 +110,11 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   draws once per vertical blank of the game, with vertical sync and no frame cap (`patches/0080`; `MKSM_PACING=timer`
   keeps raylib's 60 Hz timer). Smooth on a variable-refresh (FreeSync, G-Sync) or 120 Hz monitor; on a fixed 144 Hz
   one frames last two or three refreshes, without tearing.
+- [ ] **Stress tests for older hardware** (the user, 2026-12-18) - new. Run the game under load to find what older
+  PCs need: the heaviest rooms and fights (Forest Map 9, crowds of enemies, Ko-op, Versus, the bosses), the loads, the HD
+  pack on and off, both renderers, with the CPU limited (fewer cores, affinity, a lower clock) and a weaker GPU
+  setting; record the frame panel's numbers (`MKSM_FRAME_INFO=1`, the threads' CPU) and the sound's holds, and from
+  them the minimum and recommended specifications and the settings that help most.
 
 ## 3. Controls
 
@@ -169,6 +174,15 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 - [x] ~~**Local Ko-op with two controllers, or keyboard and mouse plus a controller**~~ - done (2026-12-13,
   `patches/0112`): player 2 on the second gamepad, or on the first when it is the only one, player 1 on the keyboard
   (`controls.player2 = auto | pad2 | pad1`).
+- [ ] **The controller-disconnected box, finished** (the user, 2026-12-18) - in progress. Player 1's gamepad lost
+  in one-player play already pauses with the game's own box (system message 1/2, reworded; the toolkit's
+  `Player1Pad`, `docs/MKSM.md`). Still to do: the paused scene behind the box (as the save box, the world steps after
+  its frame renderer call), the box's button icon rotating, always in this order: the keyboard's key, Xbox,
+  PlayStation, Nintendo (the south button: A, ×, B), each about 6 s (the user: 5 to 10 s), a game sound when the box appears, and a random one of Shao
+  Kahn's taunts with it (the research: `docs/research/2026-12-18-pad-disconnect-box.md`).
+- [ ] **Test Your Might's button** (the user, 2026-12-18) - new. Its prompt still shows the PS2 button picture: paint
+  the icon of the controller in use over it, as the other prompts (find its texture and cell with `MKSM_TRACE_FONT` or
+  `PS2X_HD_TRACE=2`, then a texture overlay as `registerPromptIcons` does).
 
 ## 4. Game modes and content
 

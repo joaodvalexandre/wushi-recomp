@@ -450,8 +450,8 @@ namespace
     };
 
     constexpr TextReplacement kSystemTextReplacements[] = {
-        {1, "The DUALSHOCK", "Controller %d has been disconnected. Reconnect it and press = to continue with the game."},
-        {2, "The analog controller (DUALSHOCK", "Controller %d has been disconnected. Reconnect it and press = to continue with the game."},
+        {1, "The DUALSHOCK", "Controller %d has been disconnected. Connect controller back, or assign a new one, and press = to continue."},
+        {2, "The analog controller (DUALSHOCK", "Controller %d has been disconnected. Connect controller back, or assign a new one, and press = to continue."},
         {5, "The DUALSHOCK", "No controller detected. Please connect a controller and press = to continue."},
         {6, "The analog controller (DUALSHOCK", "No controller detected. Please connect a controller and press = to continue."},
         {7, "memory card (PS2) in MEMORY CARD slot %d is unformatted.", "Save data storage is not set up. Do you want to set it up?"},
@@ -4278,25 +4278,25 @@ namespace
     constexpr uint32_t kSolidShape = 0x0022FF50u;
     bool g_saveDarkenLogged = false;
 
-    void drawSaveBackdrop(uint8_t *rdram, R5900Context *ctx)
+    // a solid rectangle (frame pixels; colour r, g, b, a in the low to high bytes, a 0x80 opaque) drawn as the clips
+    // draw their solid backgrounds (0x22FF50), at the nearest depth
+    void drawSolidRect(uint8_t *rdram, R5900Context *ctx, int32_t left, int32_t top, int32_t right, int32_t bottom,
+                       uint32_t rgba)
     {
-        if (g_cardWriting.load() <= 0 || !g_displayRuntime)
-            return;
-        // the shape's points (int x, y in 1/20 pixel, two triangles over the whole screen) and its colour (r, g, b,
-        // a), below the stack: out of the drawing's own frames
+        // the shape's points (int x, y in 1/20 pixel, two triangles) and its colour, below the stack: out of the
+        // drawing's own frames
         const uint32_t points = ((getRegU32(ctx, 29) - 0x800u) & ~0xFu) & 0x1FFFFFFFu;
         const uint32_t colour = points + 0x40u;
         if (points < 0x00100000u || colour + 4u > PS2_RAM_SIZE)
             return;
-        const int32_t width = static_cast<int32_t>(readU32(rdram, kScreenWidthAddress));
-        const int32_t x0 = -40 * 20, x1 = ((width > 0 ? width : 640) + 40) * 20, y0 = -80 * 20, y1 = 560 * 20;
+        const int32_t x0 = left * 20, x1 = right * 20, y0 = top * 20, y1 = bottom * 20;
         const int32_t corners[6][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y0}, {x1, y1}, {x0, y1}};
         for (uint32_t i = 0; i < 6u; ++i)
         {
             writeU32(rdram, points + i * 8u, static_cast<uint32_t>(corners[i][0]));
             writeU32(rdram, points + i * 8u + 4u, static_cast<uint32_t>(corners[i][1]));
         }
-        writeU32(rdram, colour, 0x40000000u); // black, a = 0x40: half, as dark as the overwrite question's scene
+        writeU32(rdram, colour, rgba);
         // the clips' 2D state: the matrix (6 floats at 0x4F45D0) and the colour factors (multiply, add per channel,
         // 8 floats after it), kept and set to none around the shape
         constexpr uint32_t kShapeState = 0x004F45D0u, kShapeStateWords = 14u;
@@ -4314,6 +4314,15 @@ namespace
         callGameFunctionF(rdram, ctx, g_displayRuntime, kSolidShape, {points, colour, 2u, 0x00FFFFFFu});
         for (uint32_t i = 0; i < kShapeStateWords; ++i)
             writeU32(rdram, kShapeState + i * 4u, saved[i]);
+    }
+
+    void drawSaveBackdrop(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (g_cardWriting.load() <= 0 || !g_displayRuntime)
+            return;
+        // black, a = 0x40: half, as dark as the overwrite question's scene
+        const int32_t width = static_cast<int32_t>(readU32(rdram, kScreenWidthAddress));
+        drawSolidRect(rdram, ctx, -40, -80, (width > 0 ? width : 640) + 40, 560, 0x40000000u);
         if (!g_saveDarkenLogged)
         {
             g_saveDarkenLogged = true;
@@ -6883,6 +6892,37 @@ namespace
         }
     }
 
+    // A freeze at a Versus KO by Sub-Zero's slide (2026-12-18, docs/MKSM.md): 0x2EF228 (the angle from one fighter
+    // to another) returned to 0x33C0, the stride of the character records it had just computed, its saved return
+    // address (sp + 0x10) read back changed. The guard keeps the return address and sp it was called with; a return
+    // outside the game's code goes back there, with a [mksm-guard] line (the slot's value, sp before and after), so
+    // the game goes on and the next run tells more. MKSM_FIGHTER_ANGLE_GUARD=0 leaves the function alone.
+    GuestHook g_fighterAngleHook{0x002EF228u, 0x002EF4D0u, 0x27BDFF70u, "fighter angle", nullptr, 0u};
+    void fighterAngleWrapper(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const uint32_t ra = getRegU32(ctx, 31), sp = getRegU32(ctx, 29);
+        const uint32_t a0 = getRegU32(ctx, 4), a1 = getRegU32(ctx, 5);
+        g_fighterAngleHook.original(rdram, ctx, runtime);
+        const uint32_t pc = static_cast<uint32_t>(ctx->pc);
+        if (pc == ra || (pc >= 0x00100000u && pc < 0x01000000u))
+            return; // its return, or a thread switch inside it (resumed later)
+        const uint32_t slot = sp >= 0x90u && sp - 0x90u + 0x18u < PS2_RAM_SIZE ? readU32(rdram, sp - 0x90u + 0x10u) : 0u;
+        std::fprintf(stderr,
+                     "[mksm-guard] fighter angle (a0 %u, a1 %u) returned to 0x%X instead of 0x%X: ra slot 0x%X, sp 0x%X "
+                     "then 0x%X; repaired\n",
+                     a0, a1, pc, ra, slot, sp, getRegU32(ctx, 29));
+        ctx->r[29] = _mm_set_epi64x(0, static_cast<int64_t>(static_cast<int32_t>(sp)));
+        ctx->r[31] = _mm_set_epi64x(0, static_cast<int64_t>(static_cast<int32_t>(ra)));
+        ctx->pc = ra;
+    }
+    void installFighterAngleGuard(PS2Runtime &runtime)
+    {
+        const char *off = std::getenv("MKSM_FIGHTER_ANGLE_GUARD");
+        if (off && std::strcmp(off, "0") == 0)
+            return;
+        installGuestHook(runtime, g_fighterAngleHook, fighterAngleWrapper);
+    }
+
     void installFatalityLevelLimit(PS2Runtime &runtime)
     {
         g_originalFatalityLevelSet = runtime.lookupFunction(kFatalityLevelSetter);
@@ -6995,6 +7035,12 @@ namespace
             hero1 = hero(0xCCu);
         if (recordValid && mode != 0u)
             hero2 = hero(0xD0u);
+        // a Versus mirror match: the players named apart, "Sub-Zero (P1) 1 - 0 Sub-Zero (P2)" (the user, 2026-12-18)
+        if (mode == 2u && !hero1.empty() && hero1 == hero2)
+        {
+            hero1 += " (P1)";
+            hero2 += " (P2)";
+        }
         // Versus (the user, 2026-12-17): the rounds won in the record *0x4D8E1C (0x1DB120), +0x0C player one's and
         // +0x10 player two's (the HUD's win rings, 0x18ECB8), its state +0x1C (4 a round, 5 its end, 8 the match won:
         // the loser dizzy, the finisher's time, then 5 and 6 as it closes); the matches won, the HUD's "1 WIN", at
@@ -7016,6 +7062,14 @@ namespace
             if (m1 < 1000u && m2 < 1000u)
                 wins1 = static_cast<int>(m1), wins2 = static_cast<int>(m2);
         }
+        // the rounds kept while the match record is away (on the way out of a match)
+        static int lastRounds1 = -1, lastRounds2 = -1;
+        if (mode != 2u || frontEnd)
+            lastRounds1 = lastRounds2 = -1;
+        else if (rounds1 >= 0)
+            lastRounds1 = rounds1, lastRounds2 = rounds2;
+        else
+            rounds1 = lastRounds1, rounds2 = lastRounds2;
         static std::string versusWinner;
         if (mode != 2u || frontEnd || (rounds1 >= 0 && rounds1 < 2 && rounds2 < 2 && matchState >= 1u && matchState <= 4u))
             versusWinner.clear();
@@ -7222,6 +7276,11 @@ namespace
                 lastMultiplayer = multiplayer;
                 PSPadBackend::setMultiplayer(multiplayer != 0);
             }
+            // one player in play: player 1's gamepad (the one that moved the menus) stays, and when it is gone the port
+            // reads disconnected, so the game pauses with its own message (system texts 1 and 2: "Controller 1 has
+            // been disconnected. Connect controller back, or assign a new one, ..."); a gamepad back, newly connected or
+            // pressing, or a key, plays on (the toolkit's PS2PadBindings::Player1Pad)
+            PSPadBackend::setPlayer1Lock(multiplayer == 0 && readU32(rdram, kFrontEndRunning) != 1u);
             if (map != last)
             {
                 last = map;
@@ -9817,6 +9876,7 @@ namespace
         installScorpionUnfiltered(runtime);
         installBossBarWatch(runtime);
         installFatalityLevelLimit(runtime);
+        installFighterAngleGuard(runtime);
         installBootMessageSkip(runtime);
         installGameText(runtime);
         installSaveDeletion(runtime);

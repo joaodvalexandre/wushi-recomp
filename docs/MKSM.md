@@ -4733,3 +4733,25 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   slot written over during the call, or sp off when the epilogue ran (its `lq` restores read s1 = 0x301F74). Its
   generated code matches the ELF (the EE's three-operand `mult` writes rd). Next: a guard on `0x2EF228` that logs
   and repairs a changed return address, and a reproduction (Versus, Sub-Zero's slide ending a round).
+  Guard added: `MKSM_FIGHTER_ANGLE_GUARD` (on; `=0` off) wraps `0x2EF228`, and if it comes back to an address that
+  is neither its ra nor code, logs `[mksm-guard] fighter angle ... repaired` and returns to the saved ra. In the
+  user's next run (three Versus matches with the slide, Sub-Zero mirror matches among them) there was no freeze and
+  no guard line: still not reproduced.
+- **Versus mirror matches and the way out of a match** (2026-12-18): with both players on the same fighter Discord
+  names them "Sub-Zero (P1) 1 - 0 Sub-Zero (P2)"; the last rounds read are kept while the match record goes away on
+  the way back to the menus (a "vs" flashed there before).
+- **Player 1's gamepad** (2026-12-18, the user: a one-player game started with the second pad did not answer). The
+  toolkit's `PS2PadBindings::Player1Pad` (`147471d`, `575a87e`): in the menus the gamepad that pressed last plays
+  player 1, whatever its index, and the one it replaced becomes the second (player 2's); in a two-player mode they
+  stay. `PSPadBackend::setPlayer1Lock`, set by the room loop in one-player play (not the front end), keeps player 1's,
+  and once it was there and goes away `scePadGetState` reports port 0 disconnected (`portConnected`): the game shows
+  its own box, system message 1 or 2, reworded "Controller 1 has been disconnected. Connect controller back, or
+  assign a new one, and press × to continue.", and waits for the pad and Cross. The same gamepad back, a gamepad newly
+  connected, another one pressing or a key ends the loss. A first try drew a box of the port's own over the pause
+  menu, opened by a Select press: skipping the menu's input there also stopped the game's pad reads, so no pad was
+  seen coming back (the user's run). raylib watched 4 joystick slots, any joystick taking one, and its connect
+  callback wrote names past its 4-entry table from the fifth slot: the toolkit raises it to GLFW's 16 (`bd98b76`,
+  `config.h` patched at configure) and counts a slot only when GLFW knows it as a gamepad. With one player only
+  player 1's port moves the prompts (`d368532`). Verified: with `PS2X_PAD_LOST_TEST=55:70` (a test switch) the game's
+  box showed at 57 s and play went on after Cross at 75 s; in the user's run gamepad 0 unplugged, the DualSense
+  took over as gamepad 1, was unplugged in turn and came back as gamepad 0.
