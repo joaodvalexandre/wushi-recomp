@@ -16,3 +16,11 @@ required. We credit the author anyway.
 The game paints them over the glyph cells of its fonts and over the button pictures of its HUD
 (`patches/0101-texture-overlays.patch`, `src/mksm_overrides.cpp`, `registerPromptIcons`). A release puts this folder
 in `Packs/prompts`.
+
+## Controller pictures
+
+`devices/` holds the controllers of the controller-disconnected box (Xbox, PlayStation, Nintendo, keyboard, and
+`none` for a player without one), from **Input Prompts** by Kenney (<https://kenney.nl>, version 1.5), released under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): `controller_xboxseries`, `controller_playstation5`,
+`controller_switch_pro`, `keyboard` and `controller_disconnected`, rendered from their SVGs at 256 pixels (`<name>.png`,
+with the HD pack) and on a 32-pixel grid (`<name>_retro.png`, with the game's own textures).

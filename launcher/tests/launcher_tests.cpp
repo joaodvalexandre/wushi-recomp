@@ -218,11 +218,11 @@ namespace
             CHECK(PS2PadBindings::parse(control_actions::defaults(action), b) &&
                   PS2PadBindings::format(b) == control_actions::defaults(action));
         }
-        // every controls row is an action, besides player2, the prompts, the mouse and the mouse in menus
+        // every controls row is an action, besides player2, the prompts, the input devices, the mouse and the mouse in menus
         for (const mksm_settings::Setting &setting : mksm_settings::kSettings)
         {
             const std::string key = setting.key;
-            if (key.rfind("controls.", 0) == 0 && key != "controls.player2" && key != "controls.prompts" &&
+            if (key.rfind("controls.", 0) == 0 && key != "controls.player2" && key != "controls.prompts" && key != "controls.input_devices" &&
                 key.rfind("controls.mouse_", 0) != 0 && key != "controls.menu_mouse")
                 CHECK(keys.count(key.substr(9)) == 1);
         }

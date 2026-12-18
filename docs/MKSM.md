@@ -4837,3 +4837,73 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
 - **Ko-op's health bar** (the user: the green does not reach the ends, also with god mode): the game draws the fill
   short itself (`MKSM_TRACE_WIDE`: the bar 75..566, the fill 198..443 at 4:3), each player's half as far as his own
   health goes; read as the room for health upgrades, not changed. To check: a health upgrade, or Survival (top tier).
+  Settled (the user, 2026-12-18): with full health the bar fills; the debug menu's god mode does not set the whole
+  health, which is what looked short.
+
+## 2026-12-18 (Windows): blank pucks with the controller's symbol, both players' prompts, Ko-op disconnects
+
+- **Test Your Might's pucks redone** (the user's idea): one blank round puck for every gamepad and one blank keycap
+  for the keyboard (`Packs/prompts/might/<round|key>_<pressed|up>[_retro].png`, the user's pictures, never in the
+  repository), the button's symbol painted on the top face: the gamepad icon's symbol in its own colour
+  (`labelOnly(cell, true)`: the dark disc made clear), the key's label in white. PlayStation now gets the blank puck
+  too (the game's own without the pictures). The symbol is as wide as the face (`kMightFaces[key][retro][state]`,
+  no taller than it allows) and stands on the face's bottom line: the user saw the A jump as the game shows the
+  pressed and the raised puck in turn, which centring in faces of two heights did. On the retro pucks the symbol is
+  pixelled (`pixelateCell`, 18 pixels across, each a 16x16 block). Verified by the user in Ko-op, Xbox and
+  DualSense.
+- **Load Game, a Ko-op saved game chosen by player 2's controller** (the user): the list reads both pads and the
+  dialog kept the chooser's port at `+0x2C`, so "Player 2 Press START" asked player 1's controller and swapped the
+  players. That press confirms player 2: ports are set back (`+0x2C` 0, `+0x30` 1) and the No/Yes opens at once
+  (`0x131148`). Verified with pad scripts (`cross@2` on the slot): the No/Yes, then Ko-op play in Wu Shi Map 06.
+- **The Select pause in Ko-op and Versus is both players'**: its loop `0x1A9958` writes -1 (nobody) at `0x5D20E0 +
+  0x6B8`, where the Start menu keeps its opener, and both pads drive it (the game's own). Its prompts now show both
+  players' buttons as the two-player footer ("X/A Accept"; `g_inPause`), not the one who pressed Select.
+- **A fatality's prompts** are the performer's (`0x4AE26C`) while the finisher's phase word `0x4AD7F4` is not 0 (the
+  user: the other player's controller showed on the fatality input).
+- **Ko-op's R2 prompts with nobody in an "actionButton" trigger** (the exits; inferred: their triggers are another
+  condition, either player takes them) show both players' buttons, "RT/R2". To verify at an exit.
+- **Ko-op disconnects** (the user): player 2's gamepad is kept and lost too in a two-player mode's play (toolkit,
+  `player2PadAfter`; port 2 reads disconnected, the game opens its own box for port 2, `0x2C6F48`). The PC text names
+  the player there ("Player 2's controller has been disconnected. Connect it back, or assign a new one and press X
+  to continue."; no longer than the game's text, whose copies the box keeps) and its reconnected line. Both gone:
+  player 1 is asked first (port 2 reads connected until then) and any gamepad may take player 1, player 2's held back
+  only while player 2 has it (the user: both disconnected, player 1 could not come back). The box's prompt is its
+  port's controller. `PS2X_PAD_LOST_TEST=<from>:<to>:2` tests port 2. Verified with pad scripts: the box for port 2,
+  its reconnected line, Cross closing it.
+- **Continue's Ko-op question cancelled** (the user's "weird state": the box gone, its text left over the main menu):
+  the game's Triangle in mode 6 goes to the Load Game list, which Continue did not come from. Triangle is taken
+  before the dialog and answered as Continue's No, back on the main menu.
+- **Player 1 after a Ko-op game** (the user: the Xbox choosing Load Game stayed player 2): the mode word keeps the last
+  game's mode in the front end; it counts as two players only in play now.
+
+## 2026-12-18 (Windows): the controller box, player 2 on the keyboard, controllers only
+
+- **The disconnected box became a controller box** (the user: show a silhouette of each controller, one side per
+  player in Ko-op). Pictures: Kenney's Input Prompts 1.5 (CC0) device pictures, rendered from their SVGs with
+  `resvg` (HD at 256 px, `_retro` on a 32-pixel grid scaled with nearest), in `assets/prompts/devices`. Each kind is
+  painted over a spare glyph of the large font (struct `0x6CC350`, map `0x52D910`; '`' none, '{' Xbox, '}'
+  PlayStation, '<' Nintendo, '>' keyboard), in a common-size middle area of the glyph (the glyphs differ in size:
+  fitted to each, the keyboard changed size as controllers came and went), squashed to 0.74 high (the glyph is drawn
+  about 1.35 times taller than its texels); all are registered once while the box shows, so a change repaints
+  nothing. The confirm prompt's Cross has a glyph per kind too ('=' Xbox, '|' PlayStation, '~' Nintendo, '*' player
+  1's keycap, '$' player 2's); the cycling only changes the character drawn. Texts by `0x2F5778` (centred, scaled;
+  colour a grey level or a negated `0xAARRGGBB`, gold `-(0x7F806818)`).
+- **Arrows flashing** over the pictures when they changed: an overlay registered again was drawn without pictures
+  until the new ones were composed. The native renderer keeps the earlier overlay's pictures (`HdImage::previous`)
+  until the new are ready (toolkit, `gs_native_backend.cpp`). Verified by the user: no flash on cycling, connecting
+  or confirming.
+- **Only Cross confirms** (the user: the south button, not any button): `confirmGamepad` reads the play and menu
+  Cross bindings, `confirmKey` the Cross keys.
+- **Only the lost player is asked** (the user: player 2 reconnecting could take player 1): `setAssigning(on, from,
+  to)`; port 2's box asks player 2 alone, port 1's player 1 (and player 2 too when both are gone), player 2's
+  gamepad not offered to player 1 (`keep2`, `availableGamepads`). Verified with `PS2X_PAD_LOST_TEST=45:47:2`: "Player
+  2, confirm your controller.", player 1 "Ready"; and by the user with an Xbox and a DualSense.
+- **Player 2 on the keyboard** (`PS2X_PAD2_*`, none by default, the user's choice): port 2 composes player 2's keys
+  in a two-player mode; `keyboard2` (player 2 chose the keyboard) is never lost. The numpad had no keycaps
+  (`keycapFile` knew no `KP_` names: player 2's '$' glyph kept the PS2's R1, as the user saw); the numpad's digits
+  and signs now use the pack's keycaps, and a key without one (the pack has no "4") is written out ("Num 4").
+- **Input devices** (the user: controllers only): `PS2X_INPUT_DEVICES=controllers|keyboard|all` in the toolkit
+  (`padThere` false for gamepads with `keyboard`; keys, Esc, the mouse camera, the menu pointer and the mouse buttons
+  off with `controllers`); the game's default is `controllers` (`controls.input_devices`, the launcher's "Input
+  devices" row). With controllers only, the prompts follow the last gamepad (Xbox before any) and the box's rotation
+  has no keycap. Not verified in a run yet.

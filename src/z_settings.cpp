@@ -167,6 +167,10 @@ namespace mksm_settings
             reserveEscape();
             // the file, the environment's precedence and the variables set from it: the runtime's (patches/0117)
             const ps2_settings::LoadResult result = ps2_settings::load(kTable, g_path);
+            // controllers only by default, set after the file so that its value wins (the user, 2026-12-18;
+            // controls.input_devices, the launcher's "Input devices"); the toolkit's own default reads every device
+            if (!std::getenv("PS2X_INPUT_DEVICES"))
+                _putenv_s("PS2X_INPUT_DEVICES", "controllers");
             if (!result.fileFound)
             {
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)

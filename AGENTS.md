@@ -253,7 +253,12 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_FILTER=nearest` scales with nearest sampling, `PS2X_DEINTERLACE=0` (`MKSM_DEINTERLACE=0` still works) shows the fields one by one.
    `MKSM_MONITOR=<n>` opens the window on monitor n (1 the primary, 2 and up the others from left to right) with its
    console window beside it; `MKSM_VOLUME=<percent>` sets the sound volume (raylib's master volume).
-   Keyboard (the default controls): WASD moves (the left stick), IJKL turns the camera (the right
+   The game reads controllers only by default (`controls.input_devices = controllers`, the launcher's "Input
+   devices" row at the top of the Controls page; `PS2X_INPUT_DEVICES`, set by `z_settings.cpp` after the file when
+   unset, the toolkit's own default `all`): the keyboard and the mouse do nothing in the game, Esc too, the prompts
+   never show keycaps and the controller box never offers the keyboard; `keyboard` reads the keyboard and the mouse
+   and no gamepad, `all` everything (test runs that press keys set `PS2X_INPUT_DEVICES=all`).
+   Keyboard (the default controls, with `all` or `keyboard`): WASD moves (the left stick), IJKL turns the camera (the right
    stick), X or Space is cross, C circle, Z square, V triangle, Enter start, Tab select, the arrows the directional
    pad (fatality input and the minimap; in menus the arrows and WASD), Q and E L1 and R1, the Shift keys L2 and R2,
    the key below Esc (GRAVE) L3 (Recenter camera); `docs/CONTROLS.md` has the whole table.
@@ -267,15 +272,27 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    read while a menu was drawn in the last 250 ms (`MKSM_TRACE_MENU=1` logs the switches, `[mksm-menu]`); player 2 (Ko-op, Versus) plays on the second gamepad,
    or on the first when it is the only one, player 1 on the keyboard (`controls.player2 = auto`: from the
    game's mode word, decided on entering the mode; `pad2` always the second, `pad1` always the first).
+   Player 2 may play on the keyboard too, with keys of his own (`controls.p2_<action>`, `PS2X_PAD2_<BUTTON>` and
+   `PS2X_PAD2_LSTICK_UP` ..., keys only, none by default, the launcher's "Player 2 keyboard" tab; his move keys are
+   the arrows in menus): with a key for Cross he can choose the keyboard in the controller box, and in a two-player
+   mode port 2 reads his keys, the only gamepad then staying player 1's.
    Player 1's gamepad is the one that moved the menus (free there until Continue, Single Player, Ko-op, Versus Mode, Survival Mode or Load Game is chosen, then held by the one that chose until the main menu again; in a two-player mode any other gamepad pressing is player 2's; Ko-op's "Player 2 Press START" counts as two players), any index ("first" above; `pad2` keeps the indexes), the one
    before it player 2's; any of GLFW's 16 slots holding a gamepad counts, connected at any time. In one-player play it
    stays, and if it disconnects the port reads disconnected, so the game pauses with its own "Controller 1 has been
    disconnected" box until it comes back, a gamepad is connected or pressed, or a key is pressed, then Cross
    (`PS2X_PAD_LOST_TEST=<from>:<to>`, a test switch, acts as if it were gone); in play the paused scene shows
    darkened behind it, its button icon steps every 6 s through the keyboard's, Xbox's, PlayStation's and Nintendo's
-   south button (with the prompts on Auto), and it opens with the game's message box sound and, in Kahn's Arena, one
-   of Shao Kahn's taunts (not in Classic mode); while it shows, any gamepad's press takes player 1 (the lost one
-   back or not), and with a controller there it reads "Controller 1 reconnected, please press X to confirm".
+   south button (with the prompts on Auto; no keycap with controllers only), and it opens with the game's message box
+   sound and, in Kahn's Arena, one of Shao Kahn's taunts (not in Classic mode). In play the box is the controller
+   box: under "Player 1" (Ko-op: "Player 1" and "Player 2" side by side) a picture of each controller the player may
+   choose, white (Kenney's Input Prompts device pictures, CC0, `assets/prompts/devices`, `_retro` with the game's
+   textures, painted over spare glyphs of the large font, one per kind: no flash when they change), the keyboard's
+   among them while keys are read, and "Press X to confirm" whose button steps through their kinds every 6 s (a key
+   without a keycap written out, "Press Num 4 to confirm"); only Cross confirms (its play or menu binding: the south
+   button unless rebound; a key bound to Cross), then "Ready" with the controller chosen, and the box closes 0.5 s
+   later. Only the player whose controller is gone is asked: the other keeps his own, which is not offered (port 2
+   gone: player 2 alone; port 1 gone: player 1, without player 2's gamepad); player 2's new gamepad never takes
+   player 1. With controllers only the box waits for a gamepad.
    The mouse turns the camera: a click in play lets the window take the mouse (hidden, its
    speed pushes the right stick), a menu gives it back until it closes, losing the focus for good;
    its buttons and wheel bind like keys (`MOUSE_LEFT`, `MOUSE_RIGHT`, `MOUSE_MIDDLE`, `MOUSE_BACK`, `MOUSE_FORWARD`,
@@ -298,4 +315,4 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large and normal fonts and the
    HUD's button pictures by the GS backend's texture overlays (both GPU renderers) (`PS2X_TEXTURE_OVERLAYS=1`, set by
    `z_settings.cpp`); `MKSM_PROMPT_ICONS=0` (and Classic mode) keeps the PS2 icons. `MKSM_TRACE_FONT=1` logs the prompt
-   glyph cells (`[mksm-font]`); `[mksm-prompts]` lines name the cells registered. In Ko-op and Versus the prompts of a menu one player opened (the Start menu, the Select pause, the statue's Save Game), of his Test Your Might and of the R2 prompts in his range show that player's controller, both players' at once as "RT/R2" (player two's R2 in the L2 cell); the Ko-op load's boxes show both as the two-player character select. Test Your Might's puck takes the controller's own (PlayStation keeps the game's; Xbox, Nintendo and the keyboard's cap with the bound key from `Packs/prompts/might/`, git-ignored, smooth with the HD pack, `_retro` with the game's textures). With the native renderer `PS2X_HD_TRACE=2` names every texture, in the pack or not, and `PS2X_HD_TRACE_DIR=<folder>` saves each named texture as a TGA.
+   glyph cells (`[mksm-font]`); `[mksm-prompts]` lines name the cells registered. In Ko-op and Versus the prompts of a menu one player opened (the Start menu, the statue's Save Game), of his Test Your Might, of his fatality and of the R2 prompts in his range show that player's controller, both players' at once as "RT/R2" (player two's R2 in the L2 cell; also a Ko-op R2 prompt with nobody in range, the exits); the Select pause (both drive it), the Ko-op load's boxes and the disconnected box's port show both or their own as the two-player character select. Test Your Might's puck is a blank one with the controller's symbol on it (`Packs/prompts/might/round_*` and `key_*`, git-ignored, smooth with the HD pack, `_retro` with the game's textures; the keyboard's cap with the bound key). In Ko-op and Versus play either player's gamepad gone opens the game's box for that port, worded by player (`PS2X_PAD_LOST_TEST=<from>:<to>:2` tests port 2). With the native renderer `PS2X_HD_TRACE=2` names every texture, in the pack or not, and `PS2X_HD_TRACE_DIR=<folder>` saves each named texture as a TGA.

@@ -1291,14 +1291,19 @@ namespace
     bool g_coopContinue = false;
     bool g_coopConfirmed = false; // player 2 pressed Start: Continue leaves the main menu as for one player
     bool g_coopAsking = false;
+    bool g_coopCancel = false;    // Triangle on Continue's Ko-op question: back to the main menu
     bool g_coopP2Start = false;   // player 2's Start taken from the dialog this input    // its "Player 2 Press START" is up over the main menu (the menu stays hidden)
     uint32_t g_dialogModeBefore = 0;
     uint32_t callGameFunctionF(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime, uint32_t address,
                                std::initializer_list<uint32_t> arguments, float f12, float f13);
+    std::atomic<int64_t> g_player2ConfirmAt{-1000000};
+    uint32_t g_loadGameDelayBefore = 0; // the list's +0x3C before its input (-1 after a Cross that opens the dialog)
+
     void beforeLoadGameInput(uint8_t *rdram, R5900Context *ctx)
     {
         g_coopDialog = false; // the list again
         g_coopContinue = false;
+        g_loadGameDelayBefore = readU32(rdram, kLoadGameScreen + 0x3Cu);
         if (g_deleteRow >= 0)
             restoreDialogTitle(rdram); // the list is live again: the dialog closed some other way
         const uint32_t screen = getRegU32(ctx, 4);
@@ -1327,8 +1332,22 @@ namespace
         g_deleteRow = static_cast<int32_t>(row);
     }
 
-    void afterLoadGameInput(uint8_t *rdram, R5900Context *)
+    void afterLoadGameInput(uint8_t *rdram, R5900Context *ctx)
     {
+        // a Ko-op saved game chosen by player 2's controller (the list reads both pads; the dialog keeps the port that
+        // pressed at +0x2C and would ask the other one, player 1's, for "Player 2"'s Start, swapping the players): that
+        // press confirms player 2, so player 1 stays on port 1, player 2 on port 2, and its Load Game No/Yes comes at
+        // once (0x131148, what player 2's Start leads to) (the user, 2026-12-18)
+        if (g_loadGameDelayBefore != 0xFFFFFFFFu && readU32(rdram, kLoadGameScreen + 0x3Cu) == 0xFFFFFFFFu &&
+            readU32(rdram, kConfirmDialog + 0x3Cu) == 6u && readU32(rdram, kConfirmDialog + 0x2Cu) == 1u)
+        {
+            writeU32(rdram, kConfirmDialog + 0x2Cu, 0u);
+            writeU32(rdram, kConfirmDialog + 0x30u, 1u);
+            callGameFunctionF(rdram, ctx, g_displayRuntime, 0x00131148u, {kConfirmDialog}, 0.0f, 0.0f);
+            g_coopDialog = true;
+            g_player2ConfirmAt = menuClockMs();
+            std::fprintf(stderr, "[mksm] Load Game: a Ko-op saved game chosen by player 2, its No/Yes at once\n");
+        }
         if (g_backPress.armed)
         {
             g_backPress.armed = false;
@@ -1354,7 +1373,6 @@ namespace
 
     // The dialog in mode 6 is "Player 2 Press START button to Confirm" (a Ko-op save loaded): two players while it
     // asks, so the second gamepad's Start reaches port 2 instead of taking player 1 (roomTraceLoop)
-    std::atomic<int64_t> g_player2ConfirmAt{-1000000};
     std::atomic<uint64_t> g_dialogInputFrame{0}; // the last frame a front-end dialog took input (the main menu's lock)
 
     void beforeConfirmDialogInput(uint8_t *rdram, R5900Context *ctx)
@@ -1384,6 +1402,16 @@ namespace
                 writeU32(rdram, kConfirmDialog + 0x30u, 1u);
                 g_coopP2Start = true;
             }
+            // Triangle (either pad): the game's mode 6 goes to the Load Game list (0x5CA388), which Continue did not
+            // come from (the box closed, its text left over the main menu, the main menu half open; the user,
+            // 2026-12-18): taken here, answered after the dialog as Continue's No
+            const uint32_t pressedAddress = getRegU32(ctx, 6) & 0x1FFFFFFFu;
+            if (!g_coopP2Start && pressedAddress != 0u && pressedAddress < 0x02000000u - 4u &&
+                (readU32(rdram, pressedAddress) & kButtonTriangle) != 0u)
+            {
+                writeU32(rdram, pressedAddress, readU32(rdram, pressedAddress) & ~kButtonTriangle);
+                g_coopCancel = true;
+            }
         }
         g_dialogPress.active = false;
         const uint32_t pressedAddress = getRegU32(ctx, 6) & 0x1FFFFFFFu;
@@ -1400,6 +1428,17 @@ namespace
     {
         if (g_coopDialog.load())
             coopDialogFooter(false);
+        if (g_coopContinue && std::exchange(g_coopCancel, false))
+        {
+            // Continue's Ko-op question cancelled: the box closes back to the main menu, on Continue
+            g_coopContinue = false;
+            writeU32(rdram, kConfirmDialog + kScreenNext, kMainMenuScreen);
+            writeU32(rdram, kConfirmDialog + kScreenTransition, 1u);
+            writeU32(rdram, kMainMenuScreen + kScreenTransition, 0u);
+            writeU32(rdram, kMainMenuScreen + kScreenEntryDelay, 1u);
+            std::fprintf(stderr, "[mksm] Continue: the Ko-op question cancelled\n");
+            return;
+        }
         if (g_coopContinue && (std::exchange(g_coopP2Start, false) ||
                                (g_dialogModeBefore == 6u && readU32(rdram, kConfirmDialog + 0x3Cu) == 1u)))
         {
@@ -4331,6 +4370,56 @@ namespace
     int64_t g_padBoxSince = 0;
     uint32_t g_padBoxText = 0u; // the box's text, written once by its sprintf (sp + 0x20 of its frame, 644 bytes)
     uint32_t g_padBoxPort = 1u;
+    enum class PromptStyle { PlayStation, Xbox, Keyboard, Nintendo };
+    std::atomic<uint32_t> g_gameModeNow{0}; // the game's mode word (1 Ko-op, 2 Versus), from roomTraceLoop
+    bool g_padBoxExtras = true; // the sound and the taunt, the two players' sides (not in Classic mode)
+    // In a two-player mode's play the box asks both players for their controllers, always player 1 first (the user,
+    // 2026-12-18): the toolkit's assignment (PSPadBackend::setAssigning; a press of any gamepad or a key takes player
+    // 1, then a press of another gamepad player 2), the box's text the step's instruction, two sides drawn over it
+    // (padBoxSides: each player's controller, or none, and its state); the box's own Cross is kept from it until both
+    // chose, then given once (padPressedRead), so it closes as the game made it
+    bool g_padAssign = false;
+    int g_padAssignPlayers = 2; // 1 in one-player play: the box asks player 1 alone, its side in the middle
+    // the players asked (0 player 1, 1 player 2): in a two-player mode only the one whose controller was lost, both
+    // when both were (the user, 2026-12-18: player 2 back could take player 1); the other keeps his
+    int g_padAssignFrom = 0, g_padAssignTo = 1;
+    bool g_padAssignClosed = false;
+    int64_t g_padAssignDoneAt = 0; // when the last player chose: the box shows the chosen controllers a moment
+    // the sides' controller pictures (assets/prompts/devices, Kenney's Input Prompts, CC0): each kind on a spare
+    // icon glyph of the large font of its own (kDeviceChars), all painted once while the box shows
+    // (registerPromptIcons, g_boxPictures) and drawn scaled up: a controller connected or gone changes only the
+    // glyphs drawn, nothing is painted again (a new painting showed the glyphs' own arrows for a moment; the user,
+    // 2026-12-18). Each side's row of kinds (g_boxRow: while the player is asked the devices he may choose, then
+    // the one chosen) and the kind whose button its prompt shows now (g_boxCurrent, cycling)
+    enum BoxDevice { kDeviceNone, kDeviceXbox, kDevicePlayStation, kDeviceNintendo, kDeviceKeyboard, kDeviceKinds };
+    constexpr const char *kDeviceFiles[] = {"none", "xbox", "playstation", "nintendo", "keyboard"};
+    constexpr char kDeviceChars[kDeviceKinds] = {'`', '{', '}', '<', '>'};
+    bool g_boxPictures = false;
+    constexpr int kBoxRowMax = 5;
+    int g_boxRow[2][kBoxRowMax] = {};
+    int g_boxRowCount[2] = {};
+    int g_boxCurrent[2] = {kDeviceKeyboard, kDeviceKeyboard};
+    // the Cross of each kind on a prompt glyph of its own (Xbox, PlayStation, Nintendo, player 1's key; '$' player
+    // 2's own key), painted with the pictures, so the cycling prompts only change the glyph they draw
+    constexpr char kBoxCrossChars[4] = {'=', '|', '~', '*'};
+    constexpr char kBoxCross2Key = '$';
+    bool g_boxCrosses = false;
+    PS2PadBindings::Map g_promptPlayer2; // player 2's own keys (PS2X_PAD2_*), for its keycap
+    char boxCrossChar(int side, int kind)
+    {
+        return side == 1 && kind == kDeviceKeyboard ? kBoxCross2Key : kBoxCrossChars[std::clamp(kind, 1, 4) - 1];
+    }
+    PromptStyle boxStyleOf(int device)
+    {
+        return device == kDeviceXbox          ? PromptStyle::Xbox
+               : device == kDevicePlayStation ? PromptStyle::PlayStation
+               : device == kDeviceNintendo    ? PromptStyle::Nintendo
+                                              : PromptStyle::Keyboard;
+    }
+    std::string deviceFile(int device); // "" without the picture (the kind written out)
+    std::string boxKeyText(int side);   // a Cross key without a keycap written out, "" when it has one
+    uint32_t g_padSidesText = 0u; // guest text for the sides (8 slots of 64 bytes)
+    PromptStyle styleOf(PSPadBackend::InputDevice device, const std::string &gamepadName);
     void padBoxFrame(uint8_t *rdram, R5900Context *ctx); // after the prompts
 
     void padBoxBefore(uint8_t *rdram, R5900Context *ctx)
@@ -4340,7 +4429,21 @@ namespace
         g_padBoxSince = menuClockMs();
         g_padBoxText = getRegU32(ctx, 29) - 0x3F0u + 0x20u; // at the entry, before its addiu sp,sp,-0x3F0
         g_padBoxPort = getRegU32(ctx, 5) + 1u;
-        PSPadBackend::setPlayer1Choosing(true);
+        PSPadBackend::setChoosingPort(static_cast<int>(g_padBoxPort) - 1);
+        const uint32_t mode = g_gameModeNow.load();
+        // in play, one player's box too (the user, 2026-12-18): the same side, alone in the middle
+        g_padAssign = g_padBoxExtras && g_padBoxInPlay && g_padSidesText != 0u;
+        g_padAssignPlayers = mode == 1u || mode == 2u ? 2 : 1;
+        g_padAssignClosed = false;
+        g_padAssignDoneAt = 0;
+        g_padAssignFrom = g_padAssignPlayers == 2 && g_padBoxPort == 2u ? 1 : 0;
+        g_padAssignTo = g_padAssignPlayers == 2 && (g_padBoxPort == 2u || PSPadBackend::player2PadLost()) ? 1 : 0;
+        if (g_padAssign)
+        {
+            PSPadBackend::setAssigning(true, g_padAssignFrom, g_padAssignTo);
+            std::fprintf(stderr, "[mksm-pad] the box asks %s\n",
+                         g_padAssignFrom == g_padAssignTo ? (g_padAssignFrom == 0 ? "player 1" : "player 2") : "both players");
+        }
         ++g_padBox;
         std::fprintf(stderr, "[mksm-pad] the controller-disconnected box (port %u, %s)\n", getRegU32(ctx, 5) + 1u,
                      g_padBoxInPlay ? "in play" : "front end");
@@ -4348,7 +4451,11 @@ namespace
     void padBoxAfter(uint8_t *, R5900Context *)
     {
         --g_padBox;
-        PSPadBackend::setPlayer1Choosing(false);
+        PSPadBackend::setChoosingPort(-1);
+        if (std::exchange(g_padAssign, false))
+            PSPadBackend::setAssigning(false);
+        g_boxRowCount[0] = g_boxRowCount[1] = 0;
+        g_boxCrosses = g_boxPictures = false;
         std::fprintf(stderr, "[mksm-pad] the box closed after %d frames\n", g_padBoxFrames);
     }
 
@@ -4454,6 +4561,84 @@ namespace
         }
     }
 
+    // the two players' sides of the controller box (g_padAssign): "Player 1" and "Player 2", each with its controller
+    // (its icon and kind, the keyboard for player 1 without a gamepad, "No controller" for player 2) and its state,
+    // over the box's lower half, drawn with the game's centred text after the box's clip
+    void padBoxSides(uint8_t *rdram, R5900Context *ctx)
+    {
+        if (!g_padAssign || g_padBox.load() <= 0 || g_padSidesText == 0u || !g_displayRuntime)
+            return;
+        const int step = PSPadBackend::assignStep();
+        const bool one = g_padAssignPlayers == 1;
+        // the scaled centred text of the dialogs' footers (0x2F5778(sx, sy, x, y, colour, 2, text): the front end's font,
+        // as the box's own text); the colour a grey level (0x80 white), or negated 0xAARRGGBB: the titles in the game's
+        // gold. Between the title and the state, the controllers' pictures: their glyphs drawn large
+        constexpr uint32_t kCentredScaledText = 0x002F5778u;
+        constexpr int32_t kSideX[2] = {215, 425}, kTitleY = 246, kDeviceY = 250, kStateY = 314;
+        constexpr float kDeviceScale = 3.8f;
+        constexpr uint32_t kYellow = static_cast<uint32_t>(-static_cast<int32_t>(0x7F806818u));
+        uint32_t slot = 0;
+        const auto draw = [&](int32_t x, int32_t y, uint32_t colour, const std::string &text, float scale)
+        {
+            const uint32_t address = g_padSidesText + (slot++ % 8u) * 64u;
+            const size_t length = std::min<size_t>(text.size(), 63u);
+            std::memcpy(rdram + address, text.data(), length);
+            rdram[address + length] = 0;
+            callGameFunctionF(rdram, ctx, g_displayRuntime, kCentredScaledText,
+                              {static_cast<uint32_t>(x), static_cast<uint32_t>(y), colour, 2u, address}, scale, scale);
+        };
+        // a device's picture; the keyboard's smaller (its picture is taller than the controllers'), kept on the row's
+        // middle (the glyph's quad starts about 1.6 scale units below y and is about 10.2 tall)
+        const auto drawDevice = [&](int32_t x, int device, uint32_t colour, float full)
+        {
+            const float scale = device == kDeviceKeyboard ? full * 0.75f : full;
+            const int32_t y = kDeviceY + static_cast<int32_t>(std::lround(6.7f * (kDeviceScale - scale)));
+            draw(x, y, colour, std::string(1, kDeviceChars[device]), scale);
+        };
+        // the pictures are painted when the box opens: not drawn until then (the glyphs' own pictures meanwhile)
+        const bool painted = menuClockMs() - g_padBoxSince >= 400;
+        for (int side = 0; side < (one ? 1 : 2); ++side)
+        {
+            const int32_t x = one ? 320 : kSideX[side];
+            draw(x, kTitleY, kYellow, side == 0 ? "Player 1" : "Player 2", 0.75f);
+            // the row: every device the player may choose (all white: a dimmed one read as not available; the user,
+            // 2026-12-18), or the one chosen; narrower and smaller in a side of two players when many
+            const int count = g_boxRowCount[side];
+            const int32_t step_ = one ? 76 : std::min<int32_t>(64, count > 1 ? 150 / (count - 1) : 64);
+            const float scale = one ? kDeviceScale : std::min(kDeviceScale, 0.073f * float(step_));
+            for (int i = 0; i < count && painted; ++i)
+            {
+                const int device = g_boxRow[side][i];
+                if (deviceFile(device).empty())
+                    continue;
+                drawDevice(x + (2 * i - (count - 1)) * step_ / 2, device, device == kDeviceNone ? 0x40u : 0x80u, scale);
+            }
+            // the state: its button cycling through the devices' kinds while the player is asked; a player not asked
+            // keeps his controller
+            const bool kept = side < g_padAssignFrom || side > g_padAssignTo;
+            const bool asked = !kept && side == step;
+            const bool chosen = kept || side < step;
+            char state[40];
+            if (chosen)
+                std::snprintf(state, sizeof(state), "Ready");
+            else if (asked && count > 0 && g_boxRow[side][0] != kDeviceNone)
+            {
+                // a key without a keycap picture (the numpad's 4, the decimal point) written out
+                const std::string key = g_boxCurrent[side] == kDeviceKeyboard ? boxKeyText(side) : std::string();
+                if (key.empty())
+                    std::snprintf(state, sizeof(state), "Press %c to confirm", boxCrossChar(side, g_boxCurrent[side]));
+                else
+                    std::snprintf(state, sizeof(state), "Press %s to confirm", key.c_str());
+            }
+            else if (asked)
+                std::snprintf(state, sizeof(state), "Connect a controller");
+            else
+                std::snprintf(state, sizeof(state), "Waiting");
+            if (painted)
+                draw(x, kStateY, 0x60u, state, 0.75f);
+        }
+    }
+
     void installSaveBackdrop(PS2Runtime &runtime)
     {
         const char *keep = std::getenv("MKSM_SAVE_BACKDROP");
@@ -4462,8 +4647,9 @@ namespace
         if (installGuestHook(runtime, g_cardWriteHook, cardWriteBefore, cardWriteAfter))
         {
             installGuestHook(runtime, g_frameRendererHook, frameRendererBefore, frameRendererAfter);
-            installGuestHook(runtime, g_screenClipHook, drawSaveBackdrop, [](uint8_t *, R5900Context *) {});
+            installGuestHook(runtime, g_screenClipHook, drawSaveBackdrop, padBoxSides);
             installGuestHook(runtime, g_padBoxHook, padBoxBefore, padBoxAfter);
+            g_padSidesText = runtime.guestMalloc(8u * 64u, 16u);
         }
     }
 
@@ -7427,7 +7613,6 @@ namespace
     GuestHook g_selectFooterHook{0x0013AFA0u, 0x0013B178u, 0x27BDFF70u, "character select footer", nullptr, 0u};
     std::atomic<bool> g_inSelectFooter{false};
     std::atomic<int64_t> g_selectFooterAt{-1000000};
-    std::atomic<uint32_t> g_gameModeNow{0}; // the game's mode word (1 Ko-op, 2 Versus), from roomTraceLoop
     void selectFooterBefore(uint8_t *rdram, R5900Context *)
     {
         if (readU32(rdram, 0x005CA5ACu) != 0u)
@@ -7469,7 +7654,10 @@ namespace
             // two players in Ko-op and Versus, and on their character select (its footer drawn in the last half second:
             // with one gamepad, the gamepad picks player 2's fighter there) and Load Game's "Player 2 Press START"
             const int64_t clock = menuClockMs();
-            const int multiplayer = mode == 1u || mode == 2u || clock - g_selectFooterAt.load() < 500 ||
+            // (the mode word keeps the last game's mode in the front end: there it does not count, so after a Ko-op
+            // game the gamepad choosing Load Game or another row takes player 1; the user, 2026-12-18)
+            const bool modeInPlay = (mode == 1u || mode == 2u) && readU32(rdram, kFrontEndRunning) != 1u;
+            const int multiplayer = modeInPlay || clock - g_selectFooterAt.load() < 500 ||
                                             clock - g_player2ConfirmAt.load() < 500
                                         ? 1
                                         : 0;
@@ -7481,8 +7669,11 @@ namespace
             // one player in play: player 1's gamepad (the one that moved the menus) stays, and when it is gone the port
             // reads disconnected, so the game pauses with its own message (system texts 1 and 2: "Controller 1 has
             // been disconnected. Connect controller back, or assign a new one, ..."); a gamepad back, newly connected or
-            // pressing, or a key, plays on (the toolkit's PS2PadBindings::Player1Pad)
-            PSPadBackend::setPlayer1Lock(multiplayer == 0 && (readU32(rdram, kFrontEndRunning) != 1u || g_feLock.load()));
+            // pressing, or a key, plays on (the toolkit's PS2PadBindings::Player1Pad); in a two-player mode's play both
+            // players' gamepads stay, and either one gone gives its port's message (player2PadAfter; the user,
+            // 2026-12-18)
+            const bool inFrontEnd = readU32(rdram, kFrontEndRunning) == 1u;
+            PSPadBackend::setPlayer1Lock(multiplayer == 0 ? !inFrontEnd || g_feLock.load() : !inFrontEnd);
             if (map != last)
             {
                 last = map;
@@ -7699,7 +7890,6 @@ namespace
     // keeps the game's icons. A copy keeps its place (the game may hold the pointer) and is written again when the
     // style or the menu state changes.
     GuestHook g_textGetHook{0x001E7158u, 0x001E71B8u, 0x3C03004Du, "the game text fetch", nullptr, 0u};
-    enum class PromptStyle { PlayStation, Xbox, Keyboard, Nintendo };
     int g_promptSetting = -1; // -1 auto, else a PromptStyle
     bool g_promptIcons = false; // the prompt icons painted (MKSM_PROMPT_ICONS)
     constexpr uint32_t kPromptSlots = 128u, kPromptSlotSize = 224u;
@@ -7736,7 +7926,12 @@ namespace
             return PromptStyle::Xbox;
         }
         default:
-            return PromptStyle::Keyboard; // also before the first press
+            // also before the first press; with controllers only (PS2X_INPUT_DEVICES) the last gamepad's, Xbox's
+            // before any
+            if (!PSPadBackend::keyboardOn())
+                return styleOf(PSPadBackend::InputDevice::Gamepad,
+                               gamepadName.empty() ? PSPadBackend::lastGamepadName() : gamepadName);
+            return PromptStyle::Keyboard;
         }
     }
 
@@ -7746,21 +7941,81 @@ namespace
 
     // In a two-player mode the prompts of a menu one player opened show that player's controller (the user,
     // 2026-12-18): the Start menu (the player index the opener 0x19EC40 keeps at 0x5D20E0 + 0x6B8), the Select pause
-    // (both pads open it: the port whose pressed word at 0x6B4630 + 0x24 + port * 0x98 has Select, read as its loop
-    // 0x1A9958 starts; its Save and Load pages go with it) and the statue's Save Game (script command 0x20C keeps the
-    // player index at 0x5D2798 before the loop 0x1A55E0). Player n plays on port n.
+    // (both pads open it and both drive it: its loop 0x1A9958 writes -1, nobody, where the Start menu keeps its
+    // opener, 0x5D20E0 + 0x6B8; so its prompts show both players' buttons, "X/A Accept", as the two-player character
+    // select's footer, its Save and Load pages too) and the statue's Save Game (script command 0x20C keeps the player
+    // index at 0x5D2798 before the loop 0x1A55E0). Player n plays on port n.
     GuestHook g_pauseLoopHook{0x001A9958u, 0x001A9CD0u, 0x27BDFF50u, "the Select pause's loop", nullptr, 0u};
     GuestHook g_saveLoopHook{0x001A55E0u, 0x001A5888u, 0x27BDFF60u, "the Save Game loop", nullptr, 0u};
-    std::atomic<int> g_pauseOwner{-1}, g_saveOwner{-1};
-    void pauseLoopBefore(uint8_t *rdram, R5900Context *)
+    std::atomic<int> g_saveOwner{-1};
+    // menus both players drive in a two-player mode, open now (the Select pause, the game's debug menu inside it):
+    // their prompts are both players', as the two-player footer's
+    std::atomic<int> g_inPause{0};
+    bool bothMenuBefore()
     {
-        int owner = -1;
-        for (int port = 0; port < 2; ++port)
-            if (readU32(rdram, 0x006B4630u + 0x24u + static_cast<uint32_t>(port) * 0x98u) & 0x100u)
-                owner = owner < 0 ? port : -1; // both at once: nobody's
-        g_pauseOwner = owner;
+        const uint32_t mode = g_gameModeNow.load();
+        if (mode != 1u && mode != 2u)
+            return false;
+        ++g_inPause;
+        coopDialogFooter(true);
+        return true;
     }
-    void pauseLoopAfter(uint8_t *, R5900Context *) { g_pauseOwner = -1; }
+    void bothMenuAfter(bool opened)
+    {
+        if (opened && --g_inPause <= 0)
+        {
+            g_inPause = 0;
+            coopDialogFooter(false);
+        }
+    }
+    bool g_pauseBoth = false, g_debugMenuBoth = false;
+    void pauseLoopBefore(uint8_t *, R5900Context *) { g_pauseBoth = bothMenuBefore(); }
+    void pauseLoopAfter(uint8_t *, R5900Context *) { bothMenuAfter(std::exchange(g_pauseBoth, false)); }
+
+    // The game's debug menu (its loop 0x1AA220: the pause menu's debug entry, Map Select and the rest) reads its buttons
+    // with 0x1D7AC8, which asks the pad manager for port 0 alone (0x2C7570(0x6B4630, 0)); the user (2026-12-18): it
+    // should answer the player who opened it, or both. While 0x1D7AC8 runs the read asks for port 2, the pad manager's
+    // any-port word (+0x12), as the menus' own input does when nobody owns the menu (0x190588 with *0x5D2798 == -1)
+    GuestHook g_debugInputHook{0x001D7AC8u, 0x001D7CA8u, 0x27BDFFA0u, "the debug menu's input", nullptr, 0u};
+    GuestHook g_debugLoopHook{0x001AA220u, 0x001AA6F8u, 0x27BDFF70u, "the debug menu's loop", nullptr, 0u};
+    constexpr uint32_t kPadPressedRead = 0x002C7570u;
+    PS2Runtime::RecompiledFunction g_originalPadPressedRead = nullptr;
+    std::atomic<int> g_anyPortReads{0};
+    void padPressedRead(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        if (g_padAssign && g_padBox.load() > 0 && getRegU32(ctx, 5) == g_padBoxPort - 1u)
+        {
+            // the controller box asking both players: its port's buttons kept from it until both chose, then its Cross
+            // once (the box closes as the game made it)
+            g_originalPadPressedRead(rdram, ctx, runtime);
+            uint32_t buttons = 0u;
+            if (PSPadBackend::assignStep() >= 2 && g_padAssignDoneAt == 0)
+                g_padAssignDoneAt = menuClockMs();
+            // the chosen controllers shown half a second ("Ready"), then the box's Cross
+            if (g_padAssignDoneAt != 0 && menuClockMs() - g_padAssignDoneAt >= 500 && !g_padAssignClosed)
+            {
+                buttons = 0x40u;
+                g_padAssignClosed = true;
+            }
+            setReturnU32(ctx, buttons);
+            return;
+        }
+        if (g_anyPortReads.load(std::memory_order_relaxed) > 0 && getRegU32(ctx, 5) == 0u)
+            ctx->r[5] = _mm_set_epi64x(0, 2);
+        g_originalPadPressedRead(rdram, ctx, runtime);
+    }
+    void debugInputBefore(uint8_t *, R5900Context *) { ++g_anyPortReads; }
+    void debugInputAfter(uint8_t *, R5900Context *) { --g_anyPortReads; }
+    void debugLoopBefore(uint8_t *, R5900Context *) { g_debugMenuBoth = bothMenuBefore(); }
+    void debugLoopAfter(uint8_t *, R5900Context *) { bothMenuAfter(std::exchange(g_debugMenuBoth, false)); }
+    void installDebugMenuBothPads(PS2Runtime &runtime)
+    {
+        g_originalPadPressedRead = runtime.lookupFunction(kPadPressedRead);
+        if (!g_originalPadPressedRead || !runtime.replaceFunction(kPadPressedRead, padPressedRead) ||
+            !installGuestHook(runtime, g_debugInputHook, debugInputBefore, debugInputAfter))
+            std::fprintf(stderr, "[mksm] the debug menu's input could not be given both pads\n");
+        installGuestHook(runtime, g_debugLoopHook, debugLoopBefore, debugLoopAfter);
+    }
     void saveLoopBefore(uint8_t *rdram, R5900Context *)
     {
         const uint32_t player = readU32(rdram, 0x005D2798u);
@@ -7801,12 +8056,21 @@ namespace
         const uint32_t mode = g_gameModeNow.load();
         if (mode != 1u && mode != 2u)
             return -1;
+        if (g_padBox.load() > 0)
+            return static_cast<int>(g_padBoxPort) - 1; // the disconnected message: its port's controller
         if (g_inStartMenu)
             return g_startMenuOwner.load();
-        if (const int owner = g_pauseOwner.load(); owner >= 0)
-            return owner;
         if (const int owner = g_saveOwner.load(); owner >= 0)
             return owner;
+        // a fatality's buttons (and the finisher after them) are the performer's (0x4AE26C) alone, while the
+        // finisher's phase word 0x4AD7F4 is not 0 (the user, 2026-12-18)
+        if (g_displayRuntime != nullptr)
+        {
+            const uint8_t *rdram = g_displayRuntime->memory().getRDRAM();
+            const uint32_t performer = readU32(rdram, 0x004AE26Cu);
+            if (readU32(rdram, 0x004AD7F4u) != 0u && performer < 2u)
+                return static_cast<int>(performer);
+        }
         if (menuClockMs() - g_playSeenAt.load() >= 250)
             return -1;
         if (const int owner = g_tymPlayer.load(); owner >= 0)
@@ -7817,11 +8081,12 @@ namespace
 
     PromptStyle promptStyle()
     {
-        if (g_padBox.load() > 0 && g_promptSetting < 0 && PSPadBackend::player1PadLost())
+        if (g_padBox.load() > 0 && g_promptSetting < 0 && PSPadBackend::padLost(static_cast<int>(g_padBoxPort) - 1))
         {
             static constexpr PromptStyle kRotation[] = {PromptStyle::Keyboard, PromptStyle::Xbox,
                                                         PromptStyle::PlayStation, PromptStyle::Nintendo};
-            return kRotation[((menuClockMs() - g_padBoxSince) / kPadBoxIconMs) % 4];
+            const int first = PSPadBackend::keyboardOn() ? 0 : 1; // controllers only: no keycap
+            return kRotation[first + ((menuClockMs() - g_padBoxSince) / kPadBoxIconMs) % (4 - first)];
         }
         if (const int owner = g_promptSetting < 0 ? promptOwner() : -1; owner >= 0)
             return styleOf(PSPadBackend::portInputDevice(owner), PSPadBackend::portGamepadName(owner));
@@ -7858,7 +8123,8 @@ namespace
         if (!g_inSelectFooter.load())
             return;
         const uint32_t text = getRegU32(ctx, 8) & 0x1FFFFFFFu;
-        if (text == 0u || text + 4u >= PS2_RAM_SIZE || rdram[text + 1] != '/')
+        if (text == 0u || text + 4u >= PS2_RAM_SIZE || rdram[text + 1] != '/' || rdram[text + 3] != 0u ||
+            std::strchr(kDualFrom, rdram[text]) == nullptr || std::strchr(kDualTo, rdram[text + 2]) == nullptr)
             return;
         ctx->r[4] = _mm_set_epi64x(0, static_cast<int64_t>(static_cast<int32_t>(getRegU32(ctx, 4))) - 30);
     }
@@ -8009,7 +8275,10 @@ namespace
             {"RIGHT", "Right"}, {"HOME", "Home"}, {"END", "End"}, {"PAGE_UP", "PageUp"}, {"PAGE_DOWN", "PageDown"},
             {"INSERT", "Ins"}, {"DELETE", "Del"}, {"CAPS_LOCK", "CapsLock"}, {"NUM_LOCK", "NumLock"}, {"MINUS", "Minus"},
             {"EQUAL", "Plus"}, {"SLASH", "Slash"}, {"SEMICOLON", "Semicolon"}, {"APOSTROPHE", "Quotation"},
-            {"GRAVE", "Tilde"}, {"LEFT_BRACKET", "Brackets_L"}, {"RIGHT_BRACKET", "Brackets_R"}, {"PRINT_SCREEN", "PrtScrn"}};
+            {"GRAVE", "Tilde"}, {"LEFT_BRACKET", "Brackets_L"}, {"RIGHT_BRACKET", "Brackets_R"}, {"PRINT_SCREEN", "PrtScrn"},
+            {"KP_0", "0"}, {"KP_1", "1"}, {"KP_2", "2"}, {"KP_3", "3"}, {"KP_4", "4"}, {"KP_5", "5"}, {"KP_6", "6"},
+            {"KP_7", "7"}, {"KP_8", "8"}, {"KP_9", "9"}, {"KP_MULTIPLY", "Asterisk"}, {"KP_ADD", "Plus"},
+            {"KP_SUBTRACT", "Minus"}, {"KP_DIVIDE", "Slash"}};
         // MKSM 0111: the mouse's buttons and wheel (the side buttons have no icon: written out)
         static const std::unordered_map<std::string, const char *> kMouse = {
             {"MOUSE_LEFT", "T_Mouse_Left_Key_Dark"}, {"MOUSE_RIGHT", "T_Mouse_Right_Key_Dark"},
@@ -8029,6 +8298,21 @@ namespace
             return {};
         const std::string file = "keyboard/T_" + key + "_Key_Dark.png";
         return promptIconPicture(file) ? file : std::string();
+    }
+
+    // the controller box's Cross key of a side written out when its keycap has no picture ("Num 4"), "" when it has
+    // one (player 1's play Cross, player 2's own)
+    std::string boxKeyText(int side)
+    {
+        const std::vector<int> &keys = (side == 1 ? g_promptPlayer2 : g_promptPlay).buttons[PS2PadBindings::Cross].keys;
+        if (keys.empty() || !keycapFile(keys[0]).empty())
+            return {};
+        const char *name = PS2PadBindings::keyName(keys[0]);
+        std::string text = name ? name : "?";
+        if (text.rfind("KP_", 0) == 0)
+            text = "Num " + text.substr(3);
+        std::replace(text.begin(), text.end(), '_', ' ');
+        return text;
     }
 
     // the icon file of a prompt character in a style, "" when it has none (the character is written out)
@@ -8101,10 +8385,20 @@ namespace
     {
         float u0, v0, u1, v1; // the puck's top face in its cell, 0..1
     };
-    // the middle of the keyboard keycap's top face (measured on Packs/prompts/might/keyboard_*.png): [retro][pressed, up]
-    constexpr MightFace kMightFaces[2][2] = {{{0.32f, 0.12f, 0.68f, 0.48f}, {0.30f, 0.10f, 0.70f, 0.40f}},
-                                             {{0.30f, 0.12f, 0.72f, 0.48f}, {0.30f, 0.09f, 0.70f, 0.45f}}};
+    // the middle of the top face of the blank pucks (Packs/prompts/might/round_*.png and key_*.png, the button's
+    // symbol painted on it): [key][retro][pressed, up]
+    constexpr MightFace kMightFaces[2][2][2] = {
+        {{{0.30f, 0.17f, 0.70f, 0.59f}, {0.30f, 0.14f, 0.70f, 0.52f}}, {{0.30f, 0.17f, 0.70f, 0.59f}, {0.30f, 0.14f, 0.70f, 0.52f}}},
+        {{{0.32f, 0.12f, 0.68f, 0.48f}, {0.30f, 0.10f, 0.70f, 0.40f}}, {{0.30f, 0.12f, 0.72f, 0.48f}, {0.30f, 0.09f, 0.70f, 0.45f}}}};
     bool g_mightRetro = false; // the game's own textures (no HD pack): the pucks' retro pictures, *_retro.png
+
+    std::string deviceFile(int device)
+    {
+        if (!g_promptIcons || device < 0 || device >= static_cast<int>(std::size(kDeviceFiles)))
+            return {};
+        const std::string file = std::string("devices/") + kDeviceFiles[device] + (g_mightRetro ? "_retro.png" : ".png");
+        return promptIconPicture(file) ? file : std::string();
+    }
     constexpr float kMightFaceTilt = 0.6f; // the face seen from above at an angle: a cap's height on it
 
     // a picture's height scaled by k (bilinear between rows): an upright cap laid on the puck's face
@@ -8129,8 +8423,40 @@ namespace
         cell.height = h;
     }
 
+    // a picture brought to the retro pucks' pixel size: averaged down to `across` pixels wide, then each pixel made a
+    // 16x16 block (the overlay's bilinear sampling keeps the blocks sharp)
+    void pixelateCell(GSTextureOverlay::Cell &cell, uint32_t across)
+    {
+        if (!cell.width || !cell.height || cell.width <= across || cell.rgba.size() < size_t(cell.width) * cell.height * 4)
+            return;
+        const uint32_t w = across, h = std::max(1u, static_cast<uint32_t>(std::lround(float(cell.height) * across / cell.width)));
+        std::vector<float> acc(size_t(w) * h * 5, 0.0f); // premultiplied rgb, alpha, count
+        for (uint32_t y = 0; y < cell.height; ++y)
+            for (uint32_t x = 0; x < cell.width; ++x)
+            {
+                const uint8_t *p = &cell.rgba[(size_t(y) * cell.width + x) * 4];
+                float *a = &acc[(size_t(std::min(h - 1, y * h / cell.height)) * w + std::min(w - 1, x * w / cell.width)) * 5];
+                const float al = p[3] / 255.0f;
+                a[0] += p[0] * al, a[1] += p[1] * al, a[2] += p[2] * al, a[3] += al, a[4] += 1.0f;
+            }
+        constexpr uint32_t kBlock = 16;
+        std::vector<uint8_t> out(size_t(w) * kBlock * h * kBlock * 4);
+        for (uint32_t y = 0; y < h * kBlock; ++y)
+            for (uint32_t x = 0; x < w * kBlock; ++x)
+            {
+                const float *a = &acc[(size_t(y / kBlock) * w + x / kBlock) * 5];
+                uint8_t *d = &out[(size_t(y) * w * kBlock + x) * 4];
+                for (int c = 0; c < 3; ++c)
+                    d[c] = a[3] > 0.0f ? static_cast<uint8_t>(std::clamp(a[c] / a[3], 0.0f, 255.0f)) : 0;
+                d[3] = a[4] > 0.0f ? static_cast<uint8_t>(std::lround(255.0f * a[3] / a[4])) : 0;
+            }
+        cell.rgba = std::move(out);
+        cell.width = w * kBlock;
+        cell.height = h * kBlock;
+    }
+
     // a keycap icon's label alone: its light letters in white, the dark key made clear, trimmed to the letters
-    void labelOnly(GSTextureOverlay::Cell &cell)
+    void labelOnly(GSTextureOverlay::Cell &cell, bool colour = false)
     {
         if (!cell.width || !cell.height || cell.rgba.size() < size_t(cell.width) * cell.height * 4)
             return;
@@ -8139,8 +8465,11 @@ namespace
             for (uint32_t x = 0; x < cell.width; ++x)
             {
                 uint8_t *p = &cell.rgba[(size_t(y) * cell.width + x) * 4];
-                const float light = std::clamp((std::max({p[0], p[1], p[2]}) - 96.0f) / 128.0f, 0.0f, 1.0f);
-                p[0] = p[1] = p[2] = 255;
+                // a gamepad icon's symbol (colour) keeps its colour over the icon's dark disc
+                const float light = colour ? std::clamp((std::max({p[0], p[1], p[2]}) - 70.0f) / 80.0f, 0.0f, 1.0f)
+                                           : std::clamp((std::max({p[0], p[1], p[2]}) - 96.0f) / 128.0f, 0.0f, 1.0f);
+                if (!colour)
+                    p[0] = p[1] = p[2] = 255;
                 p[3] = static_cast<uint8_t>(std::lround(p[3] * light));
                 if (p[3] > 8)
                     x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
@@ -8157,30 +8486,45 @@ namespace
 
     void mightCells(GSTextureOverlay::Set &set, PromptStyle style, bool menu)
     {
-        if (style == PromptStyle::PlayStation)
-            return;
-        const char *name = style == PromptStyle::Xbox ? "xbox" : style == PromptStyle::Nintendo ? "nintendo" : "keyboard";
+        // a blank puck (a round button, or a keycap for the keyboard) with the controller's own symbol painted on its
+        // top face (the icon's symbol in its colour, the key's label in white), as the keyboard's cap was; the game's
+        // own puck for the PlayStation without the blank pictures
+        const bool key = style == PromptStyle::Keyboard;
         const std::string icon = promptIconFile('=', style, menu);
         for (size_t i = 0; i < std::size(kMightCells); ++i)
         {
             const AtlasCell &cell = kMightCells[i];
-            const std::string puck = (g_mightDir / (std::string(name) + (i == 0 ? "_pressed" : "_up") +
+            const std::string puck = (g_mightDir / (std::string(key ? "key" : "round") + (i == 0 ? "_pressed" : "_up") +
                                                     (g_mightRetro ? "_retro.png" : ".png"))).string();
             if (!promptIconPicture(puck))
             {
-                if (!icon.empty())
+                if (!icon.empty() && style != PromptStyle::PlayStation)
                     set.cells.push_back(promptCell(icon, cell.u0, cell.v0, cell.u1, cell.v1));
                 continue;
             }
             set.cells.push_back(promptCell(puck, cell.u0, cell.v0, cell.u1, cell.v1));
-            if (style != PromptStyle::Keyboard || icon.empty())
+            if (icon.empty())
                 continue;
-            const MightFace &f = kMightFaces[g_mightRetro ? 1 : 0][i];
+            const MightFace &f = kMightFaces[key ? 1 : 0][g_mightRetro ? 1 : 0][i];
             const float w = cell.u1 - cell.u0, h = cell.v1 - cell.v0;
             GSTextureOverlay::Cell cap = promptCell(icon, cell.u0 + f.u0 * w, cell.v0 + f.v0 * h, cell.u0 + f.u1 * w,
                                                     cell.v0 + f.v1 * h);
-            labelOnly(cap);
+            labelOnly(cap, !key);
             squashCell(cap, kMightFaceTilt);
+            if (g_mightRetro)
+                pixelateCell(cap, 18); // the retro pucks' pixel size
+            // the symbol as wide as the face (no taller than it allows) and standing on the face's bottom line: the
+            // same size and place on the pressed puck and the raised one, which the game shows in turn (the user,
+            // 2026-12-18: the A jumped up and down; the texture is square, so u and v share a scale)
+            if (cap.width && cap.height)
+            {
+                const float faceW = (f.u1 - f.u0) * w, faceH = (f.v1 - f.v0) * h;
+                const float scale = std::min(faceW / cap.width, faceH * 1.15f / cap.height);
+                const float symW = cap.width * scale, symH = cap.height * scale;
+                const float mid = cell.u0 + (f.u0 + f.u1) * 0.5f * w, bottom = cell.v0 + f.v1 * h;
+                cap.u0 = mid - symW * 0.5f, cap.u1 = mid + symW * 0.5f;
+                cap.v0 = bottom - symH, cap.v1 = bottom;
+            }
             cap.over = true;
             set.cells.push_back(std::move(cap));
         }
@@ -8192,7 +8536,8 @@ namespace
         if (!g_promptIcons)
             return;
         const uint32_t key = static_cast<uint32_t>(style) | (menu && style == PromptStyle::Keyboard ? 0x10u : 0u) |
-                             (play ? 0x20u : 0u) | static_cast<uint32_t>(second + 1) << 8;
+                             (play ? 0x20u : 0u) | static_cast<uint32_t>(second + 1) << 8 |
+                             (g_boxPictures ? 0x40u : 0u) | (g_boxCrosses ? 0x80u : 0u);
         if (key == g_promptIconKey || rdram[0x0052D910u + '='] == 0u) // the fonts not loaded yet
             return;
         g_promptIconKey = key;
@@ -8204,10 +8549,20 @@ namespace
                 for (const char c : std::string(kPromptChars))
                 {
                     const char *dual = second >= 0 && !play ? std::strchr(kDualTo, c) : nullptr;
-                    const std::string file =
+                    std::string file =
                         second >= 0 && play && c == kPlayDualTo ? promptIconFile(kPlayDualFrom, static_cast<PromptStyle>(second), false)
                         : dual ? promptIconFile(kDualFrom[dual - kDualTo], static_cast<PromptStyle>(second), true)
                                : promptIconFile(c, style, menu);
+                    if (g_boxCrosses)
+                    {
+                        if (const char *at = static_cast<const char *>(std::memchr(kBoxCrossChars, c, 4)))
+                            file = promptIconFile('=', boxStyleOf(static_cast<int>(at - kBoxCrossChars) + 1), false);
+                        else if (c == kBoxCross2Key)
+                        {
+                            const std::vector<int> &keys = g_promptPlayer2.buttons[PS2PadBindings::Cross].keys;
+                            file = keys.empty() ? std::string() : keycapFile(keys[0]);
+                        }
+                    }
                     const uint32_t glyph = rdram[page.map + static_cast<uint8_t>(c)];
                     if (file.empty() || glyph == 0u)
                         continue;
@@ -8215,6 +8570,34 @@ namespace
                     for (int i = 0; i < 4; ++i)
                         r[i] = readF32(rdram, page.font + 0x6EFCu + glyph * 16u + i * 4u);
                     set->cells.push_back(promptCell(file, r[0], r[1], r[2], r[3]));
+                }
+                // the controller box's pictures (g_boxPictures), a kind per spare glyph of the large font, each in
+                // the same area in the middle of its glyph (the glyphs differ in size: a picture fitted to the whole
+                // of each came out larger in one than in another)
+                float common[2] = {1.0f, 1.0f};
+                for (int kind = 0; kind < kDeviceKinds && g_boxPictures && page.map == 0x0052D910u; ++kind)
+                    if (const uint32_t glyph = rdram[page.map + static_cast<uint8_t>(kDeviceChars[kind])])
+                        for (int i = 0; i < 2; ++i)
+                            common[i] = std::min(common[i], readF32(rdram, page.font + 0x6EFCu + glyph * 16u + (i + 2) * 4u) -
+                                                                readF32(rdram, page.font + 0x6EFCu + glyph * 16u + i * 4u));
+                for (int kind = 0; kind < kDeviceKinds && g_boxPictures && page.map == 0x0052D910u; ++kind)
+                {
+                    const uint32_t glyph = rdram[page.map + static_cast<uint8_t>(kDeviceChars[kind])];
+                    const std::string file = deviceFile(kind);
+                    if (file.empty() || glyph == 0u)
+                        continue;
+                    float r[4];
+                    for (int i = 0; i < 4; ++i)
+                        r[i] = readF32(rdram, page.font + 0x6EFCu + glyph * 16u + i * 4u);
+                    GSTextureOverlay::Cell clear; // the whole glyph cleared first (a cell without a picture)
+                    clear.u0 = r[0], clear.v0 = r[1], clear.u1 = r[2], clear.v1 = r[3];
+                    set->cells.push_back(clear);
+                    const float mu = (r[0] + r[2]) * 0.5f, mv = (r[1] + r[3]) * 0.5f;
+                    GSTextureOverlay::Cell cell = promptCell(file, mu - common[0] * 0.5f, mv - common[1] * 0.5f,
+                                                             mu + common[0] * 0.5f, mv + common[1] * 0.5f);
+                    // the glyph shows about 1.35 times taller than its texels (a 1.45:1 controller came out 1.08:1)
+                    squashCell(cell, 0.74f);
+                    set->cells.push_back(std::move(cell));
                 }
             }
             else if (page.cells == kMightCells)
@@ -8285,15 +8668,21 @@ namespace
         traceFontCells(rdram);
         int second = -1;
         PromptStyle style = promptStyle();
+        if (g_inPause.load() > 0)
+            g_selectFooterAt = menuClockMs(); // the pause's loop is one long call: its prompts are both players'
         if (menuClockMs() - g_selectFooterAt.load() <= 300)
         {
             style = footerStyle();
             second = dualStyle(style);
         }
         bool play = false;
-        if (second < 0 && g_promptIcons && g_promptSetting < 0 && promptOwner() < 0 && rangeMask() == 3u)
+        // both players stand where R2 activates something, or a Ko-op prompt of play with nobody in an R2 trigger
+        // (the exits: their triggers are not the "actionButton" condition, either player takes them): player one's
+        // icon and player two's (the user, 2026-12-18)
+        const bool coopPlay = g_gameModeNow.load() == 1u && menuClockMs() - g_playSeenAt.load() < 250;
+        if (second < 0 && g_promptIcons && g_promptSetting < 0 && promptOwner() < 0 &&
+            (rangeMask() == 3u || (coopPlay && rangeMask() == 0u)))
         {
-            // both players stand where R2 activates something: player one's icon and player two's
             style = footerStyle();
             const PromptStyle other = styleOf(PSPadBackend::portInputDevice(1), PSPadBackend::portGamepadName(1));
             if (other != style)
@@ -8316,8 +8705,13 @@ namespace
         // the footer's glyph texts (a prompt character alone) get the second player's icon
         const bool dual = second >= 0 && g_inSelectFooter.load() && length == 1u && std::strchr(kDualFrom, text[0]) != nullptr;
         const bool playDual = play && std::strchr(std::string(text, length).c_str(), kPlayDualFrom) != nullptr;
+        // a sentence of a menu both players drive (the Select pause, the debug menu: "Press X/A To Select Room"):
+        // each of its buttons with player two's after it, player one's first
+        const bool menuDual = second >= 0 && !dual && !play && g_inPause.load() > 0 &&
+                              std::strpbrk(std::string(text, length).c_str(), kDualFrom) != nullptr;
         const uint32_t key = static_cast<uint32_t>(style) | (menu ? 0x10u : 0u) | (playDual ? 0x20u : 0u) |
-                             (dual || playDual ? static_cast<uint32_t>(second + 1) << 8 : 0u);
+                             (menuDual ? 0x40u : 0u) |
+                             (dual || playDual || menuDual ? static_cast<uint32_t>(second + 1) << 8 : 0u);
         uint32_t slot;
         if (const auto it = g_promptSlotOf.find(source); it != g_promptSlotOf.end())
             slot = it->second;
@@ -8346,6 +8740,9 @@ namespace
             if (playDual)
                 for (size_t at = out.find(kPlayDualFrom); at != std::string::npos; at = out.find(kPlayDualFrom, at + 3u))
                     out.replace(at, 1u, std::string{kPlayDualFrom, '/', kPlayDualTo});
+            if (menuDual)
+                for (size_t at = out.find_first_of(kDualFrom); at != std::string::npos; at = out.find_first_of(kDualFrom, at + 3u))
+                    out.replace(at, 1u, std::string{out[at], '/', kDualTo[std::strchr(kDualFrom, out[at]) - kDualFrom]});
             if (out.size() + 1u > kPromptSlotSize)
                 return; // too long for a slot: the icons stay
             std::memcpy(rdram + address, out.c_str(), out.size() + 1u);
@@ -8404,12 +8801,71 @@ namespace
         return -1;
     }
 
-    bool g_padBoxExtras = true; // the sound and the taunt (not in Classic mode)
 
     void padBoxFrame(uint8_t *rdram, R5900Context *ctx)
     {
         ++g_padBoxFrames;
-        registerPromptIcons(rdram, promptStyle(), false, -1, false); // the rotating icon (promptStyle), or the controller's own
+        if (g_padAssign)
+        {
+            // each side's row of devices: while the player is asked every one he may choose (player 1: every gamepad
+            // connected and the keyboard; player 2: the gamepads but player 1's, and the keyboard when player 2 has
+            // keys of its own), the prompt's button cycling through their kinds; once chosen the one chosen; player
+            // 2 before his turn the controller he has (the user, 2026-12-18)
+            const int step = PSPadBackend::assignStep();
+            const auto device = [](const std::string &name)
+            {
+                const PromptStyle style = styleOf(PSPadBackend::InputDevice::Gamepad, name);
+                return style == PromptStyle::Xbox          ? kDeviceXbox
+                       : style == PromptStyle::PlayStation ? kDevicePlayStation
+                       : style == PromptStyle::Nintendo    ? kDeviceNintendo
+                                                           : kDeviceKeyboard;
+            };
+            std::string name1, name2;
+            const bool pad1 = PSPadBackend::playerGamepad(0, name1);
+            const bool keys2 = PSPadBackend::player2Keys();
+            for (int side = 0; side < g_padAssignPlayers; ++side)
+            {
+                int kinds[kBoxRowMax], kindCount = 0;
+                int &count = g_boxRowCount[side];
+                count = 0;
+                const auto add = [&](int kind)
+                {
+                    if (count >= kBoxRowMax)
+                        return;
+                    if (std::find(kinds, kinds + kindCount, kind) == kinds + kindCount)
+                        kinds[kindCount++] = kind;
+                    g_boxRow[side][count++] = kind;
+                };
+                const bool kept = side < g_padAssignFrom || side > g_padAssignTo;
+                if (kept || side < step)
+                {
+                    // chosen, or kept
+                    if (side == 0)
+                        add(pad1 ? device(name1) : kDeviceKeyboard);
+                    else
+                        add(PSPadBackend::player2OnKeyboard() || !PSPadBackend::playerGamepad(1, name2) ? kDeviceKeyboard
+                                                                                                        : device(name2));
+                }
+                else if (side == step)
+                {
+                    // asked: the gamepads he may choose (not the other player's), and the keyboard
+                    const std::vector<std::string> pads = PSPadBackend::availableGamepads(side);
+                    for (size_t i = 0; i < pads.size() && count < kBoxRowMax - 1; ++i)
+                        add(device(pads[i]));
+                    if ((side == 0 && PSPadBackend::keyboardOn()) || keys2) // not with controllers only
+                        add(kDeviceKeyboard);
+                    if (count == 0)
+                        add(kDeviceNone);
+                }
+                else
+                    add(PSPadBackend::playerGamepad(1, name2) ? device(name2) : keys2 ? kDeviceKeyboard : kDeviceNone);
+                g_boxCurrent[side] = kinds[((menuClockMs() - g_padBoxSince) / kPadBoxIconMs) % std::max(kindCount, 1)];
+            }
+            g_boxPictures = g_boxCrosses = true;
+            registerPromptIcons(rdram, PromptStyle::Xbox, false, -1, false); // the crosses: their own glyphs
+        }
+        else
+            registerPromptIcons(rdram, promptStyle(), false, -1, false); // the rotating icon (promptStyle), or the controller's own
         // a controller there again (the same one, a new one or another one pressing: whichever presses Cross now plays
         // player 1, PSPadBackend::setPlayer1Choosing), the box asks to confirm (the user, 2026-12-18); the PC text only
         // (the reworded message begins "Controller "), so Classic mode and the other languages keep the game's
@@ -8430,10 +8886,48 @@ namespace
             }
             if (lostText.rfind("Controller ", 0) == 0)
             {
-                char reconnected[96];
-                std::snprintf(reconnected, sizeof(reconnected),
-                              "Controller %u reconnected, please press = to confirm.", g_padBoxPort);
-                const std::string &want = PSPadBackend::player1PadLost() ? lostText : std::string(reconnected);
+                // in a two-player mode the message names the player ("Player 2's controller has been ..."; the user,
+                // 2026-12-18): port n is player n's
+                const uint32_t mode = g_gameModeNow.load();
+                const bool two = mode == 1u || mode == 2u;
+                std::string lost = lostText;
+                char who[32];
+                std::snprintf(who, sizeof(who), two ? "Player %u's controller" : "Controller %u", g_padBoxPort);
+                if (const size_t at = lost.find(" has been"); at != std::string::npos)
+                    lost.replace(0, at, who);
+                // no longer than the game's text, whose copies the box keeps (the player's name is 9 letters more)
+                for (const auto &[from, to] : {std::pair<const char *, const char *>{"Connect controller back", "Connect it back"},
+                                               {", and press", " and press"}})
+                    if (const size_t at = lost.find(from); two && at != std::string::npos)
+                        lost.replace(at, std::strlen(from), to);
+                if (lost.size() > lostText.size())
+                    lost = lostText;
+                char reconnected[112];
+                std::snprintf(reconnected, sizeof(reconnected), "%s reconnected, please press = to confirm.", who);
+                std::string want =
+                    PSPadBackend::padLost(static_cast<int>(g_padBoxPort) - 1) ? lost : std::string(reconnected);
+                if (g_padAssign && g_padAssignPlayers == 1)
+                {
+                    // one player: a line as the two players' (the side below says what to press; the user,
+                    // 2026-12-18: the game's three lines were too large over it)
+                    std::string name;
+                    char line[64];
+                    std::snprintf(line, sizeof(line),
+                                  PSPadBackend::assignStep() >= 1       ? "Ready."
+                                  : PSPadBackend::playerGamepad(0, name) ? "Controller %u reconnected."
+                                                                         : "Controller %u has been disconnected.",
+                                  g_padBoxPort);
+                    want = line;
+                }
+                else if (g_padAssign)
+                {
+                    std::string name;
+                    const int step = PSPadBackend::assignStep();
+                    // no button in it: the box's prompt glyphs carry the sides' buttons
+                    want = step == 0   ? "Player 1, confirm your controller."
+                           : step >= 2 ? "Both players are ready."
+                                       : "Player 2, confirm your controller.";
+                }
                 if (guestString(rdram, g_padBoxText, 640) != want)
                 {
                     for (const uint32_t copy : copies)
@@ -8501,6 +8995,7 @@ namespace
             return; // the game's own icons
         g_promptPlay = PS2PadBindings::fromEnvironment();
         g_promptMenu = PS2PadBindings::menuFromEnvironment(g_promptPlay);
+        g_promptPlayer2 = PS2PadBindings::player2FromEnvironment();
         g_promptBuffer = runtime.guestMalloc(kPromptSlots * kPromptSlotSize, 16u);
         if (g_promptBuffer == 0u)
         {
@@ -10416,6 +10911,7 @@ namespace
         installScorpionUnfiltered(runtime);
         installBossBarWatch(runtime);
         installFatalityLevelLimit(runtime);
+        installDebugMenuBothPads(runtime);
         installFighterAngleGuard(runtime);
         installBootMessageSkip(runtime);
         installGameText(runtime);

@@ -39,5 +39,9 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 - **The controller-disconnected box**: Shao Kahn's taunt in Kahn's Arena (room 73, the only room with his voice
   loaded); the rotation and the sound are verified.
 - **Controllers**: Ko-op and Versus with the last two gamepads used as players 1 and 2; a key pressed while the
-  gamepad is lost (the keyboard plays on); a gamepad connected in a slot past the fourth (GLFW's 16 slots).
+  gamepad is lost (with Input devices on all); a gamepad connected in a slot past the fourth (GLFW's 16 slots).
+- **Input devices**: Controllers (the default: no key, Esc or mouse in the game, no keyboard in the controller box,
+  no keycap prompts) and Keyboard and mouse (no gamepad) in a run from the launcher.
+- **Player 2 on the keyboard**: the controller box's numpad keycap; player 2's keycaps in the two-player footers and
+  the Select pause (not done: they show player 1's style there).
 - **Stress tests for older hardware** (QOL.md, section 2).

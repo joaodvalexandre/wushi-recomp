@@ -700,8 +700,11 @@ namespace
         return uses;
     }
 
-    void controlRows(bool menu, ControlUses &uses)
+    // group: 0 the gameplay controls, 1 the menu controls, 2 player 2's own keys (two slots, no gamepad)
+    void controlRows(int group, ControlUses &uses)
     {
+        const bool menu = group == 1;
+        const int slots = group == 2 ? 2 : 3;
         const float slotWidth = 160.0f;
         const float column = kLabelWidth + 20.0f;
         ImGui::TextDisabled("Action");
@@ -709,12 +712,16 @@ namespace
         ImGui::TextDisabled("Key");
         ImGui::SameLine(column + slotWidth + 8.0f);
         ImGui::TextDisabled("Second key");
-        ImGui::SameLine(column + 2.0f * (slotWidth + 8.0f));
-        ImGui::TextDisabled("Gamepad");
+        if (slots == 3)
+        {
+            ImGui::SameLine(column + 2.0f * (slotWidth + 8.0f));
+            ImGui::TextDisabled("Gamepad");
+        }
         for (int i = 0; i < control_actions::kCount; ++i)
         {
             const control_actions::Action &action = actionAt(i);
-            if ((action.kind == control_actions::Menu) != menu)
+            const int actionGroup = control_actions::player2(action) ? 2 : action.kind == control_actions::Menu ? 1 : 0;
+            if (actionGroup != group)
                 continue;
             const PS2PadBindings::Binding b = bindingOf(i);
             const bool locked = g_app.settings.fromEnvironment(control_actions::settingKey(action));
@@ -729,7 +736,7 @@ namespace
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(action.label);
             ImGui::BeginDisabled(locked);
-            for (int slot = 0; slot < 3; ++slot)
+            for (int slot = 0; slot < slots; ++slot)
             {
                 ImGui::SameLine(column + float(slot) * (slotWidth + 8.0f));
                 ImGui::PushID(slot);
@@ -778,13 +785,36 @@ namespace
              "Gamepad buttons go by their place on the pad. Esc is kept by the game: the pause menu in play, Back in the "
              "menus; it cancels a box here. The game reads the new controls when it starts.");
         ImGui::Spacing();
+        choiceRow("Input devices", "controls.input_devices",
+                  {{"controllers", "Controllers"}, {"keyboard", "Keyboard and mouse"},
+                   {"all", "Controllers + keyboard and mouse"}},
+                  "What the game reads. Controllers: the keyboard and the mouse do nothing in the game (Esc too). "
+                  "Keyboard and mouse: controllers do nothing.");
+        ImGui::Spacing();
         pollCapture();
         ControlUses uses = controlUses();
-        controlRows(false, uses);
-        ImGui::Spacing();
-        heading("Menu controls");
-        note("Used while a menu or a message is on screen.");
-        controlRows(true, uses);
+        if (ImGui::BeginTabBar("players"))
+        {
+            if (ImGui::BeginTabItem("Player 1"))
+            {
+                controlRows(0, uses);
+                ImGui::Spacing();
+                heading("Menu controls");
+                note("Used while a menu or a message is on screen.");
+                controlRows(1, uses);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Player 2 keyboard"))
+            {
+                note("For Ko-op and Versus on one keyboard: player 2's own keys, none until you set them. With a key for "
+                     "Jump, player 2 can choose the keyboard when the game asks for the controllers. In menus the move "
+                     "keys move as the arrows. Player 2's gamepad uses player 1's gamepad buttons.");
+                ImGui::Spacing();
+                controlRows(2, uses);
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
+        }
         ImGui::Spacing();
         choiceRow("Button prompts", "controls.prompts",
                   {{"auto", "Follow the device in use"}, {"playstation", "PlayStation icons"}, {"xbox", "Xbox buttons"},
@@ -796,23 +826,27 @@ namespace
                   {{"auto", "Automatic"}, {"pad2", "Second gamepad"}, {"pad1", "First gamepad (player 1 on the keyboard)"}},
                   "For Ko-op and Versus. Automatic: the second gamepad, or the only one when one is connected "
                   "(player 1 on the keyboard).");
+        const bool mouseOn = g_app.settings.get("controls.input_devices") != "controllers";
         choiceRow("Mouse camera", "controls.mouse_camera", {{"1", "On"}, {"0", "Off"}},
-                  "The mouse turns the camera: click in the game to let it take the mouse; a menu gives it back. "
-                  "The mouse's buttons and wheel can be bound above.");
+                  mouseOn ? "The mouse turns the camera: click in the game to let it take the mouse; a menu gives it back. "
+                            "The mouse's buttons and wheel can be bound above."
+                          : "Input devices is set to Controllers: the mouse does nothing.",
+                  mouseOn);
         choiceRow("Mouse sensitivity", "controls.mouse_sensitivity",
                   {{"0.5", "0.5"}, {"0.75", "0.75"}, {"1", "1"}, {"1.5", "1.5"}, {"2", "2"}, {"3", "3"}},
-                  "How fast the mouse turns the camera.", g_app.settings.get("controls.mouse_camera") != "0");
+                  "How fast the mouse turns the camera.", mouseOn && g_app.settings.get("controls.mouse_camera") != "0");
         choiceRow("Invert mouse", "controls.mouse_invert_y", {{"0", "Off"}, {"1", "Up looks down"}},
-                  "Turns the camera down when the mouse goes up.", g_app.settings.get("controls.mouse_camera") != "0");
+                  "Turns the camera down when the mouse goes up.", mouseOn && g_app.settings.get("controls.mouse_camera") != "0");
         choiceRow("Mouse in menus", "controls.menu_mouse", {{"1", "On"}, {"0", "Off"}},
                   classicOn() ? "Classic mode is on: the menus take the keyboard and the gamepad only."
                               : "Point at a menu row to move to it, click to choose it, right click to go back, "
                                 "turn the wheel to move up and down.",
-                  !classicOn());
+                  !classicOn() && mouseOn);
         if (restoreButton())
         {
             for (const control_actions::Action &action : control_actions::kActions)
                 g_app.settings.set(control_actions::settingKey(action), control_actions::defaults(action));
+            g_app.settings.set("controls.input_devices", "controllers");
             g_app.settings.set("controls.player2", "auto");
             g_app.settings.set("controls.prompts", "auto");
             g_app.settings.set("controls.mouse_camera", "1");
