@@ -24,8 +24,8 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 
 - **A freeze at a Versus KO by Sub-Zero's slide** (2026-12-18, once): the fighter-angle function `0x2EF228` returned to
   `0x33C0`. Not reproduced in three later matches; a guard logs and repairs it (`MKSM_FIGHTER_ANGLE_GUARD`).
-- **Discord**: the stale Discord entry of QOL.md to rewrite and tick; the Discord application's pictures (`logo`, the
-  small images) are on the application's side.
+- **Discord**: the Discord application's pictures (`logo`, the small images), uploaded in the developer portal (the
+  user's side).
 
 ## Tests not done yet
 
@@ -42,6 +42,7 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
   gamepad is lost (with Input devices on all); a gamepad connected in a slot past the fourth (GLFW's 16 slots).
 - **Input devices**: Keyboard and mouse (no gamepad) in a run from the launcher (Controllers, the default, checked in
   scripted runs: no keyboard in the controller box, the only gamepad player 1's).
-- **Player 2 on the keyboard**: the controller box's numpad keycap; player 2's keycaps in the two-player footers and
-  the Select pause (not done: they show player 1's style there).
+- **Player 2 on the keyboard** (with Input devices on all, player 2's keys set): player 2's keycaps in the two-player
+  footers ("X/0 Accept", both players on the keyboard), the Select pause and the menus player 2 opens (written; a pad
+  script cannot press player 2's keys, so a real run is needed). The controller box's numpad keycap is verified.
 - **Stress tests for older hardware** (QOL.md, section 2).

@@ -4915,3 +4915,8 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   `survival_one`, `survival_koop`; Survival needs the save's unlock, set in a copy of the test save, file offset 0x30
   bit 31): Versus with port 2 lost ("Player 2, confirm your controller.", the arena behind), Survival Ko-op with port
   1 lost, Survival One Player (one side in the middle), Ko-op from Continue, classic textures (the `_retro` pictures).
+- **Player 2's keycaps in the prompts** (left over from player 2's keys): a prompt player 2 owns (the Start menu or
+  the statue he opened, his Test Your Might) while he plays on the keyboard takes his own keys' keycaps
+  (`promptIconFile(..., player2)`, the cache key's bit 0x10000), and player 2's half of the two-player prompts always
+  does; both players on the keyboard with keys of their own get both keycaps ("X/0"), not one. Not seen in a run: a
+  pad script presses no keys, and port 2 counts as the keyboard only once player 2 pressed one.

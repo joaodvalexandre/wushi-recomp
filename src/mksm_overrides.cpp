@@ -4404,7 +4404,8 @@ namespace
     constexpr char kBoxCrossChars[4] = {'=', '|', '~', '*'};
     constexpr char kBoxCross2Key = '$';
     bool g_boxCrosses = false;
-    PS2PadBindings::Map g_promptPlayer2; // player 2's own keys (PS2X_PAD2_*), for its keycap
+    PS2PadBindings::Map g_promptPlayer2;     // player 2's own keys (PS2X_PAD2_*), for its keycaps
+    PS2PadBindings::Map g_promptPlayer2Menu; // and in menus (his move keys the arrows)
     char boxCrossChar(int side, int kind)
     {
         return side == 1 && kind == kDeviceKeyboard ? kBoxCross2Key : kBoxCrossChars[std::clamp(kind, 1, 4) - 1];
@@ -8110,7 +8111,9 @@ namespace
         if (device == PSPadBackend::InputDevice::None)
             return -1;
         const PromptStyle second = styleOf(device, PSPadBackend::portGamepadName(1));
-        return second == first ? -1 : static_cast<int>(second);
+        // the same kind: one icon, but both players on the keyboard have their own keys (both keycaps)
+        const bool ownKeys = second == PromptStyle::Keyboard && PSPadBackend::player2Keys();
+        return second == first && !ownKeys ? -1 : static_cast<int>(second);
     }
     // player one's style there: what port 0 pressed last
     PromptStyle footerStyle()
@@ -8316,7 +8319,8 @@ namespace
     }
 
     // the icon file of a prompt character in a style, "" when it has none (the character is written out)
-    std::string promptIconFile(char c, PromptStyle style, bool menu)
+    // player2: the keycaps of player 2's own keys (player 1's for a button he has no key for)
+    std::string promptIconFile(char c, PromptStyle style, bool menu, bool player2 = false)
     {
         if (!g_promptIcons)
             return {};
@@ -8330,7 +8334,8 @@ namespace
         {
             if (button < 0)
                 return {}; // a stick: its keys written out
-            const Map &map = menu ? g_promptMenu : g_promptPlay;
+            const Map &two = menu ? g_promptPlayer2Menu : g_promptPlayer2;
+            const Map &map = player2 && !two.buttons[button].keys.empty() ? two : menu ? g_promptMenu : g_promptPlay;
             return map.buttons[button].keys.empty() ? std::string() : keycapFile(map.buttons[button].keys[0]);
         }
         const std::string file = style == PromptStyle::Xbox       ? std::string("xbox/") + xbox + ".png"
@@ -8484,13 +8489,13 @@ namespace
         cell.height = y1 - y0;
     }
 
-    void mightCells(GSTextureOverlay::Set &set, PromptStyle style, bool menu)
+    void mightCells(GSTextureOverlay::Set &set, PromptStyle style, bool menu, bool keys2)
     {
         // a blank puck (a round button, or a keycap for the keyboard) with the controller's own symbol painted on its
         // top face (the icon's symbol in its colour, the key's label in white), as the keyboard's cap was; the game's
         // own puck for the PlayStation without the blank pictures
         const bool key = style == PromptStyle::Keyboard;
-        const std::string icon = promptIconFile('=', style, menu);
+        const std::string icon = promptIconFile('=', style, menu, keys2);
         for (size_t i = 0; i < std::size(kMightCells); ++i)
         {
             const AtlasCell &cell = kMightCells[i];
@@ -8535,9 +8540,13 @@ namespace
     {
         if (!g_promptIcons)
             return;
+        // the keycaps are player 2's own keys in a prompt he owns while he plays on the keyboard (the Start menu or
+        // the statue he opened, his Test Your Might)
+        const bool keys2 = !g_boxCrosses && style == PromptStyle::Keyboard && g_promptSetting < 0 && promptOwner() == 1 &&
+                           PSPadBackend::player2Keys();
         const uint32_t key = static_cast<uint32_t>(style) | (menu && style == PromptStyle::Keyboard ? 0x10u : 0u) |
                              (play ? 0x20u : 0u) | static_cast<uint32_t>(second + 1) << 8 |
-                             (g_boxPictures ? 0x40u : 0u) | (g_boxCrosses ? 0x80u : 0u);
+                             (g_boxPictures ? 0x40u : 0u) | (g_boxCrosses ? 0x80u : 0u) | (keys2 ? 0x10000u : 0u);
         if (key == g_promptIconKey || rdram[0x0052D910u + '='] == 0u) // the fonts not loaded yet
             return;
         g_promptIconKey = key;
@@ -8550,9 +8559,9 @@ namespace
                 {
                     const char *dual = second >= 0 && !play ? std::strchr(kDualTo, c) : nullptr;
                     std::string file =
-                        second >= 0 && play && c == kPlayDualTo ? promptIconFile(kPlayDualFrom, static_cast<PromptStyle>(second), false)
-                        : dual ? promptIconFile(kDualFrom[dual - kDualTo], static_cast<PromptStyle>(second), true)
-                               : promptIconFile(c, style, menu);
+                        second >= 0 && play && c == kPlayDualTo ? promptIconFile(kPlayDualFrom, static_cast<PromptStyle>(second), false, true)
+                        : dual ? promptIconFile(kDualFrom[dual - kDualTo], static_cast<PromptStyle>(second), true, true)
+                               : promptIconFile(c, style, menu, keys2);
                     if (g_boxCrosses)
                     {
                         if (const char *at = static_cast<const char *>(std::memchr(kBoxCrossChars, c, 4)))
@@ -8601,11 +8610,11 @@ namespace
                 }
             }
             else if (page.cells == kMightCells)
-                mightCells(*set, style, menu);
+                mightCells(*set, style, menu, keys2);
             else
                 for (const AtlasCell &cell : std::span(page.cells, page.cellCount))
                 {
-                    const std::string file = promptIconFile(cell.c, style, menu);
+                    const std::string file = promptIconFile(cell.c, style, menu, keys2);
                     if (!file.empty())
                         set->cells.push_back(promptCell(file, cell.u0, cell.v0, cell.u1, cell.v1));
                 }
@@ -8685,7 +8694,7 @@ namespace
         {
             style = footerStyle();
             const PromptStyle other = styleOf(PSPadBackend::portInputDevice(1), PSPadBackend::portGamepadName(1));
-            if (other != style)
+            if (other != style || (other == PromptStyle::Keyboard && PSPadBackend::player2Keys()))
             {
                 second = static_cast<int>(other);
                 play = true;
@@ -8998,6 +9007,7 @@ namespace
         g_promptPlay = PS2PadBindings::fromEnvironment();
         g_promptMenu = PS2PadBindings::menuFromEnvironment(g_promptPlay);
         g_promptPlayer2 = PS2PadBindings::player2FromEnvironment();
+        g_promptPlayer2Menu = PS2PadBindings::player2Menu(g_promptPlayer2);
         g_promptBuffer = runtime.guestMalloc(kPromptSlots * kPromptSlotSize, 16u);
         if (g_promptBuffer == 0u)
         {

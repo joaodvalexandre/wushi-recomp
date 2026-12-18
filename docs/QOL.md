@@ -394,13 +394,15 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 
 ## 7. Distribution
 
-- [ ] **Discord Rich Presence** - new, in two steps. Talks to the local Discord client over its IPC pipe (no network
+- [ ] **Discord Rich Presence** - part (2026-12-18: everything but the application's pictures, which are uploaded in
+  the Discord developer portal by the user: `logo`, and `story`, `koop`, `versus`, `survival` for the small images).
+  Talks to the local Discord client over its IPC pipe (no network
   of its own, nothing happens when Discord is not running), from a host thread, never from the game thread. Needs a
   Discord application (its ID, name and icon come from the Discord developer portal).
-  - [ ] **First, simple:** "Playing Mortal Kombat: Shaolin Monks" with the game's icon and the time played, set once at start.
+  - [x] **First, simple:** "Playing Mortal Kombat: Shaolin Monks" with the game's icon and the time played, set once at start.
     Written (`src/z_discord_presence.cpp` on the toolkit's `runtime/ps2_discord_rpc.h`, started by
-    `MKSM_DISCORD_APP_ID`); never seen in Discord: the application does not exist yet.
-  - [ ] **Later, detailed:** the area and room being played (the room manager at 0x5E32C0 holds the current map; the room table at 0x4E1260 has its name, as Map Select shows it), the fighter, the mode (Story, Ko-op, Versus,
+    `MKSM_DISCORD_APP_ID`); seen in the user's Discord profile (2026-12-17, the user's application).
+  - [x] **Later, detailed:** the area and room being played (the room manager at 0x5E32C0 holds the current map; the room table at 0x4E1260 has its name, as Map Select shows it), the fighter, the mode (Story, Ko-op, Versus,
     Survival); updated a few times a minute at most; a switch in the settings menu.
     Written 2026-12-17 by an agent, then merged, reviewed and run (docs/MKSM.md, "Discord Rich Presence, detailed"):
     - [x] the toolkit's client: a small image, `Client::update()` from any thread, at most one activity every 15 s
