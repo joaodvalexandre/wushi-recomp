@@ -24,8 +24,6 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 
 - **A freeze at a Versus KO by Sub-Zero's slide** (2026-12-18, once): the fighter-angle function `0x2EF228` returned to
   `0x33C0`. Not reproduced in three later matches; a guard logs and repairs it (`MKSM_FIGHTER_ANGLE_GUARD`).
-- **Inputs after a controller is unplugged and back** (the user, 2026-12-18): something still goes wrong with the
-  inputs, not described yet; to look into later.
 - **Discord**: the stale Discord entry of QOL.md to rewrite and tick; the Discord application's pictures (`logo`, the
   small images) are on the application's side.
 
