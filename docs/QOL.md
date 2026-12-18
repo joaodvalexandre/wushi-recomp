@@ -115,6 +115,14 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   pack on and off, both renderers, with the CPU limited (fewer cores, affinity, a lower clock) and a weaker GPU
   setting; record the frame panel's numbers (`MKSM_FRAME_INFO=1`, the threads' CPU) and the sound's holds, and from
   them the minimum and recommended specifications and the settings that help most.
+  - [x] the frame panel shows the threads the game may use, its RAM and video memory, and the PC (processor, GPU,
+    RAM, Windows, renderer, textures).
+  - [x] the simulated PCs (affinity and a CPU rate cap: an i5 and an i3 of 2016, an i3 and a Core 2 Duo of 2010, one
+    thread, a PS2), HD and classic, memory limits, on the route `forest_map9`
+    (`docs/research/2026-12-18-stress-tests.md`): 60 on a 2016 quad core, 40-58 on a 2016 dual core.
+  - [x] two cores: the waits spin only with processors to spare, the window waits for the vertical blank (toolkit
+    `ca5d51c`): 1-3 frames a second more on the dual cores.
+  - [ ] the game thread profiled on two cores, and what it finds.
 
 ## 3. Controls
 
@@ -422,9 +430,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
       menus, "Wu Shi | Kung Lao - Story", Photo Mode, "(paused)", "Liu Kang & Kung Lao - Ko-op".
     - [x] the setting `discord.presence` (`MKSM_DISCORD`, on by default) and the launcher's row "Discord Rich
       Presence" on the Game page.
-    - [x] the application's id, kept out of the repository (the user, 2026-12-17): the git-ignored
-      `config/discord_app_id.txt`, written by `scripts/build.ps1` into `discord_app_id.h` beside the override module
-      (`kDiscordAppId`; `MKSM_DISCORD_APP_ID` still wins); a run with Discord open sent every state.
+    - [x] the application's id: `kDiscordAppId` in `src/z_discord_presence.cpp`, in the repository (an application
+      id is no secret, the user, 2026-12-18; until then a git-ignored file); `MKSM_DISCORD_APP_ID` still wins; a run
+      with Discord open sent every state.
     - [ ] the Rich Presence assets: `logo` and, for the small images (`kDiscordSmallImages`), `story`, `koop`,
       `versus`, `survival`.
 - [x] ~~**Versus on Discord: fatalities only**~~ (the user, 2026-12-18) - done (2026-12-18). Versus has fatalities

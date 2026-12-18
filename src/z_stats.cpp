@@ -22,6 +22,7 @@
 #include <psapi.h>
 #include <tlhelp32.h>
 #pragma comment(lib, "pdh.lib")
+#pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "psapi.lib")
 #endif
 
@@ -39,6 +40,98 @@
 
 namespace host_stats
 {
+#ifdef _WIN32
+    namespace
+    {
+        struct PcInfo
+        {
+            std::string cpu, gpu, os;
+            unsigned cores = 0;
+            uint64_t vram = 0;
+        };
+
+        std::string narrow(const wchar_t *text)
+        {
+            std::string out;
+            for (; text && *text; ++text)
+                out += *text < 128 ? static_cast<char>(*text) : '?';
+            while (!out.empty() && out.back() == ' ')
+                out.pop_back();
+            size_t lead = out.find_first_not_of(' ');
+            return lead == std::string::npos ? std::string() : out.substr(lead);
+        }
+
+        // the PC: the processor's name (the registry) and physical cores, the GPU with the most dedicated memory (the
+        // display drivers' entries: their description and HardwareInformation.qwMemorySize), the Windows build
+        PcInfo pcInfo()
+        {
+            PcInfo info;
+            wchar_t text[256];
+            DWORD size = sizeof(text);
+            if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+                             L"ProcessorNameString", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS)
+                info.cpu = narrow(text);
+            DWORD bytes = 0;
+            GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &bytes);
+            std::vector<char> buffer(bytes);
+            if (bytes && GetLogicalProcessorInformationEx(RelationProcessorCore,
+                                                          reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buffer.data()), &bytes))
+                for (DWORD at = 0; at < bytes;)
+                {
+                    const auto *entry = reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(buffer.data() + at);
+                    ++info.cores;
+                    at += entry->Size;
+                }
+            const wchar_t *kDisplay = L"SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}";
+            HKEY display = nullptr;
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kDisplay, 0, KEY_READ, &display) == ERROR_SUCCESS)
+            {
+                for (DWORD i = 0;; ++i)
+                {
+                    wchar_t name[64];
+                    DWORD nameSize = 64;
+                    if (RegEnumKeyExW(display, i, name, &nameSize, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS)
+                        break;
+                    uint64_t memory = 0;
+                    DWORD memorySize = sizeof(memory);
+                    if (RegGetValueW(display, name, L"HardwareInformation.qwMemorySize", RRF_RT_REG_QWORD, nullptr, &memory,
+                                     &memorySize) != ERROR_SUCCESS)
+                    {
+                        DWORD small = 0;
+                        memorySize = sizeof(small);
+                        if (RegGetValueW(display, name, L"HardwareInformation.MemorySize", RRF_RT_REG_DWORD | RRF_RT_REG_BINARY,
+                                         nullptr, &small, &memorySize) == ERROR_SUCCESS)
+                            memory = small;
+                    }
+                    size = sizeof(text);
+                    if (memory > info.vram &&
+                        RegGetValueW(display, name, L"DriverDesc", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS)
+                    {
+                        info.vram = memory;
+                        info.gpu = narrow(text);
+                    }
+                }
+                RegCloseKey(display);
+            }
+            using RtlGetVersionFn = LONG(WINAPI *)(OSVERSIONINFOW *);
+            OSVERSIONINFOW version{};
+            version.dwOSVersionInfoSize = sizeof(version);
+            if (const auto get = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
+                get && get(&version) == 0)
+            {
+                char os[40];
+                std::snprintf(os, sizeof(os), "Windows %s (build %lu)",
+                              version.dwMajorVersion == 10 && version.dwBuildNumber >= 22000 ? "11"
+                              : version.dwMajorVersion == 10                                ? "10"
+                                                                                            : "?",
+                              static_cast<unsigned long>(version.dwBuildNumber));
+                info.os = os;
+            }
+            return info;
+        }
+    }
+#endif
+
     namespace
     {
         std::mutex g_mutex;
@@ -190,6 +283,20 @@ namespace host_stats
                 }
                 lastThread.swap(seen);
 
+                DWORD_PTR processMask = 0, systemMask = 0;
+                if (GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
+                {
+                    unsigned usable = 0;
+                    for (DWORD_PTR m = processMask; m; m &= m - 1)
+                        ++usable;
+                    s.usableThreads = usable;
+                }
+                static const PcInfo pc = pcInfo();
+                s.vramTotal = pc.vram;
+                s.cores = pc.cores;
+                std::snprintf(s.cpuName, sizeof s.cpuName, "%s", pc.cpu.c_str());
+                std::snprintf(s.gpuName, sizeof s.gpuName, "%s", pc.gpu.c_str());
+                std::snprintf(s.osText, sizeof s.osText, "%s", pc.os.c_str());
                 PROCESS_MEMORY_COUNTERS_EX memory{};
                 memory.cb = sizeof memory;
                 GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory), sizeof memory);

@@ -560,8 +560,9 @@ namespace mksm_settings_menu
                 const rl::Color grid{255, 255, 255, 45}, warn{255, 196, 87, 255};
                 const rl::Color gameColour{86, 156, 255, 255}, windowColour{255, 159, 64, 255};
                 const host_stats::Snapshot use = host_stats::latest();
-                const float usage = use.valid ? 4.0f * kLine + 4.0f + 74.0f : 0.0f; // the resources' lines and graph
-                const float width = use.valid ? 500.0f : 410.0f, height = 262.0f + usage;
+                // the resources' lines and graph, and the PC's lines
+                const float usage = use.valid ? 5.0f * kLine + 4.0f + 74.0f + 3.0f * kLine + 4.0f : 0.0f;
+                const float width = use.valid ? 580.0f : 410.0f, height = 262.0f + usage;
                 const float x = std::max(8.0f, windowWidth - width - 8.0f), y = 8.0f;
                 rl::DrawRectangleRec({x, y, width, height}, {0, 0, 0, 185});
                 char line[128];
@@ -582,7 +583,27 @@ namespace mksm_settings_menu
                               n > 1 ? static_cast<double>(flips[n - 1] - flips[0]) / 1.0e9 : 0.0,
                               static_cast<unsigned long long>(s.lateTotal));
                 label(line, val, ty, lateRing ? warn : soft);
-                ty += kLine + 4.0f;
+                ty += kLine;
+                if (use.valid)
+                {
+                    // what the game has of the PC: the threads it may run on (and how many it keeps busy), RAM, VRAM
+                    const unsigned usable = use.usableThreads ? use.usableThreads : use.processors;
+                    char vramText[48];
+                    if (!use.gpuKnown)
+                        std::snprintf(vramText, sizeof(vramText), "VRAM ?");
+                    else if (use.vramTotal)
+                        std::snprintf(vramText, sizeof(vramText), "VRAM %llu of %llu MB",
+                                      static_cast<unsigned long long>(use.vram >> 20),
+                                      static_cast<unsigned long long>(use.vramTotal >> 20));
+                    else
+                        std::snprintf(vramText, sizeof(vramText), "VRAM %llu MB", static_cast<unsigned long long>(use.vram >> 20));
+                    std::snprintf(line, sizeof(line), "%u of %u threads (%.1f busy)  RAM %llu MB  %s", usable, use.processors,
+                                  use.cpuProcess * static_cast<float>(use.processors) / 100.0f,
+                                  static_cast<unsigned long long>(use.privateBytes >> 20), vramText);
+                    label(line, val, ty, ink);
+                    ty += kLine;
+                }
+                ty += 4.0f;
 
                 // window
                 rl::DrawRectangleRec({col, ty + 6.0f, 10.0f, 3.0f}, windowColour);
@@ -682,6 +703,23 @@ namespace mksm_settings_menu
                         usageSeries(use.gpuHistory, use.historyCount, gpuColour);
                     usageSeries(use.cpuHistory, use.historyCount, cpuColour);
                     ty += uh + 10.0f;
+
+                    // the PC, to read a report or a stress test by: processor, GPU, memory, Windows, renderer, textures
+                    label("SYSTEM", col + 16.0f, ty, ink);
+                    std::snprintf(line, sizeof(line), "%s  %u cores, %u threads", use.cpuName[0] ? use.cpuName : "CPU ?",
+                                  use.cores, use.processors);
+                    label(line, val, ty, soft);
+                    ty += kLine;
+                    std::snprintf(line, sizeof(line), "%s  %llu MB video memory", use.gpuName[0] ? use.gpuName : "GPU ?",
+                                  static_cast<unsigned long long>(use.vramTotal >> 20));
+                    label(line, val, ty, soft);
+                    ty += kLine;
+                    const char *backend = std::getenv("PS2X_GS_BACKEND");
+                    std::snprintf(line, sizeof(line), "%llu GB RAM  %s  %s, %s textures",
+                                  static_cast<unsigned long long>((use.systemTotal + (1ull << 29)) >> 30), use.osText,
+                                  backend && *backend ? backend : "parallel", std::getenv("PS2X_HD_TEXTURES") ? "HD" : "classic");
+                    label(line, val, ty, soft);
+                    ty += kLine + 4.0f;
                 }
 
                 // the graph: 0 to 50 ms, newest on the right

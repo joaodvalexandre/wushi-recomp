@@ -4920,3 +4920,15 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   (`promptIconFile(..., player2)`, the cache key's bit 0x10000), and player 2's half of the two-player prompts always
   does; both players on the keyboard with keys of their own get both keycaps ("X/0"), not one. Not seen in a run: a
   pad script presses no keys, and port 2 counts as the keyboard only once player 2 pressed one.
+
+## 2026-12-18 (Windows): stress tests for older hardware, two cores
+
+Older processors simulated with affinity and a job object's CPU rate cap, memory limits, HD and classic textures, on
+the new pad route `forest_map9` (Wu Shi Map 06, then the debug Map Select's Forest Map 9): the numbers, the method
+and the specifications are in `docs/research/2026-12-18-stress-tests.md`. In short: 60 on a 2016 quad core and on two
+full cores of this PC, 40-58 on a 2016 dual core, under half speed on the 2010 dual cores; the textures change nothing;
+about 545 MB committed and 210-315 MB of video memory, the game ending in the OpenGL driver under a 512 MB commit
+limit. Folding the GS, VIF1 or IOP threads back onto the game thread does not help on two cores. The toolkit's waits
+now spin only with 6 usable threads or more (`PS2X_SPIN_WAITS`), and the window's pacing waits on a condition at the
+vertical blank (toolkit `ca5d51c`): 1-3 frames a second more on the dual cores. The frame panel (`MKSM_FRAME_INFO=1`)
+shows the threads usable, RAM, video memory and the PC. Next: profile the game thread on two cores.
