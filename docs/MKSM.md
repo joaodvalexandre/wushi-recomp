@@ -4973,3 +4973,18 @@ Wu Shi at 56-60 and Forest Map 9 at 49-54, the i3 2010 at 36-48 and 31-40 (the r
   Raiden's band; the streams without a line were music and effects. The transcripts: faster-whisper (large-v3-turbo,
   on the CPU: the GPU is an AMD one) drafts the 732 lines of each of the five copies, the language of each copy
   detected (c0 English, c1 French, c2 Italian, c3 Spanish, c4 German); kept outside the repository with the packs.
+- **The English subtitles** (the user: English now, the other languages later). The run above showed the in-game
+  cutscenes without subtitles: their dialogue is in other files, `cs_vo_<scene>_<n>` (286, a shot each, often several
+  speakers), and in English four scenes play one long track instead (`cs_EM004A_VO` 140 s, `cs_EM0021_VO`,
+  `cs_Found0013_VO`, `cs_Waste004_VO`; the four-copy `cs_vo_EM004_*` and `EM0021_*` are French, Italian and German
+  only). Drafted with their sentence times (`tools/subtitles/transcribe_cs.py`, the English copy found by language
+  detection), the names Whisper hears wrong fixed (`en_fixes.sed`: Kintaro, Kitana, Multality, Mileena), every cue timed
+  by the speech in its file (`timing.py`: 10 ms frames within 30 dB of the loudest, 0.15 s after; a sentence of a long
+  track snapped to the voice in its window), long lines cut into one-line pieces at the quietest moment near the cut
+  (56 characters at most, never inside a name, a piece under a second joined to its neighbour), the speaker named
+  from the file name (`vo_rdn_`: Raiden; Shao Kahn in his arena only, not the announcer's calls; `yst` and `myst` left
+  unnamed). The pack: about 1,400 cues (5,069 lines: a file without a definition read has its cues under every voice bank). Pack cues are `<id> <seconds> @<start> = <text>`; the game shows the last cue started
+  while it lasts, no longer adds half a second, and reads the file again within a second when it is saved. Run
+  (tutorial_band, shots every 0.5 s): the opening narration in two one-line pieces, about 2 s and 3.5 s, then Raiden's
+  lines in play with his name. The launcher's Mods page has "Download the subtitles" (`subtitles*.zip` of the
+  `mksm-mods` release, unpacked into `Packs\subtitles`).

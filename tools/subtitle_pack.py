@@ -9,12 +9,15 @@ Inputs (none of them in the repository, they come from the player's disc):
   --index  the voice files extracted from the disc's five dubbed copies: stem, copy (c0..c4), file, offset, index,
            seconds
   --text   a transcript, stem<TAB>text, one per line (a speech-to-text draft corrected by hand)
+  --cues   a timed transcript of tracks with several sentences (the in-game cutscenes' cs_vo_* files),
+           stem<TAB>start<TAB>end<TAB>text: a pack line `<id> <seconds> @<start> = <text>` each
 
     python tools/subtitle_pack.py build --names sound_names.tsv --index index.tsv --text en.tsv --language en \
         --out Packs/subtitles/en.txt
 """
 
 import argparse
+import re
 import sys
 
 # the disc's dubbed copies in their order on the disc (docs/research/2026-12-18-voices-and-subtitles.md)
@@ -40,6 +43,21 @@ def sound_id(name):
     for byte in name.encode("ascii"):
         value = _CRC[(value ^ byte) & 0xFF] ^ (value >> 8)
     return value
+
+
+# a word that is only a sound (a grunt, a laugh, a scream): a line of nothing else gets no subtitle
+_SOUND_WORD = re.compile(r"^(?:(?:h+[aeiou]+)+h*|a+[gr]*h+|u+g+h+|a+r+g+h*|g+r+|m*u*a+h+|o+h+|e+h+|h+m+p*h*|h+u+h+|"
+                         r"h+y+a+h*|r+a+h+|o+w+|o+u+c+h+|w+h*o+a+|y+a+h+|a+y+|e+r+g+h*|n+g+h*|n+|u+h+|ha+r+|a+w+)$",
+                         re.IGNORECASE)
+
+
+def is_sound(text):
+    """whether a transcript line is only grunts, laughs and screams (or letters outside Latin-1: a scream misheard)"""
+    if any(ord(character) > 0xFF and character not in "\u2018\u2019\u201C\u201D\u2013\u2014\u2026" for character in text):
+        return True
+    text = re.sub(r"^[A-Z][\w' -]{0,20}: ", "", text)  # a speaker's name before the words ("Raiden: ...")
+    words = re.findall(r"[^\W\d_]+", text)
+    return bool(words) and all(_SOUND_WORD.match(word) for word in words) or not words
 
 
 def read_ids(path):
@@ -83,14 +101,30 @@ def read_text(path):
     return text
 
 
-def build(names, index, transcript, language):
+def read_cues(path):
+    cues = {}
+    with open(path, encoding="utf-8") as table:
+        for row in table:
+            fields = row.rstrip("\r\n").split("\t")
+            if len(fields) < 4:
+                continue
+            text = " ".join(fields[3].split())
+            if text and not is_sound(text):
+                cues.setdefault(fields[0], []).append((float(fields[1]), float(fields[2]), text))
+    return cues
+
+
+def build(names, index, transcript, language, cues=None):
     """the pack's lines, and the stems left out (no sound id)"""
     ids, banks = read_ids(names)
     seconds = read_seconds(index, COPIES.get(language, "c0"))
-    lines = [f"# Subtitles ({language}): <sound id> <seconds> = <text>; written by tools/subtitle_pack.py"]
+    lines = [f"# Subtitles ({language}): <sound id> <seconds> [@<start>] = <text>; written by tools/subtitle_pack.py"]
     missing = []
-    for stem, text in sorted(read_text(transcript).items()):
-        sounds = ids.get(stem)
+    entries = [(stem, [(0.0, None, text)]) for stem, text in read_text(transcript).items() if not is_sound(text)]
+    if cues:
+        entries += list(read_cues(cues).items())
+    for stem, parts in sorted(entries):
+        sounds = ids.get(stem.lower())
         if not sounds:
             # no definition seen with this file: its name under every voice bank (a definition of a room not read)
             if not banks:
@@ -101,7 +135,14 @@ def build(names, index, transcript, language):
         else:
             lines.append(f"# {stem}")
         for sound in sorted(sounds):
-            lines.append(f"{sound:08X} {seconds.get(stem, 3.0):.2f} = {text}")
+            for start, end, text in parts:
+                if end is None:
+                    lines.append(f"{sound:08X} {seconds.get(stem, 3.0):.2f} = {text}")
+                else:
+                    # a sentence stays up while it is spoken (the times come from the voice heard: timing.py), at
+                    # most a little longer than it takes to read (a segment can run over a fight's noises)
+                    shown = min(max(end - start, 0.5), 2.5 + len(text) / 8.0)
+                    lines.append(f"{sound:08X} {shown:.2f} @{start:.2f} = {text}")
     return lines, missing
 
 
@@ -112,10 +153,11 @@ def main(argv=None):
     make.add_argument("--names", required=True)
     make.add_argument("--index", required=True)
     make.add_argument("--text", required=True)
+    make.add_argument("--cues")
     make.add_argument("--language", required=True)
     make.add_argument("--out", required=True)
     args = parser.parse_args(argv)
-    lines, missing = build(args.names, args.index, args.text, args.language)
+    lines, missing = build(args.names, args.index, args.text, args.language, args.cues)
     with open(args.out, "w", encoding="utf-8", newline="\n") as out:
         out.write("\n".join(lines) + "\n")
     count = sum(1 for line in lines if not line.startswith("#"))

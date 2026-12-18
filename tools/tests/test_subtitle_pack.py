@@ -30,6 +30,26 @@ class SubtitlePackTest(unittest.TestCase):
             # vo_y_02 has no definition: its name under the voice banks seen (VO_A, VO_B)
             self.assertIn(f"{subtitle_pack.sound_id('VO_A_AHX_VO_Y_02_ADX'):08X} 3.00 = Perdu.", lines)
 
+    def test_cues_keep_their_times(self):
+        with tempfile.TemporaryDirectory() as folder:
+            names = self.write(folder, "names.tsv", "0x28\t0x00000010\tMAP_A_AHX_CS_VO_GORO001_01_ADX\t1\t0\n")
+            index = self.write(folder, "index.tsv", "")
+            text = self.write(folder, "en.tsv", "")
+            cues = self.write(folder, "cs.tsv", "cs_vo_Goro001_01\t0.00\t2.40\tFollow me.\n"
+                                                "cs_vo_Goro001_01\t2.40\t5.10\tAgh!\n"
+                                                "cs_vo_Goro001_01\t5.10\t5.30\tNow.\n")
+            lines, missing = subtitle_pack.build(names, index, text, "en", cues)
+            self.assertIn("00000010 2.40 @0.00 = Follow me.", lines)
+            self.assertIn("00000010 0.50 @5.10 = Now.", lines)
+            self.assertFalse(any("Agh" in line for line in lines))
+            self.assertEqual(missing, [])
+
+    def test_sounds_get_no_subtitle(self):
+        for text in ["Ugh!", "Ha ha ha!", "Grrrr, Grrrr, Grr.", "Muaaaaaah!", "Agh!", "Hmph.", "...", "Ahhh!", "nnnnnnnn", "Awww.", "Kung Lao: AAAAAAAH!", "\u30a6\u30eb\u30cf!"]:
+            self.assertTrue(subtitle_pack.is_sound(text), text)
+        for text in ["No!", "Die, human!", "Heads Up!", "Ha! You missed.", "Oh no.", "Raiden: Ha! You missed.", "It\u2019s over\u2026"]:
+            self.assertFalse(subtitle_pack.is_sound(text), text)
+
     def test_sound_id_is_the_games_hash(self):
         self.assertEqual(subtitle_pack.sound_id("VO_FOUNDRY_AHX_VO_KUNGLAO_FOUND_5_01_ADX"), 0x67D43C24)
 

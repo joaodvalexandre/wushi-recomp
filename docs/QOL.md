@@ -393,8 +393,13 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   centred at the bottom in the game's font, two lines at most, hidden under the tutorial band; seen in a run of
   Wu Shi Map 01 with a pack of the file names. The texts: drafts by speech-to-text (faster-whisper on this PC) of the
   five dubbed sets, written into packs by `tools/subtitle_pack.py`, then read through by hand; the packs go to the
-  private `mksm-mods` with a launcher download (game content). Left: the drafts checked, the download, the movies'
-  subtitles (a timed list per movie), the PC Settings row). The
+  private `mksm-mods` with a launcher download (game content). Later 2026-12-18, English done (the user: English
+  first, the other languages translated later): the 732 lines and the 290 in-game cutscene tracks drafted, the names
+  fixed, every cue timed by the speech in its file (on when the voice starts, off when it stops), long lines cut into
+  one-line pieces at the pauses, the speaker named where the file tells it ("Raiden: ..."), grunts and laughs left out
+  (about 1,400 cues); the game reads the pack again when it is saved (times tuned while it runs); the launcher's "Download
+  the subtitles" (Mods page, from the `mksm-mods` release, like the HD pack). Left: a read-through of the draft, the
+  cutscene tracks' speakers (by voice), the other four languages, the movies' subtitles, the PC Settings row). The
   spoken lines shown as text: the in-game cutscenes, the movies (Sofdec, `patches/0072`) and the lines spoken in play
   (Raiden's hints, the bosses, the characters' combat lines), in the game's font at the bottom of the picture, in the
   Subtitles language (above; English first, the text packs can carry them). A setting (launcher and PC rows, off in Classic

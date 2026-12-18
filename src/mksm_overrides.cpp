@@ -10945,17 +10945,24 @@ namespace
         // the message manager's band (Raiden's tutorial and hints) writes what its voice says: no subtitle over it
         GuestHook g_bandHook{0x00196AA0u, 0x001973D8u, 0x27BDFF30u, "the message band (subtitles)", nullptr, 0u};
         int g_bandFrames = 0; // frames since the band was last built
-        struct Line
+        // a cue: its text from `start` seconds after the stream starts, for `seconds` (a cutscene's track holds several)
+        struct Cue
         {
-            float seconds = 0.0f;
+            float start = 0.0f, seconds = 0.0f;
             std::string text;
         };
-        std::unordered_map<uint32_t, Line> g_lines;
+        std::unordered_map<uint32_t, std::vector<Cue>> g_lines;
+        size_t g_cueCount = 0;
         bool g_trace = false;
-        std::string g_shown;
-        int g_frames = 0; // left to show it
-        std::vector<std::string> g_wrapped; // g_shown in lines, made once per line
-        bool g_wrapPending = false;
+        const std::vector<Cue> *g_playing = nullptr; // the cues of the stream started last
+        uint32_t g_playingId = 0u;
+        // the pack is read again when it is saved (a second at most), so its times can be tuned while the game runs
+        std::filesystem::path g_file;
+        std::filesystem::file_time_type g_fileTime{};
+        int g_checkFrames = 0;
+        int g_elapsed = 0;                           // frames since it started
+        const Cue *g_shownCue = nullptr;
+        std::vector<std::string> g_wrapped; // the shown cue in lines, made once per cue
 
         std::filesystem::path packFile(const std::string &language)
         {
@@ -10969,6 +10976,10 @@ namespace
 
         size_t load(const std::filesystem::path &file)
         {
+            g_lines.clear();
+            g_cueCount = 0;
+            std::error_code error;
+            g_fileTime = std::filesystem::last_write_time(file, error);
             std::ifstream in(file, std::ios::binary);
             std::string line;
             while (std::getline(in, line))
@@ -10981,34 +10992,44 @@ namespace
                 if (equals == std::string::npos)
                     continue;
                 std::istringstream head(line.substr(0, equals));
-                std::string id;
-                Line entry;
+                std::string id, start;
+                Cue entry;
                 if (!(head >> id >> entry.seconds))
                     continue;
+                if (head >> start && start.size() > 1u && start[0] == '@')
+                    entry.start = std::strtof(start.c_str() + 1, nullptr);
                 // UTF-8 into the game's Latin-1, as a text pack's values (the fonts draw the disc's accented letters)
                 entry.text = decodePackValue(line.substr(equals + 3), file.filename().string() + " " + id,
                                              [](const std::string &message) { std::fprintf(stderr, "%s\n", message.c_str()); });
-                if (!entry.text.empty())
-                    g_lines[static_cast<uint32_t>(std::strtoul(id.c_str(), nullptr, 16))] = std::move(entry);
+                if (entry.text.empty())
+                    continue;
+                std::vector<Cue> &cues = g_lines[static_cast<uint32_t>(std::strtoul(id.c_str(), nullptr, 16))];
+                cues.push_back(std::move(entry));
+                std::sort(cues.begin(), cues.end(), [](const Cue &a, const Cue &b) { return a.start < b.start; });
+                ++g_cueCount;
             }
-            return g_lines.size();
+            return g_cueCount;
         }
 
         void streamBefore(uint8_t *rdram, R5900Context *ctx)
         {
             const uint32_t def = getRegU32(ctx, 5) & 0x1FFFFFFFu;
-            if (def < 0x00100000u || def >= PS2_RAM_SIZE - 0x20u || rdram[def + 0x15u] != 0u)
+            if (def < 0x00100000u || def >= PS2_RAM_SIZE - 0x20u)
                 return;
             const uint32_t id = readU32(rdram, def);
+            if (rdram[def + 0x15u] != 0u)
+                return;
             const auto line = g_lines.find(id);
             if (g_trace)
-                std::fprintf(stderr, "[mksm-subtitles] stream %08X (file %u)%s%s\n", id, readU32(rdram, def + 4u),
-                             line != g_lines.end() ? ": " : "", line != g_lines.end() ? line->second.text.c_str() : "");
+                std::fprintf(stderr, "[mksm-subtitles] stream %08X (file %u)%s%s%s\n", id, readU32(rdram, def + 4u),
+                             line != g_lines.end() ? ": " : "", line != g_lines.end() ? line->second.front().text.c_str() : "",
+                             line != g_lines.end() && line->second.size() > 1u ? " ..." : "");
             if (line == g_lines.end())
                 return;
-            g_shown = line->second.text;
-            g_wrapPending = true;
-            g_frames = static_cast<int>(std::lround((line->second.seconds + 0.5f) * 60.0f));
+            g_playing = &line->second;
+            g_playingId = id;
+            g_elapsed = 0;
+            g_shownCue = nullptr;
         }
 
         // the text in lines no wider than the box (words kept whole), at most two: the end of a longer one is lost
@@ -11047,15 +11068,46 @@ namespace
         {
             if (g_bandFrames < 1000)
                 ++g_bandFrames;
-            if (g_frames <= 0 || g_shown.empty() || g_displayRuntime == nullptr)
+            if (++g_checkFrames >= 60)
+            {
+                g_checkFrames = 0;
+                std::error_code error;
+                const auto time = std::filesystem::last_write_time(g_file, error);
+                if (!error && time != g_fileTime)
+                {
+                    load(g_file);
+                    const auto again = g_lines.find(g_playingId);
+                    g_playing = g_playing != nullptr && again != g_lines.end() ? &again->second : nullptr;
+                    g_shownCue = nullptr;
+                    std::fprintf(stderr, "[mksm-subtitles] %zu cues read again from %s\n", g_cueCount,
+                                 g_file.string().c_str());
+                }
+            }
+            if (g_playing == nullptr || g_displayRuntime == nullptr)
                 return;
-            --g_frames;
+            // the cue of this moment: the last one started, while it lasts (the pack's times: from the voice heard)
+            const float now = static_cast<float>(g_elapsed++) / 60.0f;
+            const Cue *cue = nullptr;
+            bool later = false;
+            for (const Cue &candidate : *g_playing)
+                if (candidate.start <= now)
+                    cue = &candidate;
+                else
+                    later = true;
+            if (cue != nullptr && now >= cue->start + cue->seconds)
+                cue = nullptr;
+            if (cue == nullptr)
+            {
+                if (!later)
+                    g_playing = nullptr; // every cue shown
+                return;
+            }
             if (g_bandFrames < 3)
                 return;
-            if (g_wrapPending)
+            if (cue != g_shownCue)
             {
-                g_wrapped = wrap(rdram, ctx, g_shown, 560.0f);
-                g_wrapPending = false;
+                g_wrapped = wrap(rdram, ctx, cue->text, 560.0f);
+                g_shownCue = cue;
             }
             const std::vector<std::string> &lines = g_wrapped;
             constexpr float kBottom = 422.0f, kLine = 18.0f;
@@ -11071,6 +11123,7 @@ namespace
                 return;
             g_trace = std::getenv("MKSM_TRACE_SUBTITLES") && std::strcmp(std::getenv("MKSM_TRACE_SUBTITLES"), "1") == 0;
             const std::filesystem::path file = packFile(language);
+            g_file = file;
             if (load(file) == 0u)
             {
                 std::fprintf(stderr, "[mksm-subtitles] no subtitles: %s holds no lines\n", file.string().c_str());
@@ -11083,7 +11136,8 @@ namespace
                 std::fprintf(stderr, "[mksm-subtitles] the hooks could not be installed: no subtitles\n");
                 return;
             }
-            std::fprintf(stderr, "[mksm-subtitles] %zu lines from %s\n", g_lines.size(), file.string().c_str());
+            std::fprintf(stderr, "[mksm-subtitles] %zu cues of %zu sounds from %s\n", g_cueCount, g_lines.size(),
+                         file.string().c_str());
         }
     }
 

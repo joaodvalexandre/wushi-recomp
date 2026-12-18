@@ -484,7 +484,7 @@ namespace
         choiceRow("Subtitles", "game.subtitles", subtitles,
                   classicOn()               ? kClassicHelp
                   : g_app.subtitles.empty() ? "The spoken lines written at the bottom of the picture: no subtitle pack "
-                                              "is in Packs\\subtitles."
+                                              "is in Packs\\subtitles (Download the subtitles, on the Mods page)."
                                             : "The spoken lines written at the bottom of the picture, from a subtitle "
                                               "pack in Packs\\subtitles.",
                   !classicOn() && !g_app.subtitles.empty());
@@ -1528,6 +1528,8 @@ namespace
             const std::string kind = extensionOf(it->path());
             if (kind == ".png" || kind == ".dds")
                 textures += place(it->path(), packs / "replacements", true);
+            else if (kind == ".txt" && it->path().parent_path().filename() == "subtitles")
+                others += place(it->path(), packs / "subtitles", true); // a subtitle pack (subtitles/<lang>.txt)
             else if (kind == ".txt" && it->path().filename().string().find("README") == std::string::npos)
                 others += place(it->path(), packs / "lang", true);
         }
@@ -1666,7 +1668,8 @@ namespace
         }
     };
     HdDownload g_hd("hdtextures", "The HD pack");
-    bool downloading() { return g_hd.state == HdDownload::State::Working; }
+    HdDownload g_subtitles("subtitles", "The subtitles"); // subtitles*.zip: subtitles/<lang>.txt
+    bool downloading() { return g_hd.state == HdDownload::State::Working || g_subtitles.state == HdDownload::State::Working; }
 
     // The HD pack's cache (hd_cache.h): every picture made ready for the GPU once, so the game never decodes one while it
     // runs. Made after the HD pack is installed, or from the Mods page; its state looked at on a thread (the pack is
@@ -1907,6 +1910,21 @@ namespace
              "on GitHub (about 2.5 GB, and as much again while it unpacks) into Packs\\replacements.");
         downloadControls(g_hd, "Download the HD pack");
         hdCacheControls();
+
+        ImGui::Spacing();
+        heading("Subtitles");
+        if (g_app.subtitles.empty())
+            ImGui::TextUnformatted("No subtitle pack installed.");
+        else
+        {
+            std::string list;
+            for (const std::string &pack : g_app.subtitles)
+                list += (list.empty() ? "" : ", ") + pack;
+            ImGui::Text("Subtitle packs installed (Packs\\subtitles): %s.", list.c_str());
+        }
+        note("The spoken lines written out, for the Subtitles row on the Game page: English for now. It downloads from "
+             "the port's copy on GitHub (a few hundred KB) into Packs\\subtitles.");
+        downloadControls(g_subtitles, "Download the subtitles");
 
         if (hookUnlocked())
         {
@@ -2979,6 +2997,15 @@ int main(int argc, char **argv)
             g_hdCache.launch(HdCacheJob::Phase::Building); // its pictures made ready for the GPU at once
         }
         lastHd = g_hd.state;
+        // the subtitles just installed: the Subtitles row lists them
+        static HdDownload::State lastSubtitles = HdDownload::State::Idle;
+        if (g_subtitles.state != lastSubtitles && g_subtitles.state == HdDownload::State::Done)
+        {
+            g_app.languages.clear();
+            g_app.subtitles.clear();
+            findLanguages();
+        }
+        lastSubtitles = g_subtitles.state;
 
         BeginDrawing();
         ClearBackground(Color{21, 21, 23, 255});
