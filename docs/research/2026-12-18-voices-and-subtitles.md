@@ -166,3 +166,11 @@ banks, the decoded English text) are kept outside the repository: they come from
 - The other four text languages not decoded here (same asset layout; trivially done with the same zlib step).
 - Stop/finish functions of the stream glue (0x271048.. 0x271160) not mapped; DE/ES column order verified only on
   the shared VO copies (disc order EN FR IT ES DE, table columns EN FR IT DE ES).
+
+## Done (2026-12-18, later)
+Subtitles went another way than (a): the key is the sound id, not the file stem. The sound worker 0x31A108 gets the
+definition (a1: +0 the hashed id, +4 the file index, +0x15 zero when streamed), so a hook before it knows the line
+without the slot's AFS directory. The pack keeps the stem as a comment; `tools/subtitle_pack.py` maps stems to ids
+through the sound names (`<BANK>_AHX_<STEM>_ADX`, hash 0x20CB98 = CRC-32 reflected, init 0, no final xor) and takes
+the length from the extracted ADX file of the language's copy. Drawn after the frame update 0x1D7738 with the photo
+panel's text path; hidden while the message band 0x196AA0 is built. See docs/MKSM.md (2026-12-18).

@@ -378,7 +378,7 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   languages (`docs/research/2026-12-18-voices-and-subtitles.md`); `game.voice_language` (`MKSM_VOICE_LANGUAGE`), the
   launcher's "Voices" row beside Language, picks them apart from the text; Classic mode: the Language's. Seen in runs
   with French voices: the voice archives and the opening movie's track read in French; the lip movements' reader not
-  reached in Wu Shi Map 06. Left: the Subtitles row, with the subtitles). Audio:
+  reached in Wu Shi Map 06. The Subtitles row too (`game.subtitles`, below); left: the subtitle packs). Audio:
   the voices (from the disc's sets, if it has more than English: research first); Menu and UI: the text (the disc's
   five languages or a text pack); Subtitles: the subtitles' language. Each chosen apart. In Classic mode a single
   choice, English, Spanish, Italian, French or German, sets all three together (no packs, not apart).
@@ -387,7 +387,14 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   row on the launcher's Mods page (off in Classic mode). First find how the game stores and plays its voices (the
   files, their format and ids, the streams of the cutscenes and the lines in play), then a pack format (named files
   in a common format, converted when loaded) and a how-to for modders.
-- [ ] **Subtitles for the game and its cutscenes** (added 2026-12-14, the user's request) - new, research first. The
+- [ ] **Subtitles for the game and its cutscenes** (added 2026-12-14, the user's request) - part (2026-12-18: the
+  game side done: `game.subtitles` (`MKSM_SUBTITLES`, the launcher's "Subtitles" row, off in Classic mode) shows the
+  lines of a pack `Packs/subtitles/<lang>.txt` while the streamed voice line plays (in-game cutscenes and play),
+  centred at the bottom in the game's font, two lines at most, hidden under the tutorial band; seen in a run of
+  Wu Shi Map 01 with a pack of the file names. The texts: drafts by speech-to-text (faster-whisper on this PC) of the
+  five dubbed sets, written into packs by `tools/subtitle_pack.py`, then read through by hand; the packs go to the
+  private `mksm-mods` with a launcher download (game content). Left: the drafts checked, the download, the movies'
+  subtitles (a timed list per movie), the PC Settings row). The
   spoken lines shown as text: the in-game cutscenes, the movies (Sofdec, `patches/0072`) and the lines spoken in play
   (Raiden's hints, the bosses, the characters' combat lines), in the game's font at the bottom of the picture, in the
   Subtitles language (above; English first, the text packs can carry them). A setting (launcher and PC rows, off in Classic

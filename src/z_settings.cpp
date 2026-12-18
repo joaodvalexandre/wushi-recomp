@@ -80,7 +80,7 @@ namespace mksm_settings
                                                        {"MKSM_CAMERA_HOLD", "0"}, {"MKSM_CAMERA_SPEED", "1"},
                                                        {"MKSM_CAMERA_SMOOTHING", "0"},
                                                        {"MKSM_DIFFICULTIES", "0"}, {"MKSM_SURVIVAL", "0"},
-                                                       {"MKSM_PHOTO_MODE", "0"}};
+                                                       {"MKSM_PHOTO_MODE", "0"}, {"MKSM_SUBTITLES", "off"}};
             for (const auto &setting : kOriginal)
                 if (!setOutsideFile(setting[0]))
                     _putenv_s(setting[0], setting[1]);

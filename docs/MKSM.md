@@ -4957,3 +4957,19 @@ Wu Shi at 56-60 and Forest Map 9 at 49-54, the i3 2010 at 36-48 and 31-40 (the r
 - **The movies without the disc image.** A run with the movies (MIDWAY, OPENING) on the disc map logged no unresolved
   read; with the 465 test runs since 2026-12-12 (31 rooms, all seven areas), the "Delete the disc image" item's last
   step is done. `sceCdSearchFile` misses `BLITZ.SFD` and `GAUNTLET.SFD` (trailers the PAL disc does not have, as before).
+- **Subtitles, the game side.** `MKSM_SUBTITLES=<code>` (`game.subtitles`, the launcher's "Subtitles" row; off by
+  default and in Classic mode) reads `Packs/subtitles/<code>.txt`, lines `<sound id> <seconds> = <text>` (UTF-8, put
+  into the game's Latin-1 as a text pack's values). A hook before the sound worker `0x31A108` reads the definition in
+  `a1` (`+0` the id, `+0x15` zero for a streamed sound) and shows the line for its length and half a second; a hook
+  after the frame update `0x1D7738` draws it centred at the bottom (y 422, 18 a line, at most two lines of 560 wide)
+  with the photo panel's text path (font 1, white: the game's fonts have capitals only, and a drop shadow). A hook
+  before the message band `0x196AA0` hides it while the band is up (Raiden's tutorial bands write what he says). The id
+  is the game's hash of the sound's name (`0x20CB98`: CRC-32, reflected, init 0, no final xor, of
+  `<BANK>_AHX_<STEM>_ADX`); `tools/subtitle_pack.py` writes a pack from a transcript by file stem, the sound
+  definitions read from the ELF and the rooms (8,033 voice names) and the lengths of the dubbed copy; 74 stems with no
+  definition read (Scorpion's `nr` lines, Sub-Zero's `wl`, the `em` lines) get their name under every voice bank.
+  Run (tutorial_band route, a pack of the file names, `MKSM_TRACE_SUBTITLES=1`): the cutscene's and the play's
+  lines showed at the bottom of Wu Shi Map 01 (`vo_lk_wu_shi_1_00`, `vo_liukang_wu_shi_1_01`, ...), none over
+  Raiden's band; the streams without a line were music and effects. The transcripts: faster-whisper (large-v3-turbo,
+  on the CPU: the GPU is an AMD one) drafts the 732 lines of each of the five copies, the language of each copy
+  detected (c0 English, c1 French, c2 Italian, c3 Spanish, c4 German); kept outside the repository with the packs.

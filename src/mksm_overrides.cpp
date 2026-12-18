@@ -58,6 +58,8 @@
 #include <string_view>
 #include <span>
 #include <thread>
+#include <fstream>
+#include <sstream>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -10927,6 +10929,164 @@ namespace
         }
     }
 
+    // Subtitles (game.subtitles, MKSM_SUBTITLES=en|fr|it|de|es, off by default and in Classic mode;
+    // docs/research/2026-12-18-voices-and-subtitles.md). The disc has no text for its spoken lines: a subtitle pack,
+    // Packs/subtitles/<language>.txt, gives it, one line per voice file: "<id> <seconds> = <text>", the id the game's
+    // hash of the line's sound name (the same in every language), the seconds its length; "#" lines are comments
+    // (the file's name, for whoever edits it). Every streamed sound starts in 0x31A108 (a1: its definition, the hash
+    // at +0, +0x15 zero for a stream); a line of the pack starts its subtitle, drawn after the frame update
+    // (0x1D7738) at the bottom of the picture in the game's font, in two lines at most, for its length and half a
+    // second more, or until the next line. MKSM_TRACE_SUBTITLES=1 logs each streamed sound and its line
+    // ([mksm-subtitles]).
+    namespace subtitles
+    {
+        GuestHook g_streamHook{0x0031A108u, 0x0031AA00u, 0x27BDFF30u, "the sound worker (subtitles)", nullptr, 0u};
+        GuestHook g_frameHook{0x001D7738u, 0x001D7AC8u, 0x27BDFF90u, "the frame update (subtitles)", nullptr, 0u};
+        // the message manager's band (Raiden's tutorial and hints) writes what its voice says: no subtitle over it
+        GuestHook g_bandHook{0x00196AA0u, 0x001973D8u, 0x27BDFF30u, "the message band (subtitles)", nullptr, 0u};
+        int g_bandFrames = 0; // frames since the band was last built
+        struct Line
+        {
+            float seconds = 0.0f;
+            std::string text;
+        };
+        std::unordered_map<uint32_t, Line> g_lines;
+        bool g_trace = false;
+        std::string g_shown;
+        int g_frames = 0; // left to show it
+        std::vector<std::string> g_wrapped; // g_shown in lines, made once per line
+        bool g_wrapPending = false;
+
+        std::filesystem::path packFile(const std::string &language)
+        {
+            const std::filesystem::path game = PS2Runtime::getIoPaths().elfDirectory;
+            std::error_code error;
+            for (const std::filesystem::path &candidate : {game / "Packs" / "subtitles", game.parent_path() / "Packs" / "subtitles"})
+                if (std::filesystem::is_directory(candidate, error))
+                    return candidate / (language + ".txt");
+            return game.parent_path() / "Packs" / "subtitles" / (language + ".txt");
+        }
+
+        size_t load(const std::filesystem::path &file)
+        {
+            std::ifstream in(file, std::ios::binary);
+            std::string line;
+            while (std::getline(in, line))
+            {
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+                if (line.empty() || line[0] == '#')
+                    continue;
+                const size_t equals = line.find(" = ");
+                if (equals == std::string::npos)
+                    continue;
+                std::istringstream head(line.substr(0, equals));
+                std::string id;
+                Line entry;
+                if (!(head >> id >> entry.seconds))
+                    continue;
+                // UTF-8 into the game's Latin-1, as a text pack's values (the fonts draw the disc's accented letters)
+                entry.text = decodePackValue(line.substr(equals + 3), file.filename().string() + " " + id,
+                                             [](const std::string &message) { std::fprintf(stderr, "%s\n", message.c_str()); });
+                if (!entry.text.empty())
+                    g_lines[static_cast<uint32_t>(std::strtoul(id.c_str(), nullptr, 16))] = std::move(entry);
+            }
+            return g_lines.size();
+        }
+
+        void streamBefore(uint8_t *rdram, R5900Context *ctx)
+        {
+            const uint32_t def = getRegU32(ctx, 5) & 0x1FFFFFFFu;
+            if (def < 0x00100000u || def >= PS2_RAM_SIZE - 0x20u || rdram[def + 0x15u] != 0u)
+                return;
+            const uint32_t id = readU32(rdram, def);
+            const auto line = g_lines.find(id);
+            if (g_trace)
+                std::fprintf(stderr, "[mksm-subtitles] stream %08X (file %u)%s%s\n", id, readU32(rdram, def + 4u),
+                             line != g_lines.end() ? ": " : "", line != g_lines.end() ? line->second.text.c_str() : "");
+            if (line == g_lines.end())
+                return;
+            g_shown = line->second.text;
+            g_wrapPending = true;
+            g_frames = static_cast<int>(std::lround((line->second.seconds + 0.5f) * 60.0f));
+        }
+
+        // the text in lines no wider than the box (words kept whole), at most two: the end of a longer one is lost
+        std::vector<std::string> wrap(uint8_t *rdram, R5900Context *ctx, const std::string &text, float width)
+        {
+            std::vector<std::string> lines;
+            std::string current;
+            std::istringstream words(text);
+            std::string word;
+            const auto fits = [&](const std::string &candidate) {
+                const uint32_t string = labelString(rdram, candidate);
+                return string != 0u && static_cast<float>(static_cast<int32_t>(callGameFunctionF(
+                                           rdram, ctx, g_displayRuntime, kFontMeasure, {string, photomode::kFont}))) <= width;
+            };
+            while (words >> word)
+            {
+                const std::string candidate = current.empty() ? word : current + " " + word;
+                if (current.empty() || (candidate.size() < kLabelTextSlotSize - 1u && fits(candidate)))
+                    current = candidate;
+                else
+                {
+                    lines.push_back(current);
+                    current = word;
+                }
+            }
+            if (!current.empty())
+                lines.push_back(current);
+            if (lines.size() > 2u)
+                lines.resize(2u);
+            return lines;
+        }
+
+        void bandBefore(uint8_t *, R5900Context *) { g_bandFrames = 0; }
+
+        void frameAfter(uint8_t *rdram, R5900Context *ctx)
+        {
+            if (g_bandFrames < 1000)
+                ++g_bandFrames;
+            if (g_frames <= 0 || g_shown.empty() || g_displayRuntime == nullptr)
+                return;
+            --g_frames;
+            if (g_bandFrames < 3)
+                return;
+            if (g_wrapPending)
+            {
+                g_wrapped = wrap(rdram, ctx, g_shown, 560.0f);
+                g_wrapPending = false;
+            }
+            const std::vector<std::string> &lines = g_wrapped;
+            constexpr float kBottom = 422.0f, kLine = 18.0f;
+            for (size_t i = 0; i < lines.size(); ++i)
+                photomode::drawString(rdram, ctx, 320.0f, kBottom - kLine * static_cast<float>(lines.size() - 1u - i), lines[i],
+                                      photomode::Align::Centre, photomode::kWhite);
+        }
+
+        void install(PS2Runtime &runtime)
+        {
+            const char *language = std::getenv("MKSM_SUBTITLES");
+            if (!language || !*language || std::strcmp(language, "off") == 0 || std::strcmp(language, "0") == 0)
+                return;
+            g_trace = std::getenv("MKSM_TRACE_SUBTITLES") && std::strcmp(std::getenv("MKSM_TRACE_SUBTITLES"), "1") == 0;
+            const std::filesystem::path file = packFile(language);
+            if (load(file) == 0u)
+            {
+                std::fprintf(stderr, "[mksm-subtitles] no subtitles: %s holds no lines\n", file.string().c_str());
+                return;
+            }
+            if (!installGuestHook(runtime, g_streamHook, streamBefore, nullptr) ||
+                !installGuestHook(runtime, g_frameHook, nullptr, frameAfter) ||
+                !installGuestHook(runtime, g_bandHook, bandBefore, nullptr))
+            {
+                std::fprintf(stderr, "[mksm-subtitles] the hooks could not be installed: no subtitles\n");
+                return;
+            }
+            std::fprintf(stderr, "[mksm-subtitles] %zu lines from %s\n", g_lines.size(), file.string().c_str());
+        }
+    }
+
     void survivalSessionOver() { survival::g_session = false; }
     void difficultyTextLoaded(uint8_t *rdram) { difficulty::textLoaded(rdram); }
     void difficultyBeforeSave(uint8_t *rdram)
@@ -10999,6 +11159,7 @@ namespace
         difficulty::install(runtime);  // Normal, Hard and Immortal
         survival::install(runtime);    // Survival Mode's unlock
         photomode::install(runtime);   // Photo Mode in the pause menu (after the PC rows)
+        subtitles::install(runtime);   // the subtitles of the spoken lines (a pack in Packs/subtitles)
         installSpu2Trace(runtime);
         installSyncVTrace(runtime);
         installStall(runtime);

@@ -33,6 +33,7 @@ namespace mksm_settings
         {"display.monitor", "MKSM_MONITOR", "0", "the monitor the window opens on: 1 the primary, 2 and up the others from left to right; 0 lets Windows choose"},
         {"game.language", "MKSM_LANGUAGE", "en", "en, fr, it, de, es, or the name of a text pack in Packs/lang (docs/TRANSLATING.md)"},
         {"game.voice_language", "MKSM_VOICE_LANGUAGE", "en", "en, fr, it, de, es: the language of the voices, the movies' sound and the lip movements, from the disc's five dubbed sets (apart from the text's language; Classic mode: the language's, when it is one of the disc's)"},
+        {"game.subtitles", "MKSM_SUBTITLES", "off", "off, or the language of a subtitle pack in Packs/subtitles (en, fr, it, de, es): the spoken lines written at the bottom of the picture (Classic mode sets off)"},
         {"game.classic", "MKSM_CLASSIC", "0", "1: Classic mode, the game as it was made, without the port's changes to its menus and text (no Continue or Quit Game rows, no PC settings rows, the original wording, label pictures and boot messages)"},
         {"game.scorpion_unfiltered", "MKSM_SCORPION_UNFILTERED", "0", "1: Scorpion's two rare explicit combat lines are heard most of the time (5 / 5 / 50 / 40 % among his four takes)"},
         {"game.difficulties", "MKSM_DIFFICULTIES", "1", "1: the new game's Select Difficulty lists Normal, Hard and Immortal (Hard with the heroes taking 1.6 times the damage, pickups healing a fifth, experience at 0.35); 0: the game's Normal and Hard (Classic mode sets 0)"},

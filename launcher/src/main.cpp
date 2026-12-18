@@ -74,6 +74,7 @@ namespace
         std::filesystem::path chosenImage;
         bool quit = false;
         std::vector<std::string> languages; // the disc's and the packs in Packs/lang
+        std::vector<std::string> subtitles; // the packs in Packs/subtitles
         std::string startPage;              // --page <name>: the tab opened first
     } g_app;
 
@@ -471,6 +472,22 @@ namespace
                               : "The language the characters speak, in the cutscenes, the hints and the movies, from the "
                                 "disc's five dubbed versions; apart from the words.",
                   !classicOn());
+        std::vector<Choice> subtitles{{"off", "Off"}};
+        for (const std::string &pack : g_app.subtitles)
+        {
+            const char *name = pack.c_str();
+            for (const auto &language : kDisc)
+                if (pack == language[0])
+                    name = language[1];
+            subtitles.push_back({pack.c_str(), name});
+        }
+        choiceRow("Subtitles", "game.subtitles", subtitles,
+                  classicOn()               ? kClassicHelp
+                  : g_app.subtitles.empty() ? "The spoken lines written at the bottom of the picture: no subtitle pack "
+                                              "is in Packs\\subtitles."
+                                            : "The spoken lines written at the bottom of the picture, from a subtitle "
+                                              "pack in Packs\\subtitles.",
+                  !classicOn() && !g_app.subtitles.empty());
         onOffRow("Scorpion Unfiltered", "game.scorpion_unfiltered",
                  classicOn() ? kClassicHelp : "Scorpion's two rare explicit combat lines are heard most of the time.", !classicOn());
         onOffRow("Immortal Difficulty", "game.difficulties",
@@ -533,7 +550,7 @@ namespace
         onOffRow("Reopen when the game closes", "launcher.reopen_after_game",
                  "The launcher comes back when the game closes, also when Steam started the game.");
         if (restoreButton())
-            restoreDefaults({"game.language", "game.voice_language", "game.scorpion_unfiltered", "game.difficulties", "game.survival",
+            restoreDefaults({"game.language", "game.voice_language", "game.subtitles", "game.scorpion_unfiltered", "game.difficulties", "game.survival",
                              "game.photo_mode", "game.load_turbo", "discord.presence", "enhancements.cinematic_bars",
                              "enhancements.camera_hold", "enhancements.camera_speed", "enhancements.camera_smoothing",
                              "game.classic", "launcher.close_on_play", "launcher.reopen_after_game"});
@@ -1858,6 +1875,7 @@ namespace
                 installMod(file, message);
                 setStatus(message);
                 g_app.languages.clear();
+                g_app.subtitles.clear();
                 findLanguages();
             }
         }
@@ -2757,14 +2775,18 @@ namespace
 
     void findLanguages()
     {
-        std::error_code error;
-        const std::filesystem::path folder = g_app.paths.root / "Packs" / "lang";
-        if (!std::filesystem::is_directory(folder, error))
-            return;
-        for (const auto &entry : std::filesystem::directory_iterator(folder, error))
-            if (entry.path().extension() == ".txt")
-                g_app.languages.push_back(entry.path().stem().string());
-        std::sort(g_app.languages.begin(), g_app.languages.end());
+        const auto scan = [](const char *name, std::vector<std::string> &found) {
+            std::error_code error;
+            const std::filesystem::path folder = g_app.paths.root / "Packs" / name;
+            if (!std::filesystem::is_directory(folder, error))
+                return;
+            for (const auto &entry : std::filesystem::directory_iterator(folder, error))
+                if (entry.path().extension() == ".txt")
+                    found.push_back(entry.path().stem().string());
+            std::sort(found.begin(), found.end());
+        };
+        scan("lang", g_app.languages);
+        scan("subtitles", g_app.subtitles);
     }
 }
 
