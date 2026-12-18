@@ -4906,4 +4906,12 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   (`padThere` false for gamepads with `keyboard`; keys, Esc, the mouse camera, the menu pointer and the mouse buttons
   off with `controllers`); the game's default is `controllers` (`controls.input_devices`, the launcher's "Input
   devices" row). With controllers only, the prompts follow the last gamepad (Xbox before any) and the box's rotation
-  has no keycap. Not verified in a run yet.
+  has no keycap. Verified in runs: the box offers no keyboard. With one gamepad in a two-player mode it stays player
+  1's when keys are not read (it went to player 2, player 1 on the keyboard he could not use); a player kept without
+  any controller shows the empty picture and "No controller", not the keyboard.
+- **The box in every mode of play** (the user: one block for every game, one side in one-player play, two in Ko-op
+  and Versus): it goes by the game's mode word, 1 Ko-op and 2 Versus two sides, else one. Survival's Ko-op is mode 1
+  (the game's own Ko-op start). Verified with pad routes and `PS2X_PAD_LOST_TEST` (new routes `versus_fight`,
+  `survival_one`, `survival_koop`; Survival needs the save's unlock, set in a copy of the test save, file offset 0x30
+  bit 31): Versus with port 2 lost ("Player 2, confirm your controller.", the arena behind), Survival Ko-op with port
+  1 lost, Survival One Player (one side in the middle), Ko-op from Continue, classic textures (the `_retro` pictures).

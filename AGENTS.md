@@ -270,7 +270,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    pad button's `PS2X_PAD_<BUTTON>` or the stick direction's `PS2X_PAD_LSTICK_UP` .. `RSTICK_RIGHT`, the actions in `launcher/src/control_actions.h`), edited on the launcher's Controls
    page; the menus have their own (`controls.menu_accept`, `menu_back`, ...: `PS2X_PAD_MENU_<BUTTON>`),
    read while a menu was drawn in the last 250 ms (`MKSM_TRACE_MENU=1` logs the switches, `[mksm-menu]`); player 2 (Ko-op, Versus) plays on the second gamepad,
-   or on the first when it is the only one, player 1 on the keyboard (`controls.player2 = auto`: from the
+   or on the first when it is the only one, player 1 on the keyboard (not with controllers only, nor when player 2 has
+   keys of his own: the only gamepad then stays player 1's) (`controls.player2 = auto`: from the
    game's mode word, decided on entering the mode; `pad2` always the second, `pad1` always the first).
    Player 2 may play on the keyboard too, with keys of his own (`controls.p2_<action>`, `PS2X_PAD2_<BUTTON>` and
    `PS2X_PAD2_LSTICK_UP` ..., keys only, none by default, the launcher's "Player 2 keyboard" tab; his move keys are
@@ -311,7 +312,7 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    highlight, the presses); the test tool `PS2X_POINTER_SCRIPT=<seconds>:<u>:<v>[:left|right|up|down],...` moves a
    pointer of its own over the picture (u, v from 0 to 1) and leaves the real mouse alone (its presses need the host pad:
    not with `MKSM_HOST_PAD=0`).
-   The button prompts show icons of the controller pressed last, on either player's port (PlayStation, Xbox, or Nintendo's by the buttons' places: Cross is B) or the bound key's keycap; the two-player character select (Ko-op, Versus, Survival's Ko-op; with one gamepad, that gamepad plays player 2 there) shows both players' buttons in its footer, "X/A Accept", one icon when both use the same kind (Julio Cacko's Input Prompts, CC0,
+   The button prompts show icons of the controller pressed last, on either player's port (PlayStation, Xbox, or Nintendo's by the buttons' places: Cross is B) or the bound key's keycap; the two-player character select (Ko-op, Versus, Survival's Ko-op; with one gamepad, that gamepad plays player 2 there, unless keys are not read or player 2 has his own) shows both players' buttons in its footer, "X/A Accept", one icon when both use the same kind (Julio Cacko's Input Prompts, CC0,
    `assets/prompts`, in `Packs/prompts` in a release): painted over the prompt glyphs of the game's large and normal fonts and the
    HUD's button pictures by the GS backend's texture overlays (both GPU renderers) (`PS2X_TEXTURE_OVERLAYS=1`, set by
    `z_settings.cpp`); `MKSM_PROMPT_ICONS=0` (and Classic mode) keeps the PS2 icons. `MKSM_TRACE_FONT=1` logs the prompt

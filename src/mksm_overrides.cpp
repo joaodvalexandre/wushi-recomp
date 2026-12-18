@@ -4620,7 +4620,7 @@ namespace
             const bool chosen = kept || side < step;
             char state[40];
             if (chosen)
-                std::snprintf(state, sizeof(state), "Ready");
+                std::snprintf(state, sizeof(state), count > 0 && g_boxRow[side][0] == kDeviceNone ? "No controller" : "Ready");
             else if (asked && count > 0 && g_boxRow[side][0] != kDeviceNone)
             {
                 // a key without a keycap picture (the numpad's 4, the decimal point) written out
@@ -8840,11 +8840,13 @@ namespace
                 if (kept || side < step)
                 {
                     // chosen, or kept
+                    // (no controller and no keys read: the empty picture, not the keyboard)
                     if (side == 0)
-                        add(pad1 ? device(name1) : kDeviceKeyboard);
+                        add(pad1 ? device(name1) : PSPadBackend::keyboardOn() ? kDeviceKeyboard : kDeviceNone);
+                    else if (PSPadBackend::player2OnKeyboard())
+                        add(kDeviceKeyboard);
                     else
-                        add(PSPadBackend::player2OnKeyboard() || !PSPadBackend::playerGamepad(1, name2) ? kDeviceKeyboard
-                                                                                                        : device(name2));
+                        add(PSPadBackend::playerGamepad(1, name2) ? device(name2) : keys2 ? kDeviceKeyboard : kDeviceNone);
                 }
                 else if (side == step)
                 {
