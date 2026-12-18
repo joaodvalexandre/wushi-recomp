@@ -399,6 +399,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
       (`kDiscordAppId`; `MKSM_DISCORD_APP_ID` still wins); a run with Discord open sent every state.
     - [ ] the Rich Presence assets: `logo` and, for the small images (`kDiscordSmallImages`), `story`, `koop`,
       `versus`, `survival`.
+- [ ] **Versus on Discord: fatalities only** (the user, 2026-12-18) - new. Versus has fatalities and no
+  brutalities: drop the `versus_brutality` lines (`config/discord_lines.json`, `kVersusBrutalityLines` in
+  `src/presence_state.h`, the build's list, the Versus brutality branch of `presenceWatch`) and their tests.
 - [x] ~~**Launcher with "Add to Steam"**~~ (added 2026-12-09, the user's request) - done (2026-12-11): the launcher's
   Steam page adds "Mortal Kombat: Shaolin Monks" to the signed-in account with pictures made from the HD pack,
   closing and reopening Steam when it runs; tried by the user on their library (docs/MKSM.md). The description below

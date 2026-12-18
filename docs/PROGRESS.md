@@ -6,7 +6,7 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 [MKSM.md](MKSM.md)).
 
 <!-- progress:start -->
-**63% of the planned work done**: 32 of the 51 items of [QOL.md](QOL.md) (counted 2026-12-18; `python tools/progress.py` counts again).
+**62% of the planned work done**: 32 of the 52 items of [QOL.md](QOL.md) (counted 2026-12-18; `python tools/progress.py` counts again).
 
 | Section | Done | Progress |
 |---|---|---|
@@ -16,8 +16,8 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 | Game modes and content | 10 of 14 | `██████████████░░░░░░` 71% |
 | Audio and language | 2 of 7 | `██████░░░░░░░░░░░░░░` 29% |
 | Game versions | 0 of 2 | `░░░░░░░░░░░░░░░░░░░░` 0% |
-| Distribution | 1 of 6 | `███░░░░░░░░░░░░░░░░░` 17% |
-| **All** | **32 of 51** | `█████████████░░░░░░░` **63%** |
+| Distribution | 1 of 7 | `███░░░░░░░░░░░░░░░░░` 14% |
+| **All** | **32 of 52** | `████████████░░░░░░░░` **62%** |
 <!-- progress:end -->
 
 ## Open issues
