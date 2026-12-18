@@ -481,13 +481,9 @@ namespace
                     name = language[1];
             subtitles.push_back({pack.c_str(), name});
         }
+        // shown, not usable yet (the user, 2026-12-18): the game does not read the setting for now
         choiceRow("Subtitles", "game.subtitles", subtitles,
-                  classicOn()               ? kClassicHelp
-                  : g_app.subtitles.empty() ? "The spoken lines written at the bottom of the picture: no subtitle pack "
-                                              "is in Packs\\subtitles (Download the subtitles, on the Mods page)."
-                                            : "The spoken lines written at the bottom of the picture, from a subtitle "
-                                              "pack in Packs\\subtitles.",
-                  !classicOn() && !g_app.subtitles.empty());
+                  "The spoken lines written at the bottom of the picture. Coming in a later version.", false);
         onOffRow("Scorpion Unfiltered", "game.scorpion_unfiltered",
                  classicOn() ? kClassicHelp : "Scorpion's two rare explicit combat lines are heard most of the time.", !classicOn());
         onOffRow("Immortal Difficulty", "game.difficulties",
@@ -1922,9 +1918,10 @@ namespace
                 list += (list.empty() ? "" : ", ") + pack;
             ImGui::Text("Subtitle packs installed (Packs\\subtitles): %s.", list.c_str());
         }
-        note("The spoken lines written out, for the Subtitles row on the Game page: English for now. It downloads from "
-             "the port's copy on GitHub (a few hundred KB) into Packs\\subtitles.");
+        note("The spoken lines written out, for the Subtitles row on the Game page. Coming in a later version.");
+        ImGui::BeginDisabled(true); // not usable yet, as the Subtitles row
         downloadControls(g_subtitles, "Download the subtitles");
+        ImGui::EndDisabled();
 
         if (hookUnlocked())
         {

@@ -11118,6 +11118,11 @@ namespace
 
         void install(PS2Runtime &runtime)
         {
+            // set aside for now (the user, 2026-12-18): the setting is not read; MKSM_SUBTITLES_TEST=1 (a test
+            // switch) lets MKSM_SUBTITLES work for the work on it
+            const char *test = std::getenv("MKSM_SUBTITLES_TEST");
+            if (!test || std::strcmp(test, "1") != 0)
+                return;
             const char *language = std::getenv("MKSM_SUBTITLES");
             if (!language || !*language || std::strcmp(language, "off") == 0 || std::strcmp(language, "0") == 0)
                 return;

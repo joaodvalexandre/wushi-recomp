@@ -399,7 +399,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   one-line pieces at the pauses, the speaker named where the file tells it ("Raiden: ..."), grunts and laughs left out
   (about 1,400 cues); the game reads the pack again when it is saved (times tuned while it runs); the launcher's "Download
   the subtitles" (Mods page, from the `mksm-mods` release, like the HD pack). Left: a read-through of the draft, the
-  cutscene tracks' speakers (by voice), the other four languages, the movies' subtitles, the PC Settings row). The
+  cutscene tracks' speakers (by voice), the other four languages, the movies' subtitles, the PC Settings row. Set aside
+  for now (the user, 2026-12-18): the launcher shows the row and the download greyed, "Coming in a later version", and
+  the game reads the setting only with `MKSM_SUBTITLES_TEST=1`). The
   spoken lines shown as text: the in-game cutscenes, the movies (Sofdec, `patches/0072`) and the lines spoken in play
   (Raiden's hints, the bosses, the characters' combat lines), in the game's font at the bottom of the picture, in the
   Subtitles language (above; English first, the text packs can carry them). A setting (launcher and PC rows, off in Classic
