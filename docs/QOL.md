@@ -180,6 +180,15 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   Xbox, PlayStation, Nintendo (the south button: X, A, ×, B), the game's message box sound when it appears and, where
   his voice is loaded (Kahn's Arena), a random one of Shao Kahn's taunts (`docs/MKSM.md`; the research:
   `docs/research/2026-12-18-pad-disconnect-box.md`). The taunt in room 73 is not verified yet.
+- [x] ~~**The controller box in every mode of play**~~ (the user, 2026-12-18) - done (2026-12-18). The disconnected
+  box in play shows each player's controllers as pictures (Kenney's Input Prompts, CC0; HD and retro), one side in
+  one-player play (Story, Survival) and two in Ko-op, Versus and Survival's Ko-op; "Press X to confirm" stepping
+  through the connected kinds; only Cross confirms; only the player whose controller is gone is asked, the other's
+  controller not offered.
+- [x] ~~**Player 2 on the keyboard**~~ (the user, 2026-12-18) - done (2026-12-18): player 2's own keys
+  (`controls.p2_*`, none by default, the launcher's "Player 2 keyboard" tab), chosen in the controller box.
+- [x] ~~**Controllers only**~~ (the user, 2026-12-18) - done (2026-12-18): the launcher's "Input devices" row
+  (`controls.input_devices`): Controllers (the default), Keyboard and mouse, or both.
 - [x] ~~**Test Your Might's button**~~ (the user, 2026-12-18) - done. The puck of the controller in use (PlayStation
   keeps the game's; Xbox, Nintendo and the keyboard's cap with the bound key, smooth with the HD pack and retro with
   the game's textures, `Packs/prompts/might/`); in Ko-op the puck of the player testing his might.

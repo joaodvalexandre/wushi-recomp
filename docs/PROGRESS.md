@@ -6,18 +6,18 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 [MKSM.md](MKSM.md)).
 
 <!-- progress:start -->
-**67% of the planned work done**: 35 of the 52 items of [QOL.md](QOL.md) (counted 2026-12-18; `python tools/progress.py` counts again).
+**69% of the planned work done**: 38 of the 55 items of [QOL.md](QOL.md) (counted 2026-12-18; `python tools/progress.py` counts again).
 
 | Section | Done | Progress |
 |---|---|---|
 | Graphics menu | 9 of 9 | `████████████████████` 100% |
 | Frame rate | 2 of 3 | `█████████████░░░░░░░` 67% |
-| Controls | 10 of 10 | `████████████████████` 100% |
+| Controls | 13 of 13 | `████████████████████` 100% |
 | Game modes and content | 10 of 14 | `██████████████░░░░░░` 71% |
 | Audio and language | 2 of 7 | `██████░░░░░░░░░░░░░░` 29% |
 | Game versions | 0 of 2 | `░░░░░░░░░░░░░░░░░░░░` 0% |
 | Distribution | 2 of 7 | `██████░░░░░░░░░░░░░░` 29% |
-| **All** | **35 of 52** | `█████████████░░░░░░░` **67%** |
+| **All** | **38 of 55** | `██████████████░░░░░░` **69%** |
 <!-- progress:end -->
 
 ## Open issues
@@ -40,8 +40,8 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
   loaded); the rotation and the sound are verified.
 - **Controllers**: Ko-op and Versus with the last two gamepads used as players 1 and 2; a key pressed while the
   gamepad is lost (with Input devices on all); a gamepad connected in a slot past the fourth (GLFW's 16 slots).
-- **Input devices**: Controllers (the default: no key, Esc or mouse in the game, no keyboard in the controller box,
-  no keycap prompts) and Keyboard and mouse (no gamepad) in a run from the launcher.
+- **Input devices**: Keyboard and mouse (no gamepad) in a run from the launcher (Controllers, the default, checked in
+  scripted runs: no keyboard in the controller box, the only gamepad player 1's).
 - **Player 2 on the keyboard**: the controller box's numpad keycap; player 2's keycaps in the two-player footers and
   the Select pause (not done: they show player 1's style there).
 - **Stress tests for older hardware** (QOL.md, section 2).
