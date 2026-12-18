@@ -4774,3 +4774,11 @@ mode, no pause, no Photo Mode; Ko-op with player one first; Versus as "Scorpion 
   went; the Xbox pad plugged back into slot 0, where the DualSense had been, showed PlayStation icons: the prompts kept
   the name read when another slot first pressed. They now read the pressing controller's own name on every press
   (toolkit `b0daa2a`, `PS2PadBindings::promptPadChanged`): the icons follow the controller used, not its slot.
+  Then (the user): the DualSense reconnecting by itself ended the loss and locked player 1 to it again, so the Xbox pad
+  plugged in meanwhile could not answer the box. While the box shows the game sets `PSPadBackend::setPlayer1Choosing`
+  (toolkit), and any gamepad's press takes player 1, the lost one back or not; and once a controller is there the box's
+  text becomes "Controller 1 reconnected, please press = to confirm." (the user's wording). The box draws copies of its
+  sprintf buffer (sp + 0x20 of its frame), made by `0x475074` into its text records before the loop: on its first
+  frame every copy of the text in memory is found and all are rewritten, and the game lays the new text out again
+  (PC text only: Classic mode and the other languages keep the game's). Verified: `PS2X_PAD_LOST_TEST=55:70`, the
+  text switched at 70 s and Cross closed the box; the user's run: the Xbox pad unplugged and back, the same.

@@ -274,7 +274,8 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    (`PS2X_PAD_LOST_TEST=<from>:<to>`, a test switch, acts as if it were gone); in play the paused scene shows
    darkened behind it, its button icon steps every 6 s through the keyboard's, Xbox's, PlayStation's and Nintendo's
    south button (with the prompts on Auto), and it opens with the game's message box sound and, in Kahn's Arena, one
-   of Shao Kahn's taunts (not in Classic mode).
+   of Shao Kahn's taunts (not in Classic mode); while it shows, any gamepad's press takes player 1 (the lost one
+   back or not), and with a controller there it reads "Controller 1 reconnected, please press X to confirm".
    The mouse turns the camera: a click in play lets the window take the mouse (hidden, its
    speed pushes the right stick), a menu gives it back until it closes, losing the focus for good;
    its buttons and wheel bind like keys (`MOUSE_LEFT`, `MOUSE_RIGHT`, `MOUSE_MIDDLE`, `MOUSE_BACK`, `MOUSE_FORWARD`,

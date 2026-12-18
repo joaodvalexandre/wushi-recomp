@@ -55,6 +55,7 @@
 #include <cwchar>
 #include <ctime>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -4247,6 +4248,8 @@ namespace
     bool g_padBoxInPlay = false; // opened in play, not in the front end (*0x52B01C)
     int g_padBoxFrames = 0;
     int64_t g_padBoxSince = 0;
+    uint32_t g_padBoxText = 0u; // the box's text, written once by its sprintf (sp + 0x20 of its frame, 644 bytes)
+    uint32_t g_padBoxPort = 1u;
     void padBoxFrame(uint8_t *rdram, R5900Context *ctx); // after the prompts
 
     void padBoxBefore(uint8_t *rdram, R5900Context *ctx)
@@ -4254,6 +4257,9 @@ namespace
         g_padBoxInPlay = readU32(rdram, 0x0052B01Cu) != 1u;
         g_padBoxFrames = 0;
         g_padBoxSince = menuClockMs();
+        g_padBoxText = getRegU32(ctx, 29) - 0x3F0u + 0x20u; // at the entry, before its addiu sp,sp,-0x3F0
+        g_padBoxPort = getRegU32(ctx, 5) + 1u;
+        PSPadBackend::setPlayer1Choosing(true);
         ++g_padBox;
         std::fprintf(stderr, "[mksm-pad] the controller-disconnected box (port %u, %s)\n", getRegU32(ctx, 5) + 1u,
                      g_padBoxInPlay ? "in play" : "front end");
@@ -4261,6 +4267,7 @@ namespace
     void padBoxAfter(uint8_t *, R5900Context *)
     {
         --g_padBox;
+        PSPadBackend::setPlayer1Choosing(false);
         std::fprintf(stderr, "[mksm-pad] the box closed after %d frames\n", g_padBoxFrames);
     }
 
@@ -8043,6 +8050,40 @@ namespace
     {
         ++g_padBoxFrames;
         registerPromptIcons(rdram, promptStyle(), false); // the rotating icon (promptStyle), or the controller's own
+        // a controller there again (the same one, a new one or another one pressing: whichever presses Cross now plays
+        // player 1, PSPadBackend::setPlayer1Choosing), the box asks to confirm (the user, 2026-12-18); the PC text only
+        // (the reworded message begins "Controller "), so Classic mode and the other languages keep the game's
+        {
+            // the box draws a copy (strcpy 0x475074 into its text records before its loop): every copy is rewritten
+            static std::string lostText;
+            static std::vector<uint32_t> copies;
+            if (g_padBoxFrames == 1)
+            {
+                lostText = guestString(rdram, g_padBoxText, 640);
+                copies.assign(1, g_padBoxText);
+                const std::string_view ram(reinterpret_cast<const char *>(rdram), PS2_RAM_SIZE);
+                if (lostText.size() > 16u)
+                    for (size_t at = ram.find(lostText); at != std::string_view::npos && copies.size() < 8u;
+                         at = ram.find(lostText, at + 1))
+                        if (at != g_padBoxText && ram[at + lostText.size()] == '\0')
+                            copies.push_back(static_cast<uint32_t>(at));
+            }
+            if (lostText.rfind("Controller ", 0) == 0)
+            {
+                char reconnected[96];
+                std::snprintf(reconnected, sizeof(reconnected),
+                              "Controller %u reconnected, please press = to confirm.", g_padBoxPort);
+                const std::string &want = PSPadBackend::player1PadLost() ? lostText : std::string(reconnected);
+                if (guestString(rdram, g_padBoxText, 640) != want)
+                {
+                    for (const uint32_t copy : copies)
+                        for (size_t i = 0; i <= want.size(); ++i)
+                            rdram[(copy + static_cast<uint32_t>(i)) & 0x01FFFFFFu] =
+                                static_cast<uint8_t>(i < want.size() ? want[i] : '\0');
+                    std::fprintf(stderr, "[mksm-pad] the box's text (%zu copies): %s\n", copies.size(), want.c_str());
+                }
+            }
+        }
         if (g_padBoxFrames != 1 || !g_padBoxExtras)
             return;
         // the in-game message box's own sound, then Shao Kahn: a random take of one of his taunt groups loaded now
