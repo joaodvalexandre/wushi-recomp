@@ -460,8 +460,17 @@ namespace
         for (const std::string &pack : g_app.languages)
             languages.push_back({pack.c_str(), pack.c_str()});
         choiceRow("Language", "game.language", languages,
-                  "The words of the game, from the disc's five languages or a translation in Packs\\lang. The game "
-                  "itself stays English: its splash screens, menu pictures and voices.");
+                  "The words of the game, from the disc's five languages or a translation in Packs\\lang. The game's "
+                  "splash screens and menu pictures stay English.");
+        std::vector<Choice> voices;
+        for (const auto &language : kDisc)
+            voices.push_back({language[0], language[1]});
+        choiceRow("Voices", "game.voice_language", voices,
+                  classicOn() ? "Classic mode: the voices follow the Language, as on the console (English with a "
+                                "translation)."
+                              : "The language the characters speak, in the cutscenes, the hints and the movies, from the "
+                                "disc's five dubbed versions; apart from the words.",
+                  !classicOn());
         onOffRow("Scorpion Unfiltered", "game.scorpion_unfiltered",
                  classicOn() ? kClassicHelp : "Scorpion's two rare explicit combat lines are heard most of the time.", !classicOn());
         onOffRow("Immortal Difficulty", "game.difficulties",
@@ -524,7 +533,7 @@ namespace
         onOffRow("Reopen when the game closes", "launcher.reopen_after_game",
                  "The launcher comes back when the game closes, also when Steam started the game.");
         if (restoreButton())
-            restoreDefaults({"game.language", "game.scorpion_unfiltered", "game.difficulties", "game.survival",
+            restoreDefaults({"game.language", "game.voice_language", "game.scorpion_unfiltered", "game.difficulties", "game.survival",
                              "game.photo_mode", "game.load_turbo", "discord.presence", "enhancements.cinematic_bars",
                              "enhancements.camera_hold", "enhancements.camera_speed", "enhancements.camera_smoothing",
                              "game.classic", "launcher.close_on_play", "launcher.reopen_after_game"});

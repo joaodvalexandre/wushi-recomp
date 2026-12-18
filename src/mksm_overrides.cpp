@@ -759,6 +759,61 @@ namespace
         setReturnU32(ctx, 0u); // English, whatever the language of the text
     }
 
+    // The voices' language (game.voice_language, MKSM_VOICE_LANGUAGE; docs/research/2026-12-18-voices-and-subtitles.md).
+    // The disc has the story lines dubbed five times (an AFS archive of ADX files per language and area), the movies five
+    // ADX and five AC-3 tracks, and the lip movements ("wuppets") per language. Three readers of the language word pick
+    // them, each through the getter 0x1E7120: the archive switch 0x1DF260 (its table 0x4E36A0, columns EN FR IT DE ES),
+    // the movie player's track choice in 0x32ECE0 and the lip data's loader 0x1CE3C8. The getter is replaced: those three
+    // calls (by their return address) read the voice language, every other the word (English: the menus' pictures and
+    // the panels stay as the port shows them). The shared voices load at boot, so a change needs a restart.
+    constexpr uint32_t kLanguageGetter = 0x001E7120u;
+    constexpr uint32_t kLanguageGetterWords[2] = {0x3C03004Eu, 0x8C625C08u};
+    constexpr uint32_t kVoiceLanguageCalls[] = {0x001DF2A4u, 0x0032ED80u, 0x001CE518u}; // jal 0x1E7120 at each
+    uint32_t g_voiceLanguage = 0;
+
+    void languageGetter(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        (void)runtime;
+        const uint32_t ra = getRegU32(ctx, 31);
+        uint32_t language = readU32(rdram, kLanguageAddress);
+        static std::atomic<bool> logged[std::size(kVoiceLanguageCalls)] = {};
+        static const char *const kReader[] = {"voice archive", "movie track", "lip movements"};
+        for (size_t i = 0; i < std::size(kVoiceLanguageCalls); ++i)
+            if (ra == kVoiceLanguageCalls[i] + 8u)
+            {
+                language = g_voiceLanguage;
+                if (!logged[i].exchange(true))
+                    std::fprintf(stderr, "[mksm-voice] the %s read in %s\n", kReader[i], kDiscLanguageNames[language]);
+            }
+        ctx->pc = ra;
+        setReturnU32(ctx, language);
+    }
+
+    void installVoiceLanguage(PS2Runtime &runtime)
+    {
+        const char *code = std::getenv("MKSM_VOICE_LANGUAGE");
+        if (!code || !*code)
+            return;
+        const int disc = discLanguageIndex(code);
+        if (disc < 0)
+        {
+            std::fprintf(stderr, "[mksm] MKSM_VOICE_LANGUAGE=%s: not one of the disc's languages (en, fr, it, de, es); English voices\n", code);
+            return;
+        }
+        g_voiceLanguage = static_cast<uint32_t>(disc);
+        if (g_voiceLanguage == 0u)
+            return;
+        uint8_t *rdram = runtime.memory().getRDRAM();
+        bool found = readU32(rdram, kLanguageGetter) == kLanguageGetterWords[0] &&
+                     readU32(rdram, kLanguageGetter + 4u) == kLanguageGetterWords[1];
+        for (const uint32_t call : kVoiceLanguageCalls)
+            found = found && readU32(rdram, call) == (0x0C000000u | (kLanguageGetter >> 2));
+        if (found && runtime.replaceFunction(kLanguageGetter, languageGetter))
+            std::fprintf(stderr, "[mksm] the voices in %s\n", kDiscLanguageNames[g_voiceLanguage]);
+        else
+            std::fprintf(stderr, "[mksm] the language getter or its voice calls were not found; English voices\n");
+    }
+
     // The text queue and its resume entries: the language word reads as the text's set while a piece of it runs.
     void wrappedTextQueue(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
@@ -10927,6 +10982,7 @@ namespace
         installFighterAngleGuard(runtime);
         installBootMessageSkip(runtime);
         installGameText(runtime);
+        installVoiceLanguage(runtime);
         installSaveDeletion(runtime);
         installPcOptionRows(runtime);
         installFontLabels(runtime);

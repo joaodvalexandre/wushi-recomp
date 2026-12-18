@@ -4937,3 +4937,23 @@ thread's CPU. The frame panel's own sampler cost 12 per cent of a thread (a snap
 twice a second): now 1-2. With a window frame cap above 60, raylib's busy wait took about 15: without spare
 processors the window sleeps instead (toolkit `43a8929`). The i3 2016 profile with the default frame rate now plays
 Wu Shi at 56-60 and Forest Map 9 at 49-54, the i3 2010 at 36-48 and 31-40 (the research note has the table).
+
+## 2026-12-18 (Windows): the voices' language, the sound output modes, no image for the movies
+
+- **Five dubbed voice sets on the disc.** A static study (`docs/research/2026-12-18-voices-and-subtitles.md`): the
+  spoken lines are named ADX files in 161 CRI AFS archives inside `GAMEDATA.WA?` (9,006 names); the story lines, the
+  announcer and the hints exist five times, one archive per language, and the four story movies carry five ADX and
+  five AC-3 tracks. The game picks them with the language word, through the getter `0x1E7120`, at three places:
+  the archive switch `0x1DF260`, the movie track (`0x32ED80`) and the lip movements (`0x1CE518`). The port keeps the
+  word English (the menus' pictures), so the voices were always English. Now `MKSM_VOICE_LANGUAGE`
+  (`game.voice_language`, the launcher's "Voices" row) answers those three calls by their return address; every
+  other reader gets the word. Runs with `fr`: `[mksm-voice] the voice archive read in French`, `the movie track read
+  in French`; the opening movie's recording differs from the English one where it speaks (55-60 s) and matches
+  elsewhere. The disc has no text for the spoken lines (only the hints and about 15 boxed lines): subtitles need
+  transcripts.
+- **Sound output modes.** Recordings with the save's Output byte (`+0x54`) at Mono, Stereo and Surround, Continue into
+  Wu Shi Map 06: Mono gives identical channels; Surround equals Stereo in the menus and differs a little in play
+  (CRI's Pro Logic II encoding of positioned sounds). Discrete 5.1 would be a host Pro Logic II decoder: by ear first.
+- **The movies without the disc image.** A run with the movies (MIDWAY, OPENING) on the disc map logged no unresolved
+  read; with the 465 test runs since 2026-12-12 (31 rooms, all seven areas), the "Delete the disc image" item's last
+  step is done. `sceCdSearchFile` misses `BLITZ.SFD` and `GAUNTLET.SFD` (trailers the PAL disc does not have, as before).

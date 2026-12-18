@@ -108,3 +108,24 @@ Measured after both (the PC locked):
 The i3 2016 profile now uses 80-93 per cent of a thread in the Forest, under its 120: what is left is the chain
 of a frame (the game thread waits for VIF1, VIF1 for the GS) and the CPU rate cap's own throttling, which a real dual
 core does not have. The specifications above stand, the minimum now nearer 50-60.
+
+## The final pass (a player's defaults: `framerate = 60`, no frame panel)
+
+Every profile with the HD pack and with the classic textures, toolkit `43a8929` (the PC locked):
+
+| Profile | HD: Wu Shi Map 06 | HD: Forest Map 9 | Classic: Wu Shi Map 06 | Classic: Forest Map 9 |
+|---|---|---|---|---|
+| this PC | 60 | 60 | 60 | 60 |
+| i5 2016 | 60 | 60 | 60 | 60 |
+| two full cores | 59-60 | 59-60 | 60 | 58-60 |
+| i3 2016 | 58-60 | 50-56 | 57-60 | 45-56 |
+| i3 2010 | 33-48 | 27-37 | 34-48 | 28-34 |
+| Core 2 Duo 2010 | 28-39 | 22-29 | 30-40 | 24-34 |
+
+The textures still make no difference. Specifications, as measured:
+
+- **Recommended**: a 4-core processor from 2016 or later (an i5-6500 class, or two modern cores), 4 GB of RAM, a GPU
+  with OpenGL 3.3 and Vulkan and 1 GB of video memory (2 GB with the HD pack): 60 everywhere.
+- **Minimum**: a dual core from 2016 (an i3-6100 class): 57-60 in most rooms, 45-56 in the heaviest; 2 GB of RAM;
+  512 MB of video memory with the classic textures. Keep `display.framerate` at 60 there.
+- Below that (the dual cores of 2010) the game runs at half speed to two thirds.

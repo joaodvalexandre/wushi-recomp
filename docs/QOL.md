@@ -110,7 +110,7 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   draws once per vertical blank of the game, with vertical sync and no frame cap (`patches/0080`; `MKSM_PACING=timer`
   keeps raylib's 60 Hz timer). Smooth on a variable-refresh (FreeSync, G-Sync) or 120 Hz monitor; on a fixed 144 Hz
   one frames last two or three refreshes, without tearing.
-- [ ] **Stress tests for older hardware** (the user, 2026-12-18) - new. Run the game under load to find what older
+- [x] ~~**Stress tests for older hardware**~~ (the user, 2026-12-18) - done (2026-12-18, `docs/research/2026-12-18-stress-tests.md`). Run the game under load to find what older
   PCs need: the heaviest rooms and fights (Forest Map 9, crowds of enemies, Ko-op, Versus, the bosses), the loads, the HD
   pack on and off, both renderers, with the CPU limited (fewer cores, affinity, a lower clock) and a weaker GPU
   setting; record the frame panel's numbers (`MKSM_FRAME_INFO=1`, the threads' CPU) and the sound's holds, and from
@@ -122,7 +122,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
     (`docs/research/2026-12-18-stress-tests.md`): 60 on a 2016 quad core, 40-58 on a 2016 dual core.
   - [x] two cores: the waits spin only with processors to spare, the window waits for the vertical blank (toolkit
     `ca5d51c`): 1-3 frames a second more on the dual cores.
-  - [ ] the game thread profiled on two cores, and what it finds.
+  - [x] profiled on two cores: every thread mostly waiting, the process out of its CPU budget; the frame panel's
+    sampler (12 % of a thread, now 1-2) and the window's busy wait above 60 (now a sleep, toolkit `43a8929`) were the
+    waste: the i3 2016 at 57-60 in most rooms, 45-56 in Forest Map 9. A final pass of every profile, HD and classic.
 
 ## 3. Controls
 
@@ -356,7 +358,12 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
 ## 5. Audio and language
 
 - [ ] **Mono, stereo and discrete 5.1** - part (stereo 48 kHz). 5.1 would decode the game's matrix surround, if it
-  has one.
+  has one. 2026-12-18, recorded (`PS2X_AUDIO_WAV`) with the game's own Output setting (Options > Audio, the launcher's
+  Sound page): Mono gives two identical channels; Stereo and Surround are the same in the menus and differ a little in
+  play: Surround is CRI's Dolby Pro Logic II encoding of the positioned sounds into the stereo pair (the ELF's "Fail to
+  attach Dolby Pro Logic II"; the four story movies also carry AC-3 tracks, used with Digital). Discrete 5.1 is
+  possible as a Pro Logic II decoder on the host (the Surround stereo pair into six channels on a 5.1 device), to
+  decide by ear on real speakers.
 - [x] ~~**Text packs (translations)**~~ - have (2026-12-09). `MKSM_LANGUAGE=<code>` reads `Packs/lang/<code>.txt`, a
   UTF-8 file of `<number> = <text>` lines over one of the disc's sets; strings can be any length; `MKSM_TEXT_EXPORT`
   writes the complete template. How-to for translators: [`docs/TRANSLATING.md`](TRANSLATING.md). Into the settings
@@ -365,7 +372,12 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   system language; `MKSM_LANGUAGE=fr|it|de|es` shows one.
 - [x] ~~**Language choice in the settings menu**~~ - done (2026-12-13): the launcher's Language row lists the disc
   languages and the packs found in `Packs/lang`; the language is chosen there only, no in-game row (the user, 2026-12-14).
-- [ ] **Three language settings in the launcher: audio, menu and UI, subtitles** (the user, 2026-12-17) - new. Audio:
+- [ ] **Three language settings in the launcher: audio, menu and UI, subtitles** (the user, 2026-12-17) - part
+  (2026-12-18: the voices done: the disc has the story lines, the announcer and the four story movies dubbed in all five
+  languages (`docs/research/2026-12-18-voices-and-subtitles.md`); `game.voice_language` (`MKSM_VOICE_LANGUAGE`), the
+  launcher's "Voices" row beside Language, picks them apart from the text; Classic mode: the Language's. Seen in runs
+  with French voices: the voice archives and the opening movie's track read in French; the lip movements' reader not
+  reached in Wu Shi Map 06. Left: the Subtitles row, with the subtitles). Audio:
   the voices (from the disc's sets, if it has more than English: research first); Menu and UI: the text (the disc's
   five languages or a text pack); Subtitles: the subtitles' language. Each chosen apart. In Classic mode a single
   choice, English, Spanish, Italian, French or German, sets all three together (no packs, not apart).
@@ -476,7 +488,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   `tools/save_tool.py` and `tools/mc_import.py` already do the work), the HD pack (download, enable), and a hook
   menu of debug and cheat features (free camera, FOV, game mode, enemy spawner, freeze) in the recompiled game, as
   overrides, turned on or off from the launcher. Merges with the "Add to Steam" item above.
-- [ ] **Delete the disc image after the install** (added 2026-12-12, the user's request) - part (2026-12-12 night: steps 1-3 done,
+- [x] ~~**Delete the disc image after the install**~~ (added 2026-12-12, the user's request) - done (2026-12-18: step 4
+  checked: every test run since 2026-12-12 ran without the image, on the disc map: 31 rooms in all seven areas, one
+  player, Ko-op, Versus and Survival, and the boot movies, with no unresolved read). Before: (2026-12-12 night: steps 1-3 done,
   `patches/0094` and the launcher; step 4 checked up to Wu Shi Map 06 only, see `docs/MKSM.md`). The image is large and
   the install has already extracted its files, so the launcher offers to delete it to free the space. Today the image
   is still kept on purpose: the launcher sets `game.iso` (`MKSM_ISO`) to it after the install, and the runtime reads
@@ -494,4 +508,5 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
      never another file, and `game.iso` is cleared. An install made before the map existed offers to write the map
      first (it needs the image, so it is asked before the image is gone).
   4. Check: a long run without the image (every area by Map Select, a movie, Ko-op) logs no unresolved read.
-- [ ] Movies - last (`MKSM_SKIP_MOVIES=0` plays them, not working yet).
+- [x] ~~Movies~~ - done (2026-12-09): the CRI Sofdec movies play, decoded by FFmpeg (`patches/0072`, `0073`, now
+  the toolkit's), with their sound; `MKSM_SKIP_MOVIES=1` skips them for test runs.

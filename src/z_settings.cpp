@@ -84,6 +84,15 @@ namespace mksm_settings
             for (const auto &setting : kOriginal)
                 if (!setOutsideFile(setting[0]))
                     _putenv_s(setting[0], setting[1]);
+            // one language for the words and the voices, as on the console: the voices follow a disc language
+            if (!setOutsideFile("MKSM_VOICE_LANGUAGE"))
+            {
+                const char *language = std::getenv("MKSM_LANGUAGE");
+                const bool disc = language && (std::strcmp(language, "en") == 0 || std::strcmp(language, "fr") == 0 ||
+                                               std::strcmp(language, "it") == 0 || std::strcmp(language, "de") == 0 ||
+                                               std::strcmp(language, "es") == 0);
+                _putenv_s("MKSM_VOICE_LANGUAGE", disc ? language : "en");
+            }
             _putenv_s("MKSM_ASPECT", "4:3");
             std::fprintf(stderr, "[mksm] settings: Classic mode, the game as it was made (4:3, no PC enhancements)\n");
         }
