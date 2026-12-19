@@ -160,9 +160,11 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    while the camera stays free, in the game's font and colours, has Filter (None, Black and White, Sepia, Warm, Cool, Vivid, Faded), Intensity,
    Vignette (the runtime's `ps2_picture_filter`: the native renderer filters the world alone, before the first draw
    of the font's pages, `setUiTextures`; paraLLEl-GS the whole picture), Tilt, Quality (High: the native renderer at twice its resolution,
-   `ps2_picture_shots::setPictureScale`, paraLLEl-GS at its 2x), Camera Range (Short, Normal, Long: 600, 1200, 2400
-   units from where it was, the view kept within 70 degrees aside and 35 up or down of the game's camera; Unlimited,
-   the default for now: no bound, the view turns all around), Reset Camera and Reset Defaults (Cross on them); Cross elsewhere saves the next picture as
+   `ps2_picture_shots::setPictureScale`, paraLLEl-GS at its 2x), Camera Range (Short, Normal, Long, as Super Smash Bros.' photo mode
+   keeps its camera: in the frame of the game's camera ahead and aside 400, 800 or 1600 units, back and down only 150,
+   up half the range, the view within 45 degrees aside and 30 up or down, so the void outside the room does not show;
+   Normal by default; Unlimited: no bound, the view turns all around), Camera Speed (25 to 300 per cent: moving,
+   turning and zooming); every value wraps from its last to its first, Reset Camera and Reset Defaults (Cross on them); Cross elsewhere saves the next picture as
    a PNG at the picture's resolution, filtered, without the text, in `Pictures\WuShi Recomp` (the runtime's
    `ps2_picture_shots::requestPhoto`; `MKSM_PHOTO_DIR=<folder>` names another), Square hides the panel and the
    controls, Triangle, Circle or Select (Esc) go back to the pause menu

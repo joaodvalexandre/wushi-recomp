@@ -589,6 +589,7 @@ namespace
         {"photo_tilt", "Tilt"},
         {"photo_quality", "Quality"},
         {"photo_range", "Camera Range"},
+        {"photo_speed", "Camera Speed"},
         {"photo_reset_camera", "Reset Camera"},
         {"photo_reset", "Reset Defaults"},
         {"photo_filter_none", "None"},
@@ -666,6 +667,7 @@ namespace
         kPortPhotoTilt,
         kPortPhotoQuality,
         kPortPhotoRange,
+        kPortPhotoSpeed,
         kPortPhotoResetCamera,
         kPortPhotoReset,
         kPortPhotoFilterNone, // then the other filters, in ps2_picture_filter's order
@@ -8300,6 +8302,7 @@ namespace
         const AtlasCell *cells = nullptr; // a picture of buttons: its cells
         size_t cellCount = 0;
     };
+    constexpr uint32_t kNormalFontMapAt = 0x0052D810u; // the normal font's character map
     constexpr PromptPage kPromptPages[] = {
         {0xb643c293854b83a2ull, 0x942c949cc21bab48ull, 0x006CC350u, 0x0052D910u, "large font"},
         // the normal font's page (128x128 T8 at GS 0x3EE8 in play; its name found with PS2X_HD_TRACE=2): the Start
@@ -8642,7 +8645,24 @@ namespace
         const uint32_t key = static_cast<uint32_t>(style) | (menu && style == PromptStyle::Keyboard ? 0x10u : 0u) |
                              (play ? 0x20u : 0u) | static_cast<uint32_t>(second + 1) << 8 |
                              (g_boxPictures ? 0x40u : 0u) | (g_boxCrosses ? 0x80u : 0u) | (keys2 ? 0x10000u : 0u);
-        if (key == g_promptIconKey || rdram[0x0052D910u + '='] == 0u) // the fonts not loaded yet
+        if (rdram[0x0052D910u + '='] == 0u) // the fonts not loaded yet
+            return;
+        // The normal font has no stick glyphs: its character map gives ']' and '`' glyph 0, its "A" (Photo Mode's
+        // footer read "A Move A Look"). They take the glyphs of two accented capitals, the same size (the user: both
+        // sticks alike; the degree sign's small cell made one tiny), which the loop below paints with the stick icons
+        // as it paints the others: I with diaeresis, in no text of the disc's five languages, and U with circumflex,
+        // once (the French "Kasse-kroute"); those two letters are drawn as I and U in this font
+        bool sticksMapped = false; // just now: the cells registered again, the sticks among them
+        if (uint8_t *map = const_cast<uint8_t *>(rdram) + kNormalFontMapAt;
+            map[']'] == 0u && map['`'] == 0u && map[0xCF] != 0u && map[0xDB] != 0u)
+        {
+            map[']'] = map[0xCF];
+            map['`'] = map[0xDB];
+            map[0xCF] = map['I'];
+            map[0xDB] = map['U'];
+            sticksMapped = true;
+        }
+        if (key == g_promptIconKey && !sticksMapped)
             return;
         g_promptIconKey = key;
         for (const PromptPage &page : kPromptPages)
@@ -10431,12 +10451,17 @@ namespace
         constexpr float kTurn = 4096.0f;              // the angles' units a turn
         constexpr float kMoveSpeed = 6.0f;            // units a frame, the stick full
         constexpr float kTurnSpeed = 14.0f;           // 4096ths a frame (about 74 degrees a second)
-        constexpr float kRanges[] = {600.0f, 1200.0f, 2400.0f}; // how far the eye goes from where it was
-        constexpr int kRangeUnlimited = 3;            // the last range: no bound on the eye, the view turns all around
-        // within a range the view keeps to a cone around where the game's camera looked (the user: not turned far
-        // enough to see the void behind the room's camera), Unlimited turns freely
-        constexpr float kYawLimit = kTurn * 70.0f / 360.0f;   // either side of the starting heading
-        constexpr float kPitchLimit = kTurn * 35.0f / 360.0f; // up or down from the starting pitch
+        // The limited ranges, as Super Smash Bros.' photo mode keeps its camera (the user, 2026-12-19): the camera
+        // stays near the game's own, which the room was built to be seen from, so the void outside it never shows. In
+        // the frame of the game's camera (its heading on the ground, its side, the height): ahead and aside as far as
+        // the range, back only a little (the room's cameras sit near its walls), down only a little (the floor) and
+        // up half the range; the view within a cone around where the game's camera looked. Unlimited: no bound, the
+        // view turns all around
+        constexpr float kRanges[] = {400.0f, 800.0f, 1600.0f}; // ahead and aside
+        constexpr float kBackLimit = 150.0f, kDownLimit = 150.0f; // behind the game's camera, below it
+        constexpr int kRangeUnlimited = 3;
+        constexpr float kYawLimit = kTurn * 45.0f / 360.0f;   // either side of the starting heading
+        constexpr float kPitchLimit = kTurn * 30.0f / 360.0f; // up or down from the starting pitch
         constexpr float kPitchMax = kTurn * 0.24f;            // never straight up or down (86 degrees)
         constexpr float kFocalMin = 320.0f / 1.0f;    // 90 degrees wide (320 / tan 45)
         constexpr float kFocalMax = 320.0f / 0.1763f; // 20 degrees wide (320 / tan 10)
@@ -10454,6 +10479,7 @@ namespace
         bool g_hint = true;      // the controls' text shown
         float g_eye[3] = {}, g_angles[3] = {}, g_fov = 0.0f;
         float g_startEye[3] = {}, g_startAngles[3] = {}, g_startFov = 0.0f;
+        float g_startAhead[2] = {0.0f, 1.0f}, g_startSide[2] = {1.0f, 0.0f}; // the game camera's heading and side (x, z)
         uint32_t g_hidden = 0;   // the panels marked not shown for the call (bits)
         int g_shotDelay = -1;    // frames until the photo is asked for, -1 none
         uint64_t g_shotAsked = 0; // the photo status's count when it was asked for, 0 none waiting
@@ -10470,18 +10496,21 @@ namespace
         // its resolution, paraLLEl-GS at its 2x; the photos have the pixels), the camera's range, Reset Camera and
         // Reset Defaults (Cross on them; on the other rows Cross takes the photo). The panel is the game's: its font,
         // its colours, the button glyphs as its prompts show them (the user: it belongs in the game).
-        enum OptionRow { RowFilter, RowIntensity, RowVignette, RowTilt, RowQuality, RowRange, RowResetCamera, RowReset, RowCount };
+        enum OptionRow { RowFilter, RowIntensity, RowVignette, RowTilt, RowQuality, RowRange, RowSpeed, RowResetCamera, RowReset, RowCount };
         struct Options
         {
             int filter = ps2_picture_filter::None;
             int intensity = 10; // tenths
             int vignette = 0;   // tenths
             int quality = 0;    // 0 Standard, 1 High
-            int range = 3;      // kRanges, kRangeUnlimited (the default for now, the user: the camera not locked)
+            int range = 1;      // kRanges, kRangeUnlimited
+            int speed = 3;      // kSpeeds: the camera's moving, turning and zooming, 100%
         };
         Options g_options;
         int g_row = 0;
         constexpr float kTiltMax = 45.0f; // degrees either way
+        constexpr int kSpeeds[] = {25, 50, 75, 100, 150, 200, 300}; // per cent (the user: a speed for the player to set)
+        float speedFactor() { return static_cast<float>(kSpeeds[std::clamp(g_options.speed, 0, static_cast<int>(std::size(kSpeeds)) - 1)]) / 100.0f; }
 
         bool rowWanted(const uint8_t *rdram)
         {
@@ -10570,23 +10599,30 @@ namespace
 
         float tiltDegrees() { return g_angles[2] * 360.0f / kTurn; }
 
+        // a value stepped within first .. last, past an end to the other (the user: no start and no end)
+        int wrapStep(int value, int step, int first, int last)
+        {
+            const int count = last - first + 1;
+            return first + ((value - first + step) % count + count) % count;
+        }
+
         void changeOption(int row, int step)
         {
             switch (row)
             {
-            case RowFilter:
-                g_options.filter = (g_options.filter + step + ps2_picture_filter::ModeCount) % ps2_picture_filter::ModeCount;
-                break;
-            case RowIntensity: g_options.intensity = std::clamp(g_options.intensity + step, 1, 10); break;
-            case RowVignette: g_options.vignette = std::clamp(g_options.vignette + step, 0, 10); break;
+            case RowFilter: g_options.filter = wrapStep(g_options.filter, step, 0, ps2_picture_filter::ModeCount - 1); break;
+            case RowIntensity: g_options.intensity = wrapStep(g_options.intensity, step, 1, 10); break;
+            case RowVignette: g_options.vignette = wrapStep(g_options.vignette, step, 0, 10); break;
             case RowTilt:
             {
-                const float tilt = std::clamp(std::round(tiltDegrees() / 5.0f) * 5.0f + 5.0f * step, -kTiltMax, kTiltMax);
-                g_angles[2] = tilt * kTurn / 360.0f;
+                const int steps = static_cast<int>(kTiltMax / 5.0f); // 5 degrees a step
+                const int tilt = wrapStep(static_cast<int>(std::lround(tiltDegrees() / 5.0f)), step, -steps, steps);
+                g_angles[2] = static_cast<float>(tilt) * 5.0f * kTurn / 360.0f;
                 break;
             }
-            case RowQuality: g_options.quality = std::clamp(g_options.quality + step, 0, 1); break;
-            case RowRange: g_options.range = std::clamp(g_options.range + step, 0, kRangeUnlimited); break;
+            case RowQuality: g_options.quality = wrapStep(g_options.quality, step, 0, 1); break;
+            case RowRange: g_options.range = wrapStep(g_options.range, step, 0, kRangeUnlimited); break;
+            case RowSpeed: g_options.speed = wrapStep(g_options.speed, step, 0, static_cast<int>(std::size(kSpeeds)) - 1); break;
             default: break;
             }
             applyLook();
@@ -10613,6 +10649,8 @@ namespace
             return angle;
         }
 
+        void viewAxes(const uint8_t *rdram, float forward[3], float right[3]);
+
         void enter(uint8_t *rdram)
         {
             readCamera(rdram, g_startEye, g_startAngles, g_startFov);
@@ -10620,6 +10658,17 @@ namespace
             std::memcpy(g_angles, g_startAngles, sizeof g_angles);
             g_angles[1] = wrapAngle(g_angles[1]);
             g_fov = g_startFov > 1.0f ? g_startFov : 700.0f;
+            {
+                float forward[3], right[3]; // the frame drawn last was drawn from the game's camera
+                viewAxes(rdram, forward, right);
+                const float fl = std::sqrt(forward[0] * forward[0] + forward[2] * forward[2]);
+                const float rl = std::sqrt(right[0] * right[0] + right[2] * right[2]);
+                if (fl > 1e-4f && rl > 1e-4f)
+                {
+                    g_startAhead[0] = forward[0] / fl, g_startAhead[1] = forward[2] / fl;
+                    g_startSide[0] = right[0] / rl, g_startSide[1] = right[2] / rl;
+                }
+            }
             g_photo = true;
             g_hint = true;
             g_shotDelay = -1;
@@ -10682,6 +10731,8 @@ namespace
 
         void steer(uint8_t *rdram)
         {
+            const float speed = speedFactor(); // the panel's Camera Speed
+            const float move = kMoveSpeed * speed, turn = kTurnSpeed * speed, zoom = std::pow(1.02f, speed);
             std::array<float, 4> stick = sticks(rdram, 0u);
             if (stick == std::array<float, 4>{})
                 stick = sticks(rdram, 1u);
@@ -10696,31 +10747,30 @@ namespace
             if (fl > 1e-4f && rl > 1e-4f)
             {
                 rx /= rl, rz /= rl;
-                const float ahead = -stick[1] * kMoveSpeed / fl, aside = stick[0] * kMoveSpeed;
+                const float ahead = -stick[1] * move / fl, aside = stick[0] * move;
                 for (int i = 0; i < 3; ++i)
                     g_eye[i] += forward[i] * ahead;
                 g_eye[0] += rx * aside;
                 g_eye[2] += rz * aside;
             }
             if (held & hookmod::kR1)
-                g_eye[1] -= kMoveSpeed;
+                g_eye[1] -= move;
             if (held & hookmod::kL1)
-                g_eye[1] += kMoveSpeed;
+                g_eye[1] += move;
             const bool unlimited = g_options.range >= kRangeUnlimited;
-            if (!unlimited) // within the range of where it was
+            if (!unlimited) // within the box around the game's camera (the height: y grows downward)
             {
-                float d[3], length = 0.0f;
-                for (int i = 0; i < 3; ++i)
-                    d[i] = g_eye[i] - g_startEye[i], length += d[i] * d[i];
-                length = std::sqrt(length);
                 const float range = kRanges[std::clamp(g_options.range, 0, 2)];
-                if (length > range)
-                    for (int i = 0; i < 3; ++i)
-                        g_eye[i] = g_startEye[i] + d[i] * (range / length);
+                const float dx = g_eye[0] - g_startEye[0], dz = g_eye[2] - g_startEye[2];
+                const float ahead = std::clamp(dx * g_startAhead[0] + dz * g_startAhead[1], -kBackLimit, range);
+                const float side = std::clamp(dx * g_startSide[0] + dz * g_startSide[1], -range, range);
+                g_eye[0] = g_startEye[0] + g_startAhead[0] * ahead + g_startSide[0] * side;
+                g_eye[2] = g_startEye[2] + g_startAhead[1] * ahead + g_startSide[1] * side;
+                g_eye[1] = std::clamp(g_eye[1], g_startEye[1] - range * 0.5f, g_startEye[1] + kDownLimit);
             }
             // the right stick turns, up looks up (the tilt is the panel's); the heading kept in half a turn either way
-            float yaw = wrapAngle(g_angles[1] + stick[2] * kTurnSpeed - g_startAngles[1]);
-            float pitch = g_angles[0] - stick[3] * kTurnSpeed;
+            float yaw = wrapAngle(g_angles[1] + stick[2] * turn - g_startAngles[1]);
+            float pitch = g_angles[0] - stick[3] * turn;
             if (!unlimited)
             {
                 yaw = std::clamp(yaw, -kYawLimit, kYawLimit);
@@ -10738,9 +10788,9 @@ namespace
             }
             // L2 and R2 zoom out and in
             if (held & hookmod::kR2)
-                g_fov = std::min(g_fov * 1.02f, kFocalMax);
+                g_fov = std::min(g_fov * zoom, kFocalMax);
             if (held & hookmod::kL2)
-                g_fov = std::max(g_fov / 1.02f, kFocalMin);
+                g_fov = std::max(g_fov / zoom, kFocalMin);
         }
 
         // the camera as it was when Photo Mode started, the tilt kept (an option)
@@ -10816,6 +10866,7 @@ namespace
             }
             case RowQuality: return port(g_options.quality == 1 ? kPortPhotoQualityHigh : kPortPhotoQualityStandard);
             case RowRange: return port(kPortPhotoRangeShort + static_cast<uint32_t>(std::clamp(g_options.range, 0, kRangeUnlimited)));
+            case RowSpeed: return std::to_string(static_cast<int>(std::lround(speedFactor() * 100.0f))) + "%";
             default: return {};
             }
         }
@@ -10860,7 +10911,7 @@ namespace
             const auto port = [&](uint32_t id) { return gameText(rdram, g_portTextBase + id); };
             static const uint32_t kLabels[RowCount] = {kPortPhotoFilter,  kPortPhotoIntensity, kPortPhotoVignette,
                                                        kPortPhotoTilt,    kPortPhotoQuality,   kPortPhotoRange,
-                                                       kPortPhotoResetCamera, kPortPhotoReset};
+                                                       kPortPhotoSpeed,   kPortPhotoResetCamera, kPortPhotoReset};
             drawString(rdram, ctx, kLeft, kTop, port(kPortPhotoOptions), Align::Left, kTitle);
             for (int row = 0; row < RowCount; ++row)
             {

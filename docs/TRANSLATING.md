@@ -132,6 +132,7 @@ delete_label = * Apagar
 | `photo_tilt` | Tilt |
 | `photo_quality` | Quality |
 | `photo_range` | Camera Range |
+| `photo_speed` | Camera Speed |
 | `photo_reset_camera` | Reset Camera |
 | `photo_reset` | Reset Defaults |
 | `photo_filter_none` | None |

@@ -5063,3 +5063,16 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   font has no stick glyphs, so `withPrompts` now writes out LS and RS where the font drawing the text lacks the glyph.
 - **Test Your Might's pucks** are the user's own pictures: in `assets/prompts/might` (both looks), so a release has
   them in `Packs/prompts/might`; `[mksm-prompts] Test Your Might: 4 icon cells` in Classic and HD (2 without them).
+- **Photo Mode's limits, speed, wrapping, stick icons** (the user, same evening): the limited ranges keep the camera
+  as Super Smash Bros.' photo mode does, near the game's own camera, in its frame (its heading on the ground, its
+  side, the height; y grows downward): ahead and aside 400, 800 or 1600 units, back and down only 150 (the room's
+  cameras sit near its walls; the floor), up half the range, the view within 45 degrees aside and 30 up or down;
+  Normal is the default again, Unlimited stays. Checked (original textures, every direction pushed past its bound,
+  342 trace samples): ahead -150..800, aside 800, up 400, heading +-512, pitch +-341; no void in the pictures at the
+  bounds. Camera Speed (25..300 %, the panel's row under Camera Range) scales the moving, turning and zooming (at 25 %
+  the heading moved 35 a 10-frame sample, 140 at 100 %); every panel value wraps. The footer's sticks: the normal
+  font's map gives `]` and `` ` `` glyph 0, its "A"; they now take the glyphs of I with diaeresis (in no text of the
+  five languages, case-folded, from `MKSM_TEXT_EXPORT`) and U with circumflex (once: the French "Kasse-kroute"), drawn
+  as I and U from then on, and the icons are painted on them as on the others (`normal font: 10 icon cells`; the
+  degree sign, tried first, has a small cell and its icon came out tiny; `[` and the degree sign are used in the
+  texts).
