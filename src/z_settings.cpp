@@ -148,7 +148,8 @@ namespace mksm_settings
         {
             if (const char *named = std::getenv("PS2X_HD_TEXTURES"); named && *named)
                 return;
-            if (const char *textures = std::getenv("MKSM_TEXTURES"); textures && std::strcmp(textures, "classic") == 0)
+            // Classic is the default (the user, 2026-12-19): only hd, set in settings.ini or the environment, opens it
+            if (const char *textures = std::getenv("MKSM_TEXTURES"); !textures || std::strcmp(textures, "hd") != 0)
             {
                 std::fprintf(stderr, "[mksm] settings: textures Classic, the HD pack is not opened\n");
                 return;

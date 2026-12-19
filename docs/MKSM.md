@@ -5001,3 +5001,17 @@ Wu Shi at 56-60 and Forest Map 9 at 49-54, the i3 2010 at 36-48 and 31-40 (the r
 - **Remapping.** The Controls page's boxes change keys only, and only while Input devices reads the keyboard; with
   Controllers the table is greyed with a note. The game still reads any gamepad bindings settings.ini holds.
 - **The HD pack's download** is greyed, "comes at a later date" (the user: the pack comes later).
+
+### 2026-12-19 (night): v0.2.0 freezes at boot without the HD pack; release back to a draft
+
+The player's v0.2.0 install, without `Packs/replacements`, froze before the first movie. Reproduced with the
+release's `bin` in `D:/Projects/Recomps/releases/v0.2.0/test-nopack` (no pack, default settings): the displayed frames stop at 99,
+the log stops after the third Faster Loads burst (`[ps2x-turbo] ... 133 fast so far, 3 turbos`), no `mpeg2video` line
+(the movie never starts). The same folder with `MKSM_SKIP_MOVIES=1` runs at 60; with the pack linked in, the movies
+play (turbo off after 67 fast vertical blanks: loading the HD pictures slows the boot); with `PS2X_LOAD_TURBO=0` and no
+pack the frames go on for 30 s (one run, no movie decoder line either). So likely a race between Faster Loads and the
+movie start (Sofdec), hidden by the pack's loading; the release smoke run had the pack and skipped the movies. Not
+fixed: v0.2.0 is a draft again (v0.1.1 the public latest) until it is; to check with several runs each way.
+
+The textures setting now defaults to Classic (`display.textures`, the user): the game opens a pack only with `hd`, and
+the launcher's Textures row shows only while a pack is installed.

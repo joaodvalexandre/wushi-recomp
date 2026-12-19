@@ -28,7 +28,7 @@ namespace mksm_settings
         {"display.anisotropy", "PS2X_NATIVE_ANISOTROPY", "1", "1 (off), 2, 4, 8 or 16: anisotropic filtering of the native renderer's textures (sharper at a slant, the HD textures most)"},
         {"display.screen_resolution", "PS2X_NATIVE_RESOLUTION", "native", "native (the monitor's) or <width>x<height>: the resolution the native renderer draws the 4:3 picture at (1x; 2x twice it), in a window too"},
         {"display.resolution", "PS2X_GS_RESOLUTION", "1", "1 or 2: the picture's resolution; paraLLEl-GS: the PS2's (1) or twice as wide and sharp, still woven from the two fields (2, super-sampling 4 or more is used); native: the screen's native resolution (1, the 4:3 picture as it fills the monitor, in a window too) or twice it, scaled down (2)"},
-        {"display.textures", "MKSM_TEXTURES", "hd", "hd or classic: the HD textures of a pack in Packs/replacements when one is there (classic: the game's own)"},
+        {"display.textures", "MKSM_TEXTURES", "classic", "classic or hd: the game's own textures (classic, the default) or those of a pack in Packs/replacements when one is there (hd)"},
         {"display.framerate", "MKSM_FRAMERATE", "60", "60 (one window frame per game frame), 120, 240, monitor (the monitor's refresh rate) or uncapped (as many as the PC draws, without vertical sync: a measure of the renderer); the game runs at 60 either way"},
         {"display.monitor", "MKSM_MONITOR", "0", "the monitor the window opens on: 1 the primary, 2 and up the others from left to right; 0 lets Windows choose"},
         {"game.language", "MKSM_LANGUAGE", "en", "en, fr, it, de, es, or the name of a text pack in Packs/lang (docs/TRANSLATING.md)"},

@@ -2014,14 +2014,16 @@ namespace
         const bool packInstalled =
             std::filesystem::is_directory(replacements, error) && !std::filesystem::is_empty(replacements, error);
         if (packInstalled)
+        {
             ImGui::TextUnformatted("A texture pack is installed (Packs\\replacements).");
-        else
-            ImGui::TextUnformatted("No texture pack installed.");
-        // set here only: with Classic the game does not open the pack at all (no loading, no memory, no matching)
-        choiceRow("Textures", "display.textures", {{"hd", "HD (the texture pack)"}, {"classic", "Classic (the game's own)"}},
-                  classicOn() ? "Classic mode is on: the game's own textures."
-                              : "Takes effect when the game starts. Classic leaves the pack unused, so it costs nothing.",
-                  packInstalled && !classicOn());
+            // set here only: with Classic the game does not open the pack at all (no loading, no memory, no matching)
+            choiceRow("Textures", "display.textures", {{"hd", "HD (the texture pack)"}, {"classic", "Classic (the game's own)"}},
+                      classicOn() ? "Classic mode is on: the game's own textures."
+                                  : "Takes effect when the game starts. Classic leaves the pack unused, so it costs nothing.",
+                      !classicOn());
+        }
+        else // no pack: the game draws its own textures, nothing to choose (the user, 2026-12-19)
+            ImGui::TextUnformatted("No texture pack installed: the game's own textures.");
         note("The HD texture pack comes at a later date: its download opens with a later version.");
         ImGui::BeginDisabled(true); // held back for now (the user, 2026-12-19)
         downloadControls(g_hd, "Download the HD pack");
