@@ -36,4 +36,24 @@ namespace support
 
     // The page where a player opens an issue.
     inline constexpr const char *kIssueUrl = launcher::kProfile.issueUrl;
+
+    // A problem as the launcher's Report form asks it: nothing is sent by the launcher, the form fills GitHub's page
+    // for a new issue in the browser and the player sends it there with a GitHub account.
+    struct Issue
+    {
+        std::string kind;  // "Crash or freeze", "Graphics", ...
+        std::string title; // the player's words
+        std::string what;  // what happened
+        std::string steps; // how to make it happen again (may be empty)
+    };
+
+    // The issue's text (Markdown): the kind, the player's words, and the support report when given.
+    std::string issueBody(const Issue &issue, const std::string &report);
+
+    // Percent-encoding for a URL's query (RFC 3986's unreserved characters kept).
+    std::string urlEncode(const std::string &text);
+
+    // GitHub's new-issue page filled in (title and body). When the link would be longer than `limit` the report is left
+    // out of it and reportInLink is false: the launcher then puts the report in the clipboard, to paste.
+    std::string issueLink(const Issue &issue, const std::string &report, size_t limit, bool &reportInLink);
 }

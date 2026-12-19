@@ -116,7 +116,12 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    when it closes); a second start brings that game's window to the front and ends (`src/z_single_instance.cpp`;
    `MKSM_SINGLE_INSTANCE=0` lets two run).
    A crash writes `logs\crash.txt` and `logs\crash.dmp` (`src/z_crash.cpp`, `MKSM_CRASH_LOG=0` off); the launcher then
-   offers a redacted support report in `reports\` (`launcher/src/support_report.cpp`, `redact.h`; nothing is sent).
+   offers a redacted support report in `reports\` (`launcher/src/support_report.cpp`, `redact.h`; nothing is sent);
+   its Report form (Game files page, and the crash prompt) asks the kind, a title, what happened and how to make it
+   happen again, then opens GitHub's new-issue page filled in with them and the support report (`support::issueLink`;
+   too long for a link, the report goes to the clipboard to paste); the player sends it with a GitHub account, the
+   launcher holds no key. The HD pack's download is held back for now ("comes at a later date", the button greyed;
+   the user, 2026-12-19), as the subtitles'.
    Faster loads (`game.load_turbo`, on by default, the launcher's "Faster Loads" row only, off in Classic mode;
    `PS2X_LOAD_TURBO=0|1|<speed>`): while the picture stands still the vertical blanks come up to 16 times
    sooner, so a room loads in 2.5-4 s instead of 4-6 s (`[ps2x-turbo]` lines).
@@ -266,7 +271,9 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    Esc is the game's own, not bindable: it opens the pause menu in play and is Back in menus
    (`PS2X_PAD_ESCAPE`, `PS2X_PAD_MENU_ESCAPE`, set to select and triangle by `z_settings.cpp`); it no longer closes
    the window (Quit Game, the window's close button or Alt+F4 do). A
-   gamepad works together with the keyboard. Every action is remappable (`ps2_pad_bindings.h`): the
+   gamepad works together with the keyboard. Every action is remappable (`ps2_pad_bindings.h`; the launcher remaps the
+   keyboard's keys only, and only while Input devices reads the keyboard: with Controllers its table is greyed, the
+   gamepad's column is shown fixed; the user, 2026-12-19): the
    settings `controls.<action>` (`controls.jump = X SPACE PAD_SOUTH`, key and gamepad button names; each sets the
    pad button's `PS2X_PAD_<BUTTON>` or the stick direction's `PS2X_PAD_LSTICK_UP` .. `RSTICK_RIGHT`, the actions in `launcher/src/control_actions.h`), edited on the launcher's Controls
    page; the menus have their own (`controls.menu_accept`, `menu_back`, ...: `PS2X_PAD_MENU_<BUTTON>`),

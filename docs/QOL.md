@@ -462,6 +462,17 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
       with Discord open sent every state.
     - [ ] the Rich Presence assets: `logo` and, for the small images (`kDiscordSmallImages`), `story`, `koop`,
       `versus`, `survival`.
+- [x] ~~**A report form in the launcher**~~ (the user, 2026-12-19) - done (2026-12-19): players report a problem
+  straight to GitHub's issues: the form (Game files page, and the crash prompt) asks the kind (crash or freeze,
+  graphics, sound, controls, saved games, launcher, something else), a title, what happened and how to make it happen
+  again, and opens GitHub's new-issue page filled in with them and the redacted support report (in the clipboard when
+  too long for a link). Nothing is sent by the launcher and it holds no key: the player sends the issue with a GitHub
+  account (a key in the launcher could be read out of it and used by anyone). Tested by `launcher_tests`.
+- [x] ~~**Remapping for the keyboard only**~~ (the user, 2026-12-19) - done (2026-12-19): with Input devices on
+  Controllers the Controls page's table is greyed ("nothing to remap"), with the keyboard read only the keys are
+  remapped; the gamepad's column is shown, fixed.
+- [x] ~~**The mods' downloads held back**~~ (the user, 2026-12-19) - done (2026-12-19): the HD pack comes at a later
+  date: its download button is greyed with that note, as the subtitles' (a pack put in `Packs` by hand still works).
 - [x] ~~**Versus on Discord: fatalities only**~~ (the user, 2026-12-18) - done (2026-12-18). Versus has fatalities
   and no brutalities: the `versus_brutality` lines are gone (`config/discord_lines.json`, `src/presence_state.h`, the
   build's list, `presenceWatch`), a finisher in Versus takes a `versus_fatality` line.

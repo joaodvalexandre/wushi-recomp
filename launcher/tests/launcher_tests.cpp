@@ -943,6 +943,19 @@ namespace
         support::dismissCrash(paths);
         CHECK(support::crashLog(paths).empty() && std::filesystem::exists(root / "logs" / "crash-seen.txt"));
         CHECK(support::reportText(paths, settings, machine, "", "x").find("ps2EntryRunner.exe+0x1234") != std::string::npos);
+
+        // the Report form's issue: the player's words and the report in GitHub's new-issue link
+        CHECK(support::urlEncode("a b&c=d/\xC3\xA9~") == "a%20b%26c%3Dd%2F%C3%A9~");
+        const support::Issue issue{"Graphics", "Black room", "The room stayed black.", ""};
+        const std::string body = support::issueBody(issue, "report line");
+        CHECK(body.find("**Kind:** Graphics") != std::string::npos && body.find("The room stayed black.") != std::string::npos &&
+              body.find("```\nreport line\n```") != std::string::npos && body.find("How to make it happen again") == std::string::npos);
+        bool inLink = false;
+        const std::string link = support::issueLink(issue, "report line", 8000, inLink);
+        CHECK(inLink && link.rfind(std::string(support::kIssueUrl) + "?title=%5BGraphics%5D%20Black%20room&body=", 0) == 0);
+        const std::string longLink = support::issueLink(issue, std::string(9000, 'x'), 8000, inLink);
+        CHECK(!inLink && longLink.size() < 8000 && longLink.find("clipboard") != std::string::npos);
+        CHECK(support::issueLink(issue, "", 8000, inLink).find("Support%20report") == std::string::npos && !inLink);
     }
 }
 

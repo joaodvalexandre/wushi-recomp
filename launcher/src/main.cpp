@@ -483,7 +483,7 @@ namespace
         }
         // shown, not usable yet (the user, 2026-12-18): the game does not read the setting for now
         choiceRow("Subtitles", "game.subtitles", subtitles,
-                  "The spoken lines written at the bottom of the picture. Coming in a later version.", false);
+                  "The spoken lines written at the bottom of the picture. Coming at a later date.", false);
         onOffRow("Scorpion Unfiltered", "game.scorpion_unfiltered",
                  classicOn() ? kClassicHelp : "Scorpion's two rare explicit combat lines are heard most of the time.", !classicOn());
         onOffRow("Immortal Difficulty", "game.difficulties",
@@ -722,6 +722,9 @@ namespace
         return uses;
     }
 
+    // whether the game reads the keyboard (Input devices: Keyboard and mouse, or both): only then can keys be remapped
+    bool keyboardRead() { return g_app.settings.get("controls.input_devices") != "controllers"; }
+
     // group: 0 the gameplay controls, 1 the menu controls, 2 player 2's own keys (two slots, no gamepad)
     void controlRows(int group, ControlUses &uses)
     {
@@ -762,6 +765,10 @@ namespace
             {
                 ImGui::SameLine(column + float(slot) * (slotWidth + 8.0f));
                 ImGui::PushID(slot);
+                // only the keyboard is remapped, and only while the game reads it (the user, 2026-12-19): the
+                // gamepad's buttons are shown, fixed
+                const bool fixed = slot == 2 || !keyboardRead();
+                ImGui::BeginDisabled(fixed);
                 const bool waiting = g_controls.capturing == i && g_controls.slot == slot;
                 std::string text = waiting ? (slot < 2 ? "press a key..." : "press a button...") : slotName(b, slot);
                 if (!waiting && slot == 2 && b.pads.empty() && action.kind == control_actions::Stick)
@@ -788,6 +795,7 @@ namespace
                 }
                 if (isShared && ImGui::IsItemHovered())
                     ImGui::SetTooltip("Also does another action");
+                ImGui::EndDisabled();
                 ImGui::PopID();
             }
             ImGui::EndDisabled();
@@ -803,9 +811,10 @@ namespace
     void controlsPage()
     {
         heading("Gameplay controls");
-        note("Click a box, then press the key or the gamepad button for it (8 seconds; right-click a box to clear it). "
-             "Gamepad buttons go by their place on the pad. Esc is kept by the game: the pause menu in play, Back in the "
-             "menus; it cancels a box here. The game reads the new controls when it starts.");
+        note("The keyboard's keys can be remapped: click a box, then press the key for it (8 seconds; right-click a box "
+             "to clear it). The gamepad's buttons are shown as they are, by their place on the pad. Esc is kept by the "
+             "game: the pause menu in play, Back in the menus; it cancels a box here. The game reads the new controls "
+             "when it starts.");
         ImGui::Spacing();
         choiceRow("Input devices", "controls.input_devices",
                   {{"controllers", "Controllers"}, {"keyboard", "Keyboard and mouse"},
@@ -813,6 +822,13 @@ namespace
                   "What the game reads. Controllers: the keyboard and the mouse do nothing in the game (Esc too). "
                   "Keyboard and mouse: controllers do nothing.");
         ImGui::Spacing();
+        if (!keyboardRead())
+        {
+            g_controls.capturing = -1;
+            ImGui::TextColored(kGold, "Input devices is set to Controllers: there is nothing to remap. Choose Keyboard "
+                                      "and mouse (or both) to remap the keys.");
+            ImGui::Spacing();
+        }
         pollCapture();
         ControlUses uses = controlUses();
         if (ImGui::BeginTabBar("players"))
@@ -992,6 +1008,109 @@ namespace
             setStatus(error);
     }
 
+    // The Report form (the user, 2026-12-19): a few questions whose answers fill GitHub's page for a new issue in the
+    // browser, with the support report; the player sends it there with a GitHub account (the launcher holds no key)
+    struct ReportForm
+    {
+        bool open = false; // asked to open this frame
+        int kind = 0;
+        char title[120] = {};
+        char what[2000] = {};
+        char steps[2000] = {};
+        bool addReport = true;
+        bool crash = false; // opened from the crash prompt: the crash log is moved aside once it is sent or cancelled
+    } g_report;
+    const char *const kReportKinds[] = {"Crash or freeze", "Graphics", "Sound", "Controls", "Saved games",
+                                        "Launcher", "Something else"};
+
+    void openReport(int kind)
+    {
+        g_report = ReportForm{};
+        g_report.kind = kind;
+        g_report.open = true;
+    }
+
+    void sendReport()
+    {
+        support::Issue issue{kReportKinds[g_report.kind], g_report.title, g_report.what, g_report.steps};
+        std::string report;
+        if (g_report.addReport)
+        {
+            std::filesystem::path file;
+            std::string error;
+            if (support::write(g_app.paths, g_app.settings, file, error))
+            {
+                std::ifstream in(file, std::ios::binary);
+                report.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            }
+        }
+        bool reportInLink = false;
+        // GitHub takes a link of about 8,000 characters
+        const std::string link = support::issueLink(issue, report, 7500, reportInLink);
+        if (!report.empty() && !reportInLink)
+        {
+            SetClipboardText(report.c_str());
+            setStatus("GitHub's page is open: the support report is in the clipboard, paste it into the issue (Ctrl+V).");
+        }
+        else
+            setStatus("GitHub's page is open, filled in: check it and press Submit new issue.");
+        OpenURL(link.c_str());
+    }
+
+    void closeReport()
+    {
+        if (g_report.crash)
+            support::dismissCrash(g_app.paths);
+        g_report.crash = false;
+        ImGui::CloseCurrentPopup();
+    }
+
+    void reportForm()
+    {
+        if (g_report.open)
+        {
+            ImGui::OpenPopup("Report a problem");
+            g_report.open = false;
+        }
+        ImGui::SetNextWindowSize(ImVec2(620.0f, 0.0f));
+        if (!ImGui::BeginPopupModal("Report a problem", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            return;
+        ImGui::PushTextWrapPos(600.0f);
+        ImGui::TextDisabled("Your answers fill GitHub's page for a new issue in your browser; you check it and send it "
+                            "there with your GitHub account. Nothing is sent by the launcher.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        ImGui::SetNextItemWidth(260.0f);
+        ImGui::Combo("Kind", &g_report.kind, kReportKinds, IM_ARRAYSIZE(kReportKinds));
+        ImGui::SetNextItemWidth(500.0f);
+        ImGui::InputTextWithHint("Title", "In a few words", g_report.title, sizeof(g_report.title));
+        ImGui::TextUnformatted("What happened?");
+        ImGui::InputTextMultiline("##what", g_report.what, sizeof(g_report.what), ImVec2(600.0f, 110.0f));
+        ImGui::TextUnformatted("How can it be made to happen again? (where in the game, what you pressed)");
+        ImGui::InputTextMultiline("##steps", g_report.steps, sizeof(g_report.steps), ImVec2(600.0f, 80.0f));
+        ImGui::Checkbox("Add the support report (versions, settings, the last crash and the game's output; "
+                        "folders and names taken out)", &g_report.addReport);
+        ImGui::Spacing();
+        const bool ready = g_report.title[0] != '\0' && g_report.what[0] != '\0';
+        ImGui::BeginDisabled(!ready);
+        if (ImGui::Button("Open on GitHub", ImVec2(180.0f, 0.0f)))
+        {
+            sendReport();
+            closeReport();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f)))
+            closeReport();
+        if (!ready)
+        {
+            ImGui::SameLine(0.0f, 16.0f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("A title and what happened, first.");
+        }
+        ImGui::EndPopup();
+    }
+
     void gameFilesPage()
     {
         heading("Game files");
@@ -1063,14 +1182,15 @@ namespace
         }
         ImGui::Spacing();
         heading("Support");
-        note("A support report gathers what helps to find a problem: the versions, the display and control settings, "
-             "the last crash and the game's output, with your folders, user name and computer name taken out. It is "
-             "saved in the reports folder; nothing is sent. Attach it to an issue on GitHub.");
+        note("Report a problem asks a few questions and opens GitHub's page for a new issue, filled in with your answers "
+             "and a support report: the versions, the display and control settings, the last crash and the game's "
+             "output, with your folders, user name and computer name taken out. You send it there with a GitHub "
+             "account; the launcher sends nothing.");
+        if (ImGui::Button("Report a problem"))
+            openReport(0);
+        ImGui::SameLine();
         if (ImGui::Button("Make a support report"))
             makeSupportReport();
-        ImGui::SameLine();
-        if (ImGui::Button("Report a problem on GitHub"))
-            OpenURL(support::kIssueUrl);
     }
 
     struct SavesView
@@ -1902,9 +2022,10 @@ namespace
                   classicOn() ? "Classic mode is on: the game's own textures."
                               : "Takes effect when the game starts. Classic leaves the pack unused, so it costs nothing.",
                   packInstalled && !classicOn());
-        note("An HD texture pack for testing purposes only. It downloads from the port's copy "
-             "on GitHub (about 2.5 GB, and as much again while it unpacks) into Packs\\replacements.");
+        note("The HD texture pack comes at a later date: its download opens with a later version.");
+        ImGui::BeginDisabled(true); // held back for now (the user, 2026-12-19)
         downloadControls(g_hd, "Download the HD pack");
+        ImGui::EndDisabled();
         hdCacheControls();
 
         ImGui::Spacing();
@@ -1918,7 +2039,7 @@ namespace
                 list += (list.empty() ? "" : ", ") + pack;
             ImGui::Text("Subtitle packs installed (Packs\\subtitles): %s.", list.c_str());
         }
-        note("The spoken lines written out, for the Subtitles row on the Game page. Coming in a later version.");
+        note("The spoken lines written out, for the Subtitles row on the Game page. Coming at a later date.");
         ImGui::BeginDisabled(true); // not usable yet, as the Subtitles row
         downloadControls(g_subtitles, "Download the subtitles");
         ImGui::EndDisabled();
@@ -2660,7 +2781,7 @@ namespace
 
         // the game crashed (logs\crash.txt, written by the game): asked once
         static double crashChecked = -100.0;
-        if (GetTime() - crashChecked > 2.0 && !ImGui::IsPopupOpen("The game stopped"))
+        if (GetTime() - crashChecked > 2.0 && !ImGui::IsPopupOpen("The game stopped") && !g_report.crash)
         {
             crashChecked = GetTime();
             if (!support::crashLog(g_app.paths).empty() && !launcher::gameRunning())
@@ -2669,14 +2790,13 @@ namespace
         if (ImGui::BeginPopupModal("The game stopped", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         {
             ImGui::TextUnformatted("The game stopped with an error last time it ran.");
-            ImGui::TextUnformatted("A support report (your folders and names taken out) helps to find why;");
-            ImGui::TextUnformatted("attach it to an issue on GitHub. Nothing is sent by the launcher.");
+            ImGui::TextUnformatted("A report on GitHub, with a support report (your folders and names taken out),");
+            ImGui::TextUnformatted("helps to find why. Nothing is sent by the launcher.");
             ImGui::Spacing();
-            if (ImGui::Button("Make a support report", ImVec2(220.0f, 0.0f)))
+            if (ImGui::Button("Report the problem", ImVec2(220.0f, 0.0f)))
             {
-                makeSupportReport();
-                OpenURL(support::kIssueUrl);
-                support::dismissCrash(g_app.paths);
+                openReport(0);
+                g_report.crash = true; // its report holds the crash: moved aside once the form closes
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
@@ -2687,6 +2807,7 @@ namespace
             }
             ImGui::EndPopup();
         }
+        reportForm();
 
         // a disc image placed in the games folder while the game is not installed: asked once per image
         static double scanned = -100.0;

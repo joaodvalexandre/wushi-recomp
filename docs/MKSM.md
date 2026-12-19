@@ -4987,4 +4987,17 @@ Wu Shi at 56-60 and Forest Map 9 at 49-54, the i3 2010 at 36-48 and 31-40 (the r
   while it lasts, no longer adds half a second, and reads the file again within a second when it is saved. Run
   (tutorial_band, shots every 0.5 s): the opening narration in two one-line pieces, about 2 s and 3.5 s, then Raiden's
   lines in play with his name. The launcher's Mods page has "Download the subtitles" (`subtitles*.zip` of the
-  `mksm-mods` release, unpacked into `Packs\subtitles`).
+  `mksm-mods` release, unpacked into `Packs\subtitles`). Then set aside (the user): the launcher shows the row and
+  the download greyed, "Coming at a later date", and the game reads the setting only with `MKSM_SUBTITLES_TEST=1`.
+
+## 2026-12-19 (Windows): the launcher's Report form, keyboard-only remapping, the HD download held back
+
+- **Report a problem.** The launcher's form (Game files page, and the crash prompt in place of its old button)
+  fills GitHub's new-issue page: the title `[<kind>] <title>`, a body with the kind, what happened, how to make it
+  happen again and the support report in a code block (`support::issueBody`, `issueLink`, URL-encoded; over 7,500
+  characters the report goes to the clipboard and the body says to paste it). No key in the launcher: the player
+  sends the issue from the browser with a GitHub account. From the crash prompt the crash log is moved aside only
+  when the form closes, so the report holds it. `launcher_tests`: 554 checks.
+- **Remapping.** The Controls page's boxes change keys only, and only while Input devices reads the keyboard; with
+  Controllers the table is greyed with a note. The game still reads any gamepad bindings settings.ini holds.
+- **The HD pack's download** is greyed, "comes at a later date" (the user: the pack comes later).

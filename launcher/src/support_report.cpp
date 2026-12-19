@@ -145,6 +145,53 @@ namespace support
         return redact::text(text, rules);
     }
 
+    std::string issueBody(const Issue &issue, const std::string &report)
+    {
+        std::string body = "**Kind:** " + issue.kind + "\n\n### What happened\n\n" + issue.what + "\n";
+        if (!issue.steps.empty())
+            body += "\n### How to make it happen again\n\n" + issue.steps + "\n";
+        if (!report.empty())
+            body += "\n### Support report\n\n```\n" + report + (report.back() == '\n' ? "" : "\n") + "```\n";
+        body += "\n_Written with the launcher's Report form (" + std::string(launcher::kVersion) +
+                "); folders, user and computer names are taken out of the report._\n";
+        return body;
+    }
+
+    std::string urlEncode(const std::string &text)
+    {
+        static const char *const kHex = "0123456789ABCDEF";
+        std::string out;
+        for (const unsigned char c : text)
+        {
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                c == '.' || c == '~')
+                out += static_cast<char>(c);
+            else
+            {
+                out += '%';
+                out += kHex[c >> 4];
+                out += kHex[c & 15];
+            }
+        }
+        return out;
+    }
+
+    std::string issueLink(const Issue &issue, const std::string &report, size_t limit, bool &reportInLink)
+    {
+        const std::string title = urlEncode("[" + issue.kind + "] " + issue.title);
+        const auto link = [&](const std::string &body) {
+            return std::string(kIssueUrl) + "?title=" + title + "&body=" + urlEncode(body);
+        };
+        reportInLink = !report.empty();
+        std::string url = link(issueBody(issue, report));
+        if (url.size() > limit && !report.empty())
+        {
+            reportInLink = false;
+            url = link(issueBody(issue, "(The support report is in your clipboard: paste it here, in place of this line.)"));
+        }
+        return url;
+    }
+
     bool write(const launcher::Paths &paths, const launcher::Settings &settings, std::filesystem::path &out, std::string &error)
     {
         std::string system = "unknown";
