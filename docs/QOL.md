@@ -333,7 +333,7 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   (character, area, progress) at the picture's right edge, larger and outlined; Cross asks "Continue last saved
   game?" in the main menu's No/Yes box (Yes chosen), with the character, area, progress, difficulty (Immortal too)
   and experience under the title.
-- [ ] **Fix Photo Mode** (the user, 2026-12-19) - next session's first item. The user found it in need of fixes
+- [x] ~~**Fix Photo Mode**~~ (the user, 2026-12-19) - done 2026-12-19 (66f8745, f2dd389, 9540fd2; the user: "looks good"). The user found it in need of fixes
   after v0.2.0's preparation; what is wrong is to be described by the user (or seen in a run: the pause menu's
   Photo Mode row, the free camera, the panel, the filters, the saved PNG). The user's report: the camera turned
   past a point flipped (the heading overflowed the game's sine range) and moved against the stick, the right stick's
