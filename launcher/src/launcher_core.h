@@ -14,7 +14,7 @@
 namespace launcher
 {
     constexpr const char *kGameElf = kProfile.gameElf; // the PAL disc's executable (docs/MKSM.md)
-    constexpr const char *kVersion = "0.1.1";
+    constexpr const char *kVersion = "0.2.0";
 
     struct Paths
     {

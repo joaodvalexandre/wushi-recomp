@@ -333,6 +333,9 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   (character, area, progress) at the picture's right edge, larger and outlined; Cross asks "Continue last saved
   game?" in the main menu's No/Yes box (Yes chosen), with the character, area, progress, difficulty (Immortal too)
   and experience under the title.
+- [ ] **Fix Photo Mode** (the user, 2026-12-19) - next session's first item. The user found it in need of fixes
+  after v0.2.0's preparation; what is wrong is to be described by the user (or seen in a run: the pause menu's
+  Photo Mode row, the free camera, the panel, the filters, the saved PNG).
 - [x] ~~**Photo Mode**~~ in the campaign and Survival, solo and Ko-op (not in Versus or Fatality scenes) - new. From the
   Select pause menu: left stick moves, right stick turns, triggers zoom, two buttons raise and lower; accept takes a
   photo, one button hides the controls, back returns to the pause menu; an options page (filter, intensity,

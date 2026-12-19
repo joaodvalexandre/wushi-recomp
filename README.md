@@ -44,6 +44,10 @@ run it; it installs the game from your own PAL disc image and keeps itself up to
 | **You need** | Your own copy of the game (no game files are in this repository) |
 | **Research log** | [docs/MKSM.md](docs/MKSM.md) |
 
+**v0.2.0 (2026-12-19)** adds Survival Mode, an Immortal difficulty, Photo Mode, an Enhanced Camera, button prompts for
+every controller, the disc's dubbed voices in five languages, Discord Rich Presence, faster loads and problem reports
+from the launcher ([release notes](https://github.com/joaodvalexandre/wushi-recomp/releases/latest)).
+
 **Status (2026-12-09): the game is playable.** Every room of the game's debug Map Select has been through a pass and
 holds 60 fps outside the 2-4 s room loads, the in-game cutscenes and the movies play, and the sound is clean by ear
 (the sound unit mixes at 48 kHz on a thread of its own). What it took, in short: the game's VU1 and VU0 microcode runs
