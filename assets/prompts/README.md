@@ -24,3 +24,9 @@ in `Packs/prompts`.
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): `controller_xboxseries`, `controller_playstation5`,
 `controller_switch_pro`, `keyboard` and `controller_disconnected`, rendered from their SVGs at 256 pixels (`<name>.png`,
 with the HD pack) and on a 32-pixel grid (`<name>_retro.png`, with the game's own textures).
+
+## Test Your Might pucks
+
+`might/` holds the blank pucks of Test Your Might (`round_*` for a gamepad, `key_*` for the keyboard, pressed and up),
+the button's symbol painted on their top face by the game. They are the project author's own pictures, free to use
+with the project, in two looks: smooth (`<name>.png`, with the HD pack) and `_retro` (with the game's own textures).

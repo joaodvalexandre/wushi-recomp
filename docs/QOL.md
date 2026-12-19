@@ -335,7 +335,11 @@ load waits are the next step (`docs/MKSM.md`, 2026-12-15).
   and experience under the title.
 - [ ] **Fix Photo Mode** (the user, 2026-12-19) - next session's first item. The user found it in need of fixes
   after v0.2.0's preparation; what is wrong is to be described by the user (or seen in a run: the pause menu's
-  Photo Mode row, the free camera, the panel, the filters, the saved PNG).
+  Photo Mode row, the free camera, the panel, the filters, the saved PNG). The user's report: the camera turned
+  past a point flipped (the heading overflowed the game's sine range) and moved against the stick, the right stick's
+  up looked down; wanted: a first-person camera, a range without the bound around the player (Unlimited, the default
+  for now), the limited ranges keeping the view to a cone around the game's camera. Next: limits as Super Smash
+  Bros.' photo mode has them, so the void outside the room never shows.
 - [x] ~~**Photo Mode**~~ in the campaign and Survival, solo and Ko-op (not in Versus or Fatality scenes) - new. From the
   Select pause menu: left stick moves, right stick turns, triggers zoom, two buttons raise and lower; accept takes a
   photo, one button hides the controls, back returns to the pause menu; an options page (filter, intensity,

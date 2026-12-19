@@ -5036,3 +5036,30 @@ The renderer follows the mode (the user): native in normal play, paraLLEl-GS in 
 (`applyRenderer`). With the game's own textures the port's icons take the texture's own size (`texelSized` overlay
 sets, toolkit d49a626), the controller pictures excepted at full detail (`fullDetail`, 740e6cf); screenshots of the
 controller box and the menus' prompts in both texture modes.
+
+### 2026-12-19 (late): the black screen after the opening cutscene's skip is the wide overwrite
+
+The user's v0.2.0 game showed a black screen once after skipping the new game's opening cutscene (the next start
+played on). Their log: `[guest-branch:missing-target] kind=DirectJump op=EE scheduler ... target=0x1fca1ec` (a thread
+resumed at a heap address), the picture standing still after. Ten new games from the release files (the user's display
+settings: window aspect, nearest, the monitor's rate, 16x anisotropy), the cutscene skipped with Start at 48 to 58 s:
+nine played on; the one at 58 s froze with `source=0x4159ac target=0x1220280`, the CRI file system's callback slot
+`0x75C0D8` overwritten, as on 2026-12-13 and 2026-12-18 (above). The room trace read map `0x1220280` at 41.7 s, during
+the load of Wu Shi Map 01, before the skip: the same value written over a wide range while the room loads; the skip is
+likely not the cause. About one new game in ten: a way to catch the writer with `MKSM_MEM_GUARD=1` (script
+`skip_runs.sh` in the session's scratchpad: the `new_game` route and `<t>:start`). Left for later (the user: not now).
+
+### 2026-12-19 (late): Photo Mode's camera; Test Your Might's pucks in the package
+
+- **Photo Mode** (the user's report: past some turn the camera moved against the stick, the right stick's up looked
+  down): the heading `0x6CBDE4` was added to without end, and the game's sine is good only near half a turn either way;
+  it is now kept in (-2048, 2048]. The right stick's up looks up, the left stick moves along the view (up and down
+  with it, a first-person camera). Camera Range has Unlimited (the default for now, the user: not locked): no bound on
+  the eye, the view turns all around; Short, Normal and Long also keep the view within 70 degrees aside and 35 up or
+  down of the game's camera. Checked with `MKSM_TRACE_PHOTO=1` (`[mksm-photo] eye ... angles ... forward`, every 10
+  frames while a stick moves) in Wu Shi Map 06 (HD): 18 s of turning (over ten turns) with forward pushes, each move
+  along the view (dot 1.00 in all 56 samples), the heading wrapped; Normal: the heading held at +-796 (70 degrees),
+  the pitch at +-398 (35). The footer's stick characters drew the normal font's first letter ("A Move A Look"): the
+  font has no stick glyphs, so `withPrompts` now writes out LS and RS where the font drawing the text lacks the glyph.
+- **Test Your Might's pucks** are the user's own pictures: in `assets/prompts/might` (both looks), so a release has
+  them in `Packs/prompts/might`; `[mksm-prompts] Test Your Might: 4 icon cells` in Classic and HD (2 without them).

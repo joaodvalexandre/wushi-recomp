@@ -603,6 +603,7 @@ namespace
         {"photo_range_short", "Short"},
         {"photo_range_normal", "Normal"},
         {"photo_range_long", "Long"},
+        {"photo_range_unlimited", "Unlimited"},
     };
     constexpr uint32_t kTextFooterSelectId = 1480u;
     constexpr uint32_t kPortKey = 0xFFFFFFFFu; // the key of the appended strings (the disc's keys are hashes)
@@ -679,6 +680,7 @@ namespace
         kPortPhotoRangeShort,
         kPortPhotoRangeNormal,
         kPortPhotoRangeLong,
+        kPortPhotoRangeUnlimited,
         kPortTextCount
     };
     static_assert(kPortTextCount == std::size(kPortStrings), "one id per port string");
@@ -8432,20 +8434,25 @@ namespace
 
     // the game's text with the button characters as the prompts show them: the glyph where the font has a picture
     // of the button (painted with the controller's icons, or the game's own), the name written out where there is
-    // none (a stick on the keyboard)
-    std::string withPrompts(const std::string &text)
+    // none (a stick on the keyboard, or a character the font drawing it lacks: fontMap, its character map, 0 not
+    // checked; the normal font has no stick glyphs and drew its first letter, "A", for them)
+    std::string withPrompts(const std::string &text, const uint8_t *rdram = nullptr, uint32_t fontMap = 0u)
     {
         const PromptStyle style = promptStyle();
         std::string out;
         for (char c : text)
         {
-            if (c == '\0' || std::strchr(kPromptChars, c) == nullptr || style == PromptStyle::PlayStation ||
-                !promptIconFile(c, style, false).empty())
+            const bool glyph = !rdram || fontMap == 0u || rdram[fontMap + static_cast<uint8_t>(c)] != 0u;
+            if (c == '\0' || std::strchr(kPromptChars, c) == nullptr ||
+                (glyph && (style == PromptStyle::PlayStation || !promptIconFile(c, style, false).empty())))
             {
                 out += c;
                 continue;
             }
-            const std::string name = promptFor(c, style, false);
+            std::string name = style == PromptStyle::PlayStation ? std::string() : promptFor(c, style, false);
+            if (name.empty() && !glyph) // PlayStation's sticks, or a keyboard stick without keys
+                if (const button_map::Row *row = button_map::byGlyph(c))
+                    name = row->xbox; // LS, RS
             out += name.empty() ? std::string(1, c) : name;
         }
         return out;
@@ -8466,8 +8473,8 @@ namespace
 
     // Test Your Might's puck (kMightCells: pressed, up), only the south button (the game takes the others too): a
     // picture of the controller's puck made after the game's own, <xbox|nintendo|keyboard>_<pressed|up>.png in
-    // Packs/prompts/might (g_mightDir; the cells' proportions, 38x21 and 38x26 texels, transparent around; art after
-    // the game's, so never in the repository); the keyboard's is a blank keycap, the bound key's label (its icon's
+    // assets/prompts/might, Packs/prompts/might in a release (g_mightDir; the cells' proportions, 38x21 and 38x26
+    // texels, transparent around; the user's pictures); the keyboard's is a blank keycap, the bound key's label (its icon's
     // letters) laid on its face (kMightFaces, flattened to its angle) so a rebound key shows; a style without its pictures has the flat
     // icon; PlayStation keeps the game's puck (its blue cross is the button). Two looks: smooth with the HD pack,
     // retro (<name>_<state>_retro.png) with the game's own textures. The game draws the cells at about 0.68 of their
@@ -9090,7 +9097,7 @@ namespace
             g_promptIconDir = root / "Packs" / "prompts";
             if (!std::filesystem::is_directory(g_promptIconDir / "xbox", error))
                 g_promptIconDir = root / "assets" / "prompts"; // a build from the repository
-            g_mightDir = root / "Packs" / "prompts" / "might"; // never in the repository (art after the game's)
+            g_mightDir = g_promptIconDir / "might"; // the user's pucks (assets/prompts/might)
             const char *pack = std::getenv("PS2X_HD_TEXTURES"); // set by findTexturePack while the pack is used
             g_mightRetro = !(pack && *pack);
             std::fprintf(stderr, "[mksm-prompts] icons from %s\n", g_promptIconDir.string().c_str());
@@ -10425,6 +10432,12 @@ namespace
         constexpr float kMoveSpeed = 6.0f;            // units a frame, the stick full
         constexpr float kTurnSpeed = 14.0f;           // 4096ths a frame (about 74 degrees a second)
         constexpr float kRanges[] = {600.0f, 1200.0f, 2400.0f}; // how far the eye goes from where it was
+        constexpr int kRangeUnlimited = 3;            // the last range: no bound on the eye, the view turns all around
+        // within a range the view keeps to a cone around where the game's camera looked (the user: not turned far
+        // enough to see the void behind the room's camera), Unlimited turns freely
+        constexpr float kYawLimit = kTurn * 70.0f / 360.0f;   // either side of the starting heading
+        constexpr float kPitchLimit = kTurn * 35.0f / 360.0f; // up or down from the starting pitch
+        constexpr float kPitchMax = kTurn * 0.24f;            // never straight up or down (86 degrees)
         constexpr float kFocalMin = 320.0f / 1.0f;    // 90 degrees wide (320 / tan 45)
         constexpr float kFocalMax = 320.0f / 0.1763f; // 20 degrees wide (320 / tan 10)
         constexpr int kShotDelay = 3;                 // frames without the text before the photo is asked for
@@ -10464,7 +10477,7 @@ namespace
             int intensity = 10; // tenths
             int vignette = 0;   // tenths
             int quality = 0;    // 0 Standard, 1 High
-            int range = 1;      // kRanges
+            int range = 3;      // kRanges, kRangeUnlimited (the default for now, the user: the camera not locked)
         };
         Options g_options;
         int g_row = 0;
@@ -10573,7 +10586,7 @@ namespace
                 break;
             }
             case RowQuality: g_options.quality = std::clamp(g_options.quality + step, 0, 1); break;
-            case RowRange: g_options.range = std::clamp(g_options.range + step, 0, 2); break;
+            case RowRange: g_options.range = std::clamp(g_options.range + step, 0, kRangeUnlimited); break;
             default: break;
             }
             applyLook();
@@ -10588,11 +10601,24 @@ namespace
             applyQuality();
         }
 
+        // an angle in (-half a turn, half a turn]: the game's sine and cosine are good only near that range (a heading
+        // turned on past it flipped the view and the stick's directions, the user's report of 2026-12-19)
+        float wrapAngle(float angle)
+        {
+            angle = std::fmod(angle, kTurn);
+            if (angle > kTurn * 0.5f)
+                angle -= kTurn;
+            else if (angle <= -kTurn * 0.5f)
+                angle += kTurn;
+            return angle;
+        }
+
         void enter(uint8_t *rdram)
         {
             readCamera(rdram, g_startEye, g_startAngles, g_startFov);
             std::memcpy(g_eye, g_startEye, sizeof g_eye);
             std::memcpy(g_angles, g_startAngles, sizeof g_angles);
+            g_angles[1] = wrapAngle(g_angles[1]);
             g_fov = g_startFov > 1.0f ? g_startFov : 700.0f;
             g_photo = true;
             g_hint = true;
@@ -10662,32 +10688,54 @@ namespace
             const uint16_t held = hookmod::padHeld(rdram, 0u) | hookmod::padHeld(rdram, 1u);
             float forward[3], right[3];
             viewAxes(rdram, forward, right);
-            // the left stick in the horizontal plane
-            float fx = forward[0], fz = forward[2], rx = right[0], rz = right[2];
-            const float fl = std::sqrt(fx * fx + fz * fz), rl = std::sqrt(rx * rx + rz * rz);
+            // as a first-person camera: the left stick along the view (up and down with it) and to its side, L1 and R1
+            // straight down and up
+            const float fl = std::sqrt(forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2]);
+            float rx = right[0], rz = right[2];
+            const float rl = std::sqrt(rx * rx + rz * rz);
             if (fl > 1e-4f && rl > 1e-4f)
             {
-                fx /= fl, fz /= fl, rx /= rl, rz /= rl;
-                const float ahead = -stick[1] * kMoveSpeed, aside = stick[0] * kMoveSpeed;
-                g_eye[0] += fx * ahead + rx * aside;
-                g_eye[2] += fz * ahead + rz * aside;
+                rx /= rl, rz /= rl;
+                const float ahead = -stick[1] * kMoveSpeed / fl, aside = stick[0] * kMoveSpeed;
+                for (int i = 0; i < 3; ++i)
+                    g_eye[i] += forward[i] * ahead;
+                g_eye[0] += rx * aside;
+                g_eye[2] += rz * aside;
             }
             if (held & hookmod::kR1)
                 g_eye[1] -= kMoveSpeed;
             if (held & hookmod::kL1)
                 g_eye[1] += kMoveSpeed;
-            // within the range of where it was
-            float d[3], length = 0.0f;
-            for (int i = 0; i < 3; ++i)
-                d[i] = g_eye[i] - g_startEye[i], length += d[i] * d[i];
-            length = std::sqrt(length);
-            const float range = kRanges[std::clamp(g_options.range, 0, 2)];
-            if (length > range)
+            const bool unlimited = g_options.range >= kRangeUnlimited;
+            if (!unlimited) // within the range of where it was
+            {
+                float d[3], length = 0.0f;
                 for (int i = 0; i < 3; ++i)
-                    g_eye[i] = g_startEye[i] + d[i] * (range / length);
-            // the right stick turns (the tilt is the panel's)
-            g_angles[1] += stick[2] * kTurnSpeed;
-            g_angles[0] = std::clamp(g_angles[0] + stick[3] * kTurnSpeed, -kTurn * 0.24f, kTurn * 0.24f);
+                    d[i] = g_eye[i] - g_startEye[i], length += d[i] * d[i];
+                length = std::sqrt(length);
+                const float range = kRanges[std::clamp(g_options.range, 0, 2)];
+                if (length > range)
+                    for (int i = 0; i < 3; ++i)
+                        g_eye[i] = g_startEye[i] + d[i] * (range / length);
+            }
+            // the right stick turns, up looks up (the tilt is the panel's); the heading kept in half a turn either way
+            float yaw = wrapAngle(g_angles[1] + stick[2] * kTurnSpeed - g_startAngles[1]);
+            float pitch = g_angles[0] - stick[3] * kTurnSpeed;
+            if (!unlimited)
+            {
+                yaw = std::clamp(yaw, -kYawLimit, kYawLimit);
+                pitch = std::clamp(pitch, g_startAngles[0] - kPitchLimit, g_startAngles[0] + kPitchLimit);
+            }
+            g_angles[1] = wrapAngle(g_startAngles[1] + yaw);
+            g_angles[0] = std::clamp(pitch, -kPitchMax, kPitchMax);
+            if (g_trace)
+            {
+                static int frames = 0;
+                if (stick != std::array<float, 4>{} && ++frames % 10 == 0)
+                    std::fprintf(stderr, "[mksm-photo] eye %.1f %.1f %.1f angles %.1f %.1f, forward %.3f %.3f %.3f, stick %.2f %.2f %.2f %.2f\n",
+                                 g_eye[0], g_eye[1], g_eye[2], g_angles[0], g_angles[1], forward[0], forward[1], forward[2],
+                                 stick[0], stick[1], stick[2], stick[3]);
+            }
             // L2 and R2 zoom out and in
             if (held & hookmod::kR2)
                 g_fov = std::min(g_fov * 1.02f, kFocalMax);
@@ -10767,7 +10815,7 @@ namespace
                 return (tilt > 0 ? "+" : "") + std::to_string(tilt);
             }
             case RowQuality: return port(g_options.quality == 1 ? kPortPhotoQualityHigh : kPortPhotoQualityStandard);
-            case RowRange: return port(kPortPhotoRangeShort + static_cast<uint32_t>(std::clamp(g_options.range, 0, 2)));
+            case RowRange: return port(kPortPhotoRangeShort + static_cast<uint32_t>(std::clamp(g_options.range, 0, kRangeUnlimited)));
             default: return {};
             }
         }
@@ -10777,6 +10825,7 @@ namespace
         constexpr uint32_t kWhite = 0x7F484848u, kHighlight = 0x7F807010u, kTitle = 0x7F806828u,
                            kShadow = 0x60000000u, kMarker = 0x01000000u;
         constexpr uint32_t kFont = 1u;
+        constexpr uint32_t kNormalFontMap = 0x0052D810u; // its character map (kPromptPages' "normal font")
         enum class Align { Left, Centre, Right };
 
         void drawString(uint8_t *rdram, R5900Context *ctx, float x, float y, const std::string &text, Align align,
@@ -10841,8 +10890,8 @@ namespace
             if (g_hint)
             {
                 drawPanel(rdram, ctx);
-                drawString(rdram, ctx, 320.0f, 404.0f, withPrompts(port(kPortPhotoControlsMove)), Align::Centre, kWhite);
-                drawString(rdram, ctx, 320.0f, 424.0f, withPrompts(port(kPortPhotoControlsTake)), Align::Centre, kWhite);
+                drawString(rdram, ctx, 320.0f, 404.0f, withPrompts(port(kPortPhotoControlsMove), rdram, kNormalFontMap), Align::Centre, kWhite);
+                drawString(rdram, ctx, 320.0f, 424.0f, withPrompts(port(kPortPhotoControlsTake), rdram, kNormalFontMap), Align::Centre, kWhite);
             }
             const float noteX = g_hint ? 452.0f : 320.0f;
             if (g_shotAsked != 0u)

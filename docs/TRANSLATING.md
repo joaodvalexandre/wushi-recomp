@@ -146,6 +146,7 @@ delete_label = * Apagar
 | `photo_range_short` | Short |
 | `photo_range_normal` | Normal |
 | `photo_range_long` | Long |
+| `photo_range_unlimited` | Unlimited |
 
 ## Checking
 
