@@ -408,6 +408,35 @@ namespace
 
     }
 
+    // MKSM_TEST_CLOCK=<hh>:<mm> (a test switch): the clock the game reads (sceCdReadClock, 0x386AC8) shows that hour
+    // and minute; the boot seeds its random numbers from the time and the date (0x37B4F0), so a boot at another time
+    // of day can be repeated ([mksm-clock] lines)
+    PS2Runtime::RecompiledFunction g_originalReadClock = nullptr;
+    int g_testHour = -1, g_testMinute = 0;
+    void testReadClock(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const uint32_t clock = getRegU32(ctx, 4);
+        g_originalReadClock(rdram, ctx, runtime);
+        const auto bcd = [](int v) { return static_cast<uint8_t>(((v / 10) << 4) | (v % 10)); };
+        if (uint8_t *data = (clock & 0x1FFFFFFu) <= 0x1FFFFF8u ? rdram + (clock & 0x1FFFFFFu) : nullptr)
+        {
+            data[3] = bcd(g_testHour);
+            data[2] = bcd(g_testMinute);
+            std::fprintf(stderr, "[mksm-clock] the game reads %02X:%02X:%02X %02X/%02X/%02X\n", data[3], data[2], data[1], data[5],
+                         data[6], data[7]);
+        }
+    }
+    void installTestClock(PS2Runtime &runtime)
+    {
+        const char *value = std::getenv("MKSM_TEST_CLOCK");
+        if (!value || std::sscanf(value, "%d:%d", &g_testHour, &g_testMinute) != 2 || g_testHour < 0 || g_testHour > 23 ||
+            g_testMinute < 0 || g_testMinute > 59)
+            return;
+        g_originalReadClock = runtime.lookupFunction(0x00386AC8u);
+        if (!g_originalReadClock || !runtime.replaceFunction(0x00386AC8u, testReadClock))
+            std::fprintf(stderr, "[mksm-clock] the clock read could not be replaced\n");
+    }
+
     void installBootMessageSkip(PS2Runtime &runtime)
     {
         const char *keep = std::getenv("MKSM_BOOT_MESSAGES");
@@ -8458,7 +8487,9 @@ namespace
     {
         if (!g_promptIcons || device < 0 || device >= static_cast<int>(std::size(kDeviceFiles)))
             return {};
-        const std::string file = std::string("devices/") + kDeviceFiles[device] + (g_mightRetro ? "_retro.png" : ".png");
+        // the smooth pictures with the game's own textures too, at full detail (the user, 2026-12-19: the controllers
+        // in higher quality than the texture's own size)
+        const std::string file = std::string("devices/") + kDeviceFiles[device] + ".png";
         return promptIconPicture(file) ? file : std::string();
     }
     constexpr float kMightFaceTilt = 0.6f; // the face seen from above at an angle: a cap's height on it
@@ -8610,6 +8641,9 @@ namespace
         for (const PromptPage &page : kPromptPages)
         {
             auto set = std::make_shared<GSTextureOverlay::Set>();
+            // with the game's own textures (no HD pack) the pictures take the texture's own size, as its own glyphs
+            // (the user, 2026-12-19: the classic look for every picture the port adds)
+            set->texelSized = g_mightRetro;
             if (page.font)
             {
                 for (const char c : std::string(kPromptChars))
@@ -8663,6 +8697,8 @@ namespace
                                                              mu + common[0] * 0.5f, mv + common[1] * 0.5f);
                     // the glyph shows about 1.35 times taller than its texels (a 1.45:1 controller came out 1.08:1)
                     squashCell(cell, 0.74f);
+                    cell.fullDetail = true; // sharp in a texel-sized set as well
+
                     set->cells.push_back(std::move(cell));
                 }
             }
@@ -11200,6 +11236,7 @@ namespace
         installDebugMenuBothPads(runtime);
         installFighterAngleGuard(runtime);
         installBootMessageSkip(runtime);
+        installTestClock(runtime);
         installGameText(runtime);
         installVoiceLanguage(runtime);
         installSaveDeletion(runtime);

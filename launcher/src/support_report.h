@@ -53,7 +53,15 @@ namespace support
     // Percent-encoding for a URL's query (RFC 3986's unreserved characters kept).
     std::string urlEncode(const std::string &text);
 
-    // GitHub's new-issue page filled in (title and body). When the link would be longer than `limit` the report is left
-    // out of it and reportInLink is false: the launcher then puts the report in the clipboard, to paste.
-    std::string issueLink(const Issue &issue, const std::string &report, size_t limit, bool &reportInLink);
+    // GitHub's new-issue page filled in (title and body), at most `limit` characters long: a longer link fails (Windows'
+    // shell cuts a link at about 2,000 characters, GitHub answers 400 or 500 to long ones with a signed-in browser's
+    // cookies). What does not fit is in `clipboard`, for the launcher to put there and the player to paste: the report
+    // first; when the player's own words are too long as well, the whole body.
+    struct IssueLink
+    {
+        std::string url;
+        std::string clipboard; // empty: everything is in the link
+    };
+    inline constexpr size_t kIssueLinkLimit = 2000;
+    IssueLink issueLink(const Issue &issue, const std::string &report, size_t limit = kIssueLinkLimit);
 }

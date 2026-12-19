@@ -161,6 +161,11 @@ namespace launcher
         ShellExecuteW(nullptr, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 
+    void openLink(const std::string &url)
+    {
+        ShellExecuteW(nullptr, L"open", wide(url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
+
     bool askYesNo(const std::string &title, const std::string &text)
     {
         return MessageBoxW(GetActiveWindow(), wide(text).c_str(), wide(title).c_str(), MB_YESNO | MB_ICONQUESTION) == IDYES;

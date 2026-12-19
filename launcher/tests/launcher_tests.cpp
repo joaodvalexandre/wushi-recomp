@@ -950,12 +950,19 @@ namespace
         const std::string body = support::issueBody(issue, "report line");
         CHECK(body.find("**Kind:** Graphics") != std::string::npos && body.find("The room stayed black.") != std::string::npos &&
               body.find("```\nreport line\n```") != std::string::npos && body.find("How to make it happen again") == std::string::npos);
-        bool inLink = false;
-        const std::string link = support::issueLink(issue, "report line", 8000, inLink);
-        CHECK(inLink && link.rfind(std::string(support::kIssueUrl) + "?title=%5BGraphics%5D%20Black%20room&body=", 0) == 0);
-        const std::string longLink = support::issueLink(issue, std::string(9000, 'x'), 8000, inLink);
-        CHECK(!inLink && longLink.size() < 8000 && longLink.find("clipboard") != std::string::npos);
-        CHECK(support::issueLink(issue, "", 8000, inLink).find("Support%20report") == std::string::npos && !inLink);
+        const support::IssueLink link = support::issueLink(issue, "report line");
+        CHECK(link.clipboard.empty() &&
+              link.url.rfind(std::string(support::kIssueUrl) + "?title=%5BGraphics%5D%20Black%20room&body=", 0) == 0);
+        const support::IssueLink longReport = support::issueLink(issue, std::string(9000, 'x'));
+        CHECK(longReport.url.size() <= support::kIssueLinkLimit && longReport.url.find("clipboard") != std::string::npos &&
+              longReport.clipboard == std::string(9000, 'x') && longReport.url.find("room%20stayed%20black") != std::string::npos);
+        const support::IssueLink empty = support::issueLink(issue, "");
+        CHECK(empty.url.find("Support%20report") == std::string::npos && empty.clipboard.empty());
+        // the player's own words too long: the whole body to paste, the link still short
+        const support::Issue wordy{"Sound", "Crackle", std::string(1900, 'w'), "steps"};
+        const support::IssueLink tooLong = support::issueLink(wordy, "report line");
+        CHECK(tooLong.url.size() <= support::kIssueLinkLimit && tooLong.clipboard.find(std::string(1900, 'w')) != std::string::npos &&
+              tooLong.clipboard.find("report line") != std::string::npos);
     }
 }
 

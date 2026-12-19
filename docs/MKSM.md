@@ -5015,3 +5015,24 @@ fixed: v0.2.0 is a draft again (v0.1.1 the public latest) until it is; to check 
 
 The textures setting now defaults to Classic (`display.textures`, the user): the game opens a pack only with `hd`, and
 the launcher's Textures row shows only while a pack is installed.
+
+### 2026-12-19 (evening): the boot freeze not reproduced; Report link, renderer, classic icons
+
+The boot freeze without the HD pack did not come back in 24 runs of the v0.2.0 files and the quick build, all with
+the movies on and no pack: 6 with a save (Faster Loads on and off), 6 first starts (no save, no settings.ini), 3 in new
+folders (a cold shader cache: 19-20 stalled pipeline compiles each), 3 with the clock at 00:34 (`MKSM_TEST_CLOCK`, a
+test switch: the boot seeds its random numbers from the time and date at 0x37B4F0), 6 with the native renderer
+(Classic and HD). Both frozen runs of the night (the player's and the first test copy's) were the first runs of new
+program files after midnight, without a save; none of those alone brings it back. Discord's Rich Presence pipe is only
+read and written on its own thread (not the cause). Open: watch for it; a frozen game keeps sending its draw lists
+(the game waits in a loop before the first movie, `mpeg2video` never logged).
+
+The launcher's Report form opened GitHub's page with a link of up to 7,500 characters through raylib's OpenURL
+(cmd.exe and Explorer): GitHub answers 500 at 7,500 and 414 at 8,200 without cookies, and a signed-in browser adds
+its cookies; Explorer may cut a link near 2,083 characters, breaking an escape. The link is now at most 2,000
+characters (the report, or the whole text, to the clipboard: `support::issueLink`) and opened with ShellExecuteW.
+
+The renderer follows the mode (the user): native in normal play, paraLLEl-GS in Classic mode, no launcher row
+(`applyRenderer`). With the game's own textures the port's icons take the texture's own size (`texelSized` overlay
+sets, toolkit d49a626), the controller pictures excepted at full detail (`fullDetail`, 740e6cf); screenshots of the
+controller box and the menus' prompts in both texture modes.

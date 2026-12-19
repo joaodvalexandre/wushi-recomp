@@ -24,7 +24,7 @@ namespace mksm_settings
         {"display.aspect", "MKSM_ASPECT", "4:3", "4:3, 16:9 or any w:h (widens the 3D view too), or window (fills the window)"},
         {"display.filter", "MKSM_FILTER", "bilinear", "bilinear or nearest: how the picture is scaled to the window"},
         {"display.supersampling", "PS2X_GS_SSAA", "1", "1, 2, 4, 8 or 16: samples a pixel (the GPU's work grows with it)"},
-        {"display.renderer", "PS2X_GS_BACKEND", "parallel", "parallel (paraLLEl-GS, at the PS2's resolution) or native (drawn with OpenGL at the screen's resolution; in development)"},
+        {"display.renderer", "PS2X_GS_BACKEND", "native", "not a choice: the game draws with the native renderer (OpenGL at the screen's resolution) and in Classic mode with paraLLEl-GS (the PS2's resolution); a value here is ignored"},
         {"display.anisotropy", "PS2X_NATIVE_ANISOTROPY", "1", "1 (off), 2, 4, 8 or 16: anisotropic filtering of the native renderer's textures (sharper at a slant, the HD textures most)"},
         {"display.screen_resolution", "PS2X_NATIVE_RESOLUTION", "native", "native (the monitor's) or <width>x<height>: the resolution the native renderer draws the 4:3 picture at (1x; 2x twice it), in a window too"},
         {"display.resolution", "PS2X_GS_RESOLUTION", "1", "1 or 2: the picture's resolution; paraLLEl-GS: the PS2's (1) or twice as wide and sharp, still woven from the two fields (2, super-sampling 4 or more is used); native: the screen's native resolution (1, the 4:3 picture as it fills the monitor, in a window too) or twice it, scaled down (2)"},

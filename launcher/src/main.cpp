@@ -326,20 +326,19 @@ namespace
 
         ImGui::Spacing();
         heading("Quality");
-        choiceRow("Renderer", "display.renderer",
-                  {{"parallel", "paraLLEl-GS (PS2 resolution)"}, {"native", "Native (screen resolution, in development)"}},
-                  "Native draws the game with OpenGL at your screen's resolution, as a steady progressive picture, with "
-                  "the HD textures; some effects are still missing.");
-        const bool native = g_app.settings.get("display.renderer") == "native";
+        // the renderer follows the mode, not a row (the user, 2026-12-19): native in normal play, paraLLEl-GS in Classic
+        const bool native = !classicOn();
+        note(native ? "Drawn at your screen's resolution. Classic mode draws at the PS2's resolution, as the console did."
+                    : "Classic mode: drawn at the PS2's resolution, as the console did.");
         choiceRow("Super-sampling", "display.supersampling",
                   {{"1", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}},
-                  native ? "For paraLLEl-GS only: the native renderer smooths edges with Resolution 2x."
+                  native ? "For Classic mode only: here Resolution 2x smooths the edges."
                          : "Smoother edges; GPU intensive.",
                   !native);
         choiceRow("Screen resolution", "display.screen_resolution",
                   {{"native", "Native (the monitor's)"}, {"1280x720", "1280 x 720"}, {"1600x900", "1600 x 900"},
                    {"1920x1080", "1920 x 1080"}, {"2560x1440", "2560 x 1440"}, {"3840x2160", "3840 x 2160"}},
-                  "The resolution the native renderer draws at (1x), in a window too.", native);
+                  native ? "The resolution the game draws at (1x), in a window too." : "Not for Classic mode.", native);
         choiceRow("Resolution", "display.resolution",
                   native ? std::vector<Choice>{{"1", "1x (the screen resolution)"}, {"2", "2x (twice, scaled down)"}}
                          : std::vector<Choice>{{"1", "1x (original)"}, {"2", "2x (sharper)"}},
@@ -348,12 +347,12 @@ namespace
         choiceRow("Anisotropic filtering", "display.anisotropy",
                   {{"1", "Off"}, {"2", "2x"}, {"4", "4x"}, {"8", "8x"}, {"16", "16x"}},
                   native ? "Textures seen at a slant (floors, walls) stay sharp; the HD textures gain the most."
-                         : "For the native renderer only.",
+                         : "Not for Classic mode.",
                   native);
         choiceRow("Scaling filter", "display.filter", {{"bilinear", "Bilinear (smooth)"}, {"nearest", "Nearest (sharp pixels)"}}, nullptr);
         if (restoreButton())
             restoreDefaults({"display.aspect", "display.fullscreen", "display.fullscreen_mode", "display.monitor", "display.framerate", "display.supersampling",
-                             "display.renderer", "display.screen_resolution", "display.resolution", "display.anisotropy",
+                             "display.screen_resolution", "display.resolution", "display.anisotropy",
                              "display.filter"});
     }
 
@@ -1044,17 +1043,15 @@ namespace
                 report.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
             }
         }
-        bool reportInLink = false;
-        // GitHub takes a link of about 8,000 characters
-        const std::string link = support::issueLink(issue, report, 7500, reportInLink);
-        if (!report.empty() && !reportInLink)
+        const support::IssueLink link = support::issueLink(issue, report);
+        if (!link.clipboard.empty())
         {
-            SetClipboardText(report.c_str());
-            setStatus("GitHub's page is open: the support report is in the clipboard, paste it into the issue (Ctrl+V).");
+            SetClipboardText(link.clipboard.c_str());
+            setStatus("GitHub's page is open: the rest is in the clipboard, paste it into the issue (Ctrl+V).");
         }
         else
             setStatus("GitHub's page is open, filled in: check it and press Submit new issue.");
-        OpenURL(link.c_str());
+        launcher::openLink(link.url); // not raylib's OpenURL: it goes through cmd.exe and refuses a ' in the text
     }
 
     void closeReport()

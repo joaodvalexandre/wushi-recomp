@@ -176,20 +176,26 @@ namespace support
         return out;
     }
 
-    std::string issueLink(const Issue &issue, const std::string &report, size_t limit, bool &reportInLink)
+    IssueLink issueLink(const Issue &issue, const std::string &report, size_t limit)
     {
         const std::string title = urlEncode("[" + issue.kind + "] " + issue.title);
         const auto link = [&](const std::string &body) {
             return std::string(kIssueUrl) + "?title=" + title + "&body=" + urlEncode(body);
         };
-        reportInLink = !report.empty();
-        std::string url = link(issueBody(issue, report));
-        if (url.size() > limit && !report.empty())
+        IssueLink out{link(issueBody(issue, report)), {}};
+        if (out.url.size() <= limit)
+            return out;
+        if (!report.empty())
         {
-            reportInLink = false;
-            url = link(issueBody(issue, "(The support report is in your clipboard: paste it here, in place of this line.)"));
+            out.url = link(issueBody(issue, "(The support report is in your clipboard: paste it here, in place of this line.)"));
+            out.clipboard = report;
+            if (out.url.size() <= limit)
+                return out;
         }
-        return url;
+        // the player's own words too long for a link: the whole body to paste
+        out.url = link("(What you wrote in the launcher's Report form is in your clipboard: paste it here, in place of this line.)");
+        out.clipboard = issueBody(issue, report);
+        return out;
     }
 
     bool write(const launcher::Paths &paths, const launcher::Settings &settings, std::filesystem::path &out, std::string &error)

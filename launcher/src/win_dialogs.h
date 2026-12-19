@@ -11,6 +11,8 @@ namespace launcher
     // Opens a folder or a web page with the system's handler.
     // Opens a folder in Explorer, making it first when it is not there yet
     void openFolder(const std::filesystem::path &folder);
+    // A web page in the default browser (the shell, not cmd.exe)
+    void openLink(const std::string &url);
     // A Yes/No question in a system box.
     bool askYesNo(const std::string &title, const std::string &text);
     // The system's Open dialog for a mod: a zip or a text pack (.txt); empty when cancelled.

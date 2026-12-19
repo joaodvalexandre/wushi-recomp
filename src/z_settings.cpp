@@ -64,7 +64,7 @@ namespace mksm_settings
         // Classic mode (game.classic, MKSM_CLASSIC=1): the game as it was made, none of the port's enhancements: its
         // menus and text, the HD textures, Scorpion's lines, the hook menu; each left as it is when its own variable is
         // set outside settings.ini. The picture is always 4:3 (the file's and the environment's aspect too, and F4 does
-        // not change it); the resolution, the renderer and the window's settings stay as chosen.
+        // not change it), drawn by paraLLEl-GS (applyRenderer); the resolution and the window's settings stay as chosen.
         void applyClassicMode()
         {
             const char *classic = std::getenv("MKSM_CLASSIC");
@@ -95,6 +95,19 @@ namespace mksm_settings
             }
             _putenv_s("MKSM_ASPECT", "4:3");
             std::fprintf(stderr, "[mksm] settings: Classic mode, the game as it was made (4:3, no PC enhancements)\n");
+        }
+
+        // The renderer follows the mode, not a setting (the user, 2026-12-19): the native renderer in normal play,
+        // paraLLEl-GS in Classic mode. settings.ini's display.renderer (an older launcher's row) is ignored; the
+        // environment's PS2X_GS_BACKEND still decides, for tests.
+        void applyRenderer()
+        {
+            if (setOutsideFile("PS2X_GS_BACKEND"))
+                return;
+            const char *classic = std::getenv("MKSM_CLASSIC");
+            const char *backend = classic && *classic == '1' ? "parallel" : "native";
+            _putenv_s("PS2X_GS_BACKEND", backend);
+            std::fprintf(stderr, "[mksm] settings: the %s renderer\n", backend);
         }
 
         // The prompt icons (Input Prompts, CC0) are painted over the game's textures by the GS backend's texture overlays
@@ -184,6 +197,7 @@ namespace mksm_settings
             if (!result.fileFound)
             {
                 applyClassicMode(); // no file yet: every setting at its default (MKSM_CLASSIC may still be set)
+                applyRenderer();
                 findTexturePack();
                 wantPromptIcons();
                 wantLoadTurbo();
@@ -195,6 +209,7 @@ namespace mksm_settings
             std::fprintf(stderr, "[mksm] settings: %s (%u changed from their defaults)\n", g_path.string().c_str(),
                          result.applied);
             applyClassicMode();
+            applyRenderer(); // after Classic mode: the mode decides
             findTexturePack(); // after the file and Classic mode: display.textures decides
             wantPromptIcons();
             wantLoadTurbo();
