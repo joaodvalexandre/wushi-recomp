@@ -8303,6 +8303,7 @@ namespace
         size_t cellCount = 0;
     };
     constexpr uint32_t kNormalFontMapAt = 0x0052D810u; // the normal font's character map
+    constexpr uint32_t kNormalFontAt = 0x006DD130u;    // and its struct (the glyph rectangles at +0x6EFC)
     constexpr PromptPage kPromptPages[] = {
         {0xb643c293854b83a2ull, 0x942c949cc21bab48ull, 0x006CC350u, 0x0052D910u, "large font"},
         // the normal font's page (128x128 T8 at GS 0x3EE8 in play; its name found with PS2X_HD_TRACE=2): the Start
@@ -8559,6 +8560,32 @@ namespace
     }
 
     // a keycap icon's label alone: its light letters in white, the dark key made clear, trimmed to the letters
+    // the picture cut to what it shows (alpha over 8) and a margin of `margin` times that on each side, so it fills
+    // more of its cell: the sticks on the normal font's letter-sized glyphs (the user: a little bigger; the stick
+    // pictures' disc is 80 of their 128 pixels, with a margin of 0.12 it shows about 1.3 times as large)
+    void trimToContent(GSTextureOverlay::Cell &cell, float margin)
+    {
+        if (!cell.width || !cell.height || cell.rgba.size() < size_t(cell.width) * cell.height * 4)
+            return;
+        uint32_t x0 = cell.width, y0 = cell.height, x1 = 0, y1 = 0;
+        for (uint32_t y = 0; y < cell.height; ++y)
+            for (uint32_t x = 0; x < cell.width; ++x)
+                if (cell.rgba[(size_t(y) * cell.width + x) * 4 + 3] > 8)
+                    x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
+        if (x1 <= x0 || y1 <= y0)
+            return;
+        const uint32_t mx = static_cast<uint32_t>(std::lround((x1 - x0) * margin)), my = static_cast<uint32_t>(std::lround((y1 - y0) * margin));
+        x0 = x0 > mx ? x0 - mx : 0u, y0 = y0 > my ? y0 - my : 0u;
+        x1 = std::min(cell.width, x1 + mx), y1 = std::min(cell.height, y1 + my);
+        if (x1 - x0 == cell.width && y1 - y0 == cell.height)
+            return;
+        std::vector<uint8_t> out(size_t(x1 - x0) * (y1 - y0) * 4);
+        for (uint32_t y = y0; y < y1; ++y)
+            std::memcpy(&out[size_t(y - y0) * (x1 - x0) * 4], &cell.rgba[(size_t(y) * cell.width + x0) * 4], size_t(x1 - x0) * 4);
+        cell.rgba = std::move(out);
+        cell.width = x1 - x0, cell.height = y1 - y0;
+    }
+
     void labelOnly(GSTextureOverlay::Cell &cell, bool colour = false)
     {
         if (!cell.width || !cell.height || cell.rgba.size() < size_t(cell.width) * cell.height * 4)
@@ -8660,6 +8687,16 @@ namespace
             map['`'] = map[0xDB];
             map[0xCF] = map['I'];
             map[0xDB] = map['U'];
+            // and icon-sized cells (the user: bigger, both alike): the letters' are 8 and 10 texels wide, the
+            // icons' 12 or 13; two free 12x13 areas at the right edge of the font's 128x128 page (no glyph's
+            // rectangle reaches them), the glyphs drawn at their new size
+            constexpr float kStickCells[2][4] = {{116.0f, 43.0f, 128.0f, 56.0f}, {116.0f, 56.0f, 128.0f, 69.0f}};
+            for (int s = 0; s < 2; ++s)
+                for (int i = 0; i < 4; ++i)
+                {
+                    const float uv = kStickCells[s][i] / 128.0f;
+                    std::memcpy(const_cast<uint8_t *>(rdram) + kNormalFontAt + 0x6EFCu + map[s == 0 ? ']' : '`'] * 16u + i * 4u, &uv, 4);
+                }
             sticksMapped = true;
         }
         if (key == g_promptIconKey && !sticksMapped)
@@ -8696,7 +8733,31 @@ namespace
                     float r[4];
                     for (int i = 0; i < 4; ++i)
                         r[i] = readF32(rdram, page.font + 0x6EFCu + glyph * 16u + i * 4u);
-                    set->cells.push_back(promptCell(file, r[0], r[1], r[2], r[3]));
+                    if (page.map == kNormalFontMapAt && (c == ']' || c == '`'))
+                    {
+                        // the two sticks alike (the user: the circle and the letter the same size): each in the
+                        // same area, the smaller of the two glyphs' sizes, in the middle of its glyph, the rest of
+                        // the glyph cleared (the borrowed letters' cells differ a little)
+                        float common[2] = {1.0f, 1.0f};
+                        for (const char s : {']', '`'})
+                            if (const uint32_t g = rdram[page.map + static_cast<uint8_t>(s)])
+                                for (int i = 0; i < 2; ++i)
+                                    common[i] = std::min(common[i], readF32(rdram, page.font + 0x6EFCu + g * 16u + (i + 2) * 4u) -
+                                                                        readF32(rdram, page.font + 0x6EFCu + g * 16u + i * 4u));
+                        GSTextureOverlay::Cell clear; // the whole glyph cleared first (a cell without a picture)
+                        clear.u0 = r[0], clear.v0 = r[1], clear.u1 = r[2], clear.v1 = r[3];
+                        set->cells.push_back(clear);
+                        const float mu = (r[0] + r[2]) * 0.5f, mv = (r[1] + r[3]) * 0.5f;
+                        GSTextureOverlay::Cell cell = promptCell(file, mu - common[0] * 0.5f, mv - common[1] * 0.5f,
+                                                                 mu + common[0] * 0.5f, mv + common[1] * 0.5f);
+                        trimToContent(cell, 0.06f);
+                        set->cells.push_back(std::move(cell));
+                        continue;
+                    }
+                    GSTextureOverlay::Cell cell = promptCell(file, r[0], r[1], r[2], r[3]);
+                    if (page.map == kNormalFontMapAt) // a little bigger in their cells (the user: all of them)
+                        trimToContent(cell, 0.06f);
+                    set->cells.push_back(std::move(cell));
                 }
                 // the controller box's pictures (g_boxPictures), a kind per spare glyph of the large font, each in
                 // the same area in the middle of its glyph (the glyphs differ in size: a picture fitted to the whole

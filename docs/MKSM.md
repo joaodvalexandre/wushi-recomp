@@ -5076,3 +5076,9 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   as I and U from then on, and the icons are painted on them as on the others (`normal font: 10 icon cells`; the
   degree sign, tried first, has a small cell and its icon came out tiny; `[` and the degree sign are used in the
   texts).
+- **The footer's icons, larger** (the user): the borrowed stick glyphs (8 and 10 texels wide, the icons' 12 or 13)
+  point at two free 12x13 areas at the right edge of the normal font's 128x128 page (`kStickCells`: no glyph's
+  rectangle reaches x 116..128 at y 43..69), both sticks in the same area of their cells; every icon of the normal
+  font is cut to what it shows with a margin of 0.06 (`trimToContent`), so the face buttons (a 16-pixel margin in their
+  128) show about 1.2 times larger; LB, RB, LT and RT already filled their cells. The glyph rectangles came from a
+  one-time dump of the font struct (`+0x6EFC`, 16 bytes a glyph), removed after.
