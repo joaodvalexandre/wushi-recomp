@@ -35,3 +35,6 @@ continue.txt
 wushi.lock
 
 # The Discord application's id, set locally only (scripts/build.ps1 reads it; never on GitHub)
+
+# Local working notes (to-dos for the next session; never committed)
+notes/
