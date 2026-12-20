@@ -22,6 +22,10 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 
 ## Open issues
 
+- **A freeze while the new game's opening cutscene loads** (the "wide overwrite", 2026-12-13, 12-18, 12-19, rare): one
+  heap pointer written over the CRI file system's callback slot `0x75C0D8`, the room's map word and the game-mode word;
+  the screen goes black, seen after skipping the cutscene. Not reproduced in 100 runs on 2026-12-20; a trap of hardware
+  breakpoints, on by default, logs the writer (`[mksm-guard] BAD`) the next time it happens.
 - **A freeze at a Versus KO by Sub-Zero's slide** (2026-12-18, once): the fighter-angle function `0x2EF228` returned to
   `0x33C0`. Not reproduced in three later matches; a guard logs and repairs it (`MKSM_FIGHTER_ANGLE_GUARD`).
 - **Discord**: the Discord application's pictures (`logo`, the small images), uploaded in the developer portal (the
