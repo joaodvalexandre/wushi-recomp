@@ -2028,6 +2028,157 @@ namespace
             writeU32(rdram, table + i * 4u, i);
     }
 
+    // Full Scenery (enhancements.full_scenery, MKSM_FULL_SCENERY, on unless 0; Classic mode sets 0; the user, 2026-12-20:
+    // culling by the camera's view, at 4:3 and wide alike): the room's meshes reach the frustum test only through the list of the zone
+    // the hero stands in (BuildViewLists 0x257820: a mesh's +0x130 holds a bit per zone 0..31; at 0x6665A8 + zone * 16
+    // the opaque list, the other list and their counts, at 0x6667A8 every mesh in the game's order), so with a wide
+    // picture or a turned camera the scenery of the zones it looks into is missing. The zones are boxes (0x307748): for
+    // volume i (0..15) the id 0x515DA0[i] is both a mesh and a node of the room's model (actor 0x5E3A80): the mesh's
+    // eight local corners at +0x90 + k * 0x10, moved by the node's world position (+0xA0; a non-zero signed byte at
+    // +0x15C names the node to use instead). Each frame the zones whose box is inside the camera's planes (0x77FC20, six
+    // {n, d}, inside where n.p + d > 0) are added to the hero's zone, and DrawModelMeshes' two calls of CullAndSortMeshes
+    // 0x242D60 (returning to 0x249960 and 0x2499A8) get the meshes of those zones, in list 32's order, from a buffer of
+    // ours; the game's own frustum test then culls them. A zone forced by a script (visoverride, 0x515E24) is kept.
+    constexpr uint32_t kCullMeshesAddress = 0x00242D60u, kCullMeshesFirstWord = 0x27BDFE80u;
+    constexpr uint32_t kCullOpaqueReturn = 0x00249960u, kCullOtherReturn = 0x002499A8u;
+    constexpr uint32_t kViewListsAll = 0x006667A8u; // {opaque, other, opaque count, other count}
+    constexpr uint32_t kCurrentZone = 0x00642B14u, kForcedZone = 0x00515E24u, kZoneVolumes = 0x00515DA0u;
+    constexpr uint32_t kFrustumPlanes = 0x0077FC20u, kSceneryListCapacity = 4096u;
+    PS2Runtime::RecompiledFunction g_originalCullMeshes = nullptr;
+    bool g_sceneryView = false;
+    bool g_sceneryTrace = false;
+    uint32_t g_sceneryLists[2] = {0u, 0u};
+
+    void setArgU32(R5900Context *ctx, int reg, uint32_t value)
+    {
+        ctx->r[reg] = _mm_set_epi64x(0, static_cast<int64_t>(static_cast<int32_t>(value)));
+    }
+
+    float readF32(const uint8_t *rdram, uint32_t address)
+    {
+        const uint32_t bits = readU32(rdram, address);
+        float value;
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    }
+
+    // The zones whose volume is inside the camera's view, the current one included; 0 while a zone is forced or the
+    // room's data is not there.
+    uint32_t zonesInView(const uint8_t *rdram, uint32_t current)
+    {
+        if (readU32(rdram, kForcedZone) != 0xFFFFFFFFu || current >= 32u)
+            return 0u;
+        const uint32_t slot = readU32(rdram, 0x005E3A80u + 0x68u);
+        if (slot >= 64u)
+            return 0u;
+        const uint32_t model = readU32(rdram, 0x0067C890u + slot * 12u + 0x10u);
+        const uint32_t instance = readU32(rdram, 0x00668A20u + slot * 0x18u + 8u);
+        if (!isRamAddress(model) || !isRamAddress(instance))
+            return 0u;
+        const uint32_t meshes = readU32(rdram, model + 0x20u), nodes = readU32(rdram, instance + 0x18u);
+        if (!isRamAddress(meshes) || !isRamAddress(nodes))
+            return 0u;
+        float planes[6][4];
+        for (int p = 0; p < 6; ++p)
+            for (int c = 0; c < 4; ++c)
+                planes[p][c] = readF32(rdram, kFrustumPlanes + p * 16u + c * 4u);
+        uint32_t mask = 1u << current;
+        for (uint32_t i = 0; i < 16u; ++i)
+        {
+            const int32_t id = static_cast<int32_t>(readU32(rdram, kZoneVolumes + i * 4u));
+            if (id < 0 || id > 4095)
+                continue;
+            uint32_t node = nodes + static_cast<uint32_t>(id) * 0x1C0u;
+            const int8_t other = static_cast<int8_t>(rdram[(node + 0x15Cu) & 0x01FFFFFFu]);
+            if (other != 0)
+                node = nodes + static_cast<uint32_t>(static_cast<uint8_t>(other)) * 0x1C0u;
+            const float px = readF32(rdram, node + 0xA0u), py = readF32(rdram, node + 0xA4u), pz = readF32(rdram, node + 0xA8u);
+            const uint32_t mesh = meshes + static_cast<uint32_t>(id) * 0x1D0u;
+            float corners[8][3];
+            bool finite = std::isfinite(px) && std::isfinite(py) && std::isfinite(pz);
+            for (uint32_t k = 0; k < 8u && finite; ++k)
+            {
+                corners[k][0] = px + readF32(rdram, mesh + 0x90u + k * 0x10u);
+                corners[k][1] = py + readF32(rdram, mesh + 0x94u + k * 0x10u);
+                corners[k][2] = pz + readF32(rdram, mesh + 0x98u + k * 0x10u);
+                finite = std::isfinite(corners[k][0]) && std::isfinite(corners[k][1]) && std::isfinite(corners[k][2]);
+            }
+            if (!finite)
+                continue;
+            bool inside = true;
+            for (int p = 0; p < 6 && inside; ++p)
+            {
+                bool anyIn = false;
+                for (int k = 0; k < 8 && !anyIn; ++k)
+                    anyIn = planes[p][0] * corners[k][0] + planes[p][1] * corners[k][1] + planes[p][2] * corners[k][2] +
+                                planes[p][3] > 0.0f;
+                inside = anyIn;
+            }
+            if (inside)
+                mask |= 1u << i;
+        }
+        return mask;
+    }
+
+    void sceneryCullMeshes(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const uint32_t ra = getRegU32(ctx, 31);
+        if (!g_sceneryView || (ra != kCullOpaqueReturn && ra != kCullOtherReturn))
+            return g_originalCullMeshes(rdram, ctx, runtime);
+        const uint32_t other = ra == kCullOtherReturn ? 1u : 0u;
+        const uint32_t current = readU32(rdram, kCurrentZone);
+        // the zones once a frame, at the opaque call (the other call comes after it in the same draw)
+        static uint32_t mask = 0u;
+        if (!other)
+            mask = zonesInView(rdram, current);
+        if (current >= 32u || mask == 0u || mask == (1u << current))
+            return g_originalCullMeshes(rdram, ctx, runtime);
+        const uint32_t list = readU32(rdram, kViewListsAll + other * 4u);
+        const uint32_t count = readU32(rdram, kViewListsAll + 8u + other * 4u);
+        const uint32_t buffer = g_sceneryLists[other];
+        if (!isRamAddress(list) || !buffer || count > kSceneryListCapacity)
+            return g_originalCullMeshes(rdram, ctx, runtime);
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const uint32_t mesh = readU32(rdram, list + i * 4u);
+            if (isRamAddress(mesh) && (readU32(rdram, mesh + 0x130u) & mask) != 0u)
+                writeU32(rdram, buffer + (kept++) * 4u, mesh);
+        }
+        if (g_sceneryTrace && !other)
+        {
+            static uint32_t lastMask = 0u;
+            if (mask != lastMask)
+            {
+                lastMask = mask;
+                std::fprintf(stderr, "[mksm-scenery] zone %u, zones in view 0x%08X: %u of %u opaque meshes (the zone lists %u)\n",
+                             current, mask, kept, count, readU32(rdram, 0x006665A8u + current * 16u + 8u));
+            }
+        }
+        setArgU32(ctx, 5, kept);
+        setArgU32(ctx, 6, buffer);
+        g_originalCullMeshes(rdram, ctx, runtime);
+    }
+
+    void installScenery(PS2Runtime &runtime)
+    {
+        const char *mode = std::getenv("MKSM_FULL_SCENERY");
+        g_sceneryView = !(mode && *mode == '0');
+        const char *trace = std::getenv("MKSM_TRACE_SCENERY");
+        g_sceneryTrace = trace && *trace && *trace != '0';
+        if (!g_sceneryView)
+            return;
+        const uint8_t *rdram = runtime.memory().getRDRAM();
+        g_originalCullMeshes = runtime.lookupFunction(kCullMeshesAddress);
+        g_sceneryLists[0] = runtime.guestMalloc(kSceneryListCapacity * 4u, 16u);
+        g_sceneryLists[1] = runtime.guestMalloc(kSceneryListCapacity * 4u, 16u);
+        if (readU32(rdram, kCullMeshesAddress) != kCullMeshesFirstWord || !g_originalCullMeshes || !g_sceneryLists[0] ||
+            !g_sceneryLists[1] || !runtime.replaceFunction(kCullMeshesAddress, sceneryCullMeshes))
+            std::fprintf(stderr, "[mksm-scenery] cannot hook 0x%08X\n", kCullMeshesAddress);
+        else
+            std::fprintf(stderr, "[mksm] Full Scenery: the zones in the camera's view are drawn\n");
+    }
+
     void installNodeLoopGuard(PS2Runtime &runtime)
     {
         if (const char *flag = std::getenv("MKSM_NODE_LOOP_GUARD"); flag && *flag == '0')
@@ -3680,13 +3831,6 @@ namespace
         g_inScissorCall = false;
     }
 
-    float readF32(const uint8_t *rdram, uint32_t address)
-    {
-        const uint32_t bits = readU32(rdram, address);
-        float value;
-        std::memcpy(&value, &bits, sizeof(value));
-        return value;
-    }
 
     struct ClipShape
     {
@@ -11482,6 +11626,7 @@ namespace
         installAdxRefillLockHook(runtime);
         installThreadTrace(runtime);
         installNodeLoopGuard(runtime);
+        installScenery(runtime);
         ps2_bringup::setCodeRange(kGameCodeStart, kGameCodeEnd);
         ps2_bringup::install(runtime); // PS2X_TRACE_CALLS, PS2X_TRACE_WATCH, PS2X_PROFILE
         startDisplayTrace(runtime);

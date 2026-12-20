@@ -146,6 +146,12 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    below Esc) or the room's next camera; Camera Speed (`enhancements.camera_speed`, `MKSM_CAMERA_SPEED=0.5..3`) and
    Camera Smoothing (`enhancements.camera_smoothing`, `MKSM_CAMERA_SMOOTHING=0|1|2`, the follow cameras' lerps
    softened); `MKSM_TRACE_CAMERA=1` logs them (`[mksm-camera]`).
+   Full Scenery (`enhancements.full_scenery`, `MKSM_FULL_SCENERY=0` off, on by default, off in Classic mode, the
+   launcher's Enhancements group; the user, 2026-12-20): the scenery is culled by the camera's view, at 4:3 and wide
+   alike: the game draws a room's meshes only from the list of the zone the hero stands in (lists made for its 4:3
+   camera); each frame the zones whose box is inside the camera's planes are added and the game's own frustum test
+   culls their meshes (`MKSM_TRACE_SCENERY=1` logs the zones in view, `[mksm-scenery]`; a zone forced by a level script
+   is kept as it is; `docs/MKSM.md`, 2026-12-20).
    The new game's Select Difficulty popup lists Normal, Hard and Immortal, the three at once (the game showed Normal and Hard;
    Immortal is Hard with the heroes taking 1.6 times the damage, pickups healing a fifth and experience at 0.35, kept in
    the save as a marker at the slot's +0x80; `MKSM_DIFFICULTIES=0` (`game.difficulties`, the launcher's "Immortal Difficulty" row) keeps the game's two rows and rules; `MKSM_TRACE_DIFFICULTY=1` logs the

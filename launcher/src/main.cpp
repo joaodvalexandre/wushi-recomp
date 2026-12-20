@@ -534,12 +534,19 @@ namespace
                   classicOn() ? kClassicHelp
                               : "How softly the camera follows the character: smoother follows a little later.",
                   !classicOn());
+        onOffRow("Full Scenery", "enhancements.full_scenery",
+                 classicOn() ? kClassicHelp
+                             : "The scenery is drawn by what the camera sees: with a wide picture, without the cinematic "
+                               "bars or with the camera turned, the parts of the room at the edges are there. Off: the "
+                               "game draws the parts chosen for the spot where the character stands, made for its 4:3 "
+                               "camera, so scenery at the edges can be missing.",
+                 !classicOn());
         ImGui::Spacing();
         heading("Classic mode");
         onOffRow("Classic mode", "game.classic",
                  "The game as it was made, without the port's enhancements: a 4:3 picture, the game's own textures, the "
                  "PlayStation button prompts, and none of the changes to its menus and text (Continue and Quit Game, the PC "
-                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads, the cutscenes without their bars, the camera enhancements, Immortal, Survival Mode, Photo Mode or the hook menu. The "
+                 "settings in the menus, the PC wording, deleting saved games), Scorpion Unfiltered, the faster loads, the cutscenes without their bars, the camera enhancements, Full Scenery, Immortal, Survival Mode, Photo Mode or the hook menu. The "
                  "resolution and the window's settings stay as chosen.");
         ImGui::Spacing();
         heading("Launcher");
@@ -555,7 +562,7 @@ namespace
             restoreDefaults({"game.language", "game.voice_language", "game.subtitles", "game.scorpion_unfiltered", "game.difficulties", "game.survival",
                              "game.photo_mode", "game.load_turbo", "discord.presence", "enhancements.cinematic_bars",
                              "enhancements.camera_hold", "enhancements.camera_speed", "enhancements.camera_smoothing",
-                             "game.classic", "launcher.close_on_play", "launcher.reopen_after_game",
+                             "enhancements.full_scenery", "game.classic", "launcher.close_on_play", "launcher.reopen_after_game",
                              "launcher.crash_reports"});
     }
 

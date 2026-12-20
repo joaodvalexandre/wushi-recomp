@@ -5169,3 +5169,24 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   tunnels, and in the opening cutscene a white fog card over the characters. So the lists choose variants and hide
   helpers, they are not only visibility; the fix needs the places where the ground goes missing (which room, which
   camera) to see which list leaves it out. The hook was removed; nothing of it is in the build.
+- **Full Scenery, culling by the camera's view** (the user: "cull scenery, textures and meshes depending on the camera
+  frustum, 4:3 or widescreen"). Tried first: every mesh some zone lists (a mesh's `+0x130` mask not zero, 436 of 482 in
+  Wu Shi Map 01): no helpers, but floor shards of another zone. Kept: the zones in view. The zone volumes (read only,
+  proven from the code): volume i (0..15, ids at `0x515DA0`, -1 unused; filled at the room's load by `0x306D10` and
+  `0x306F08`) is mesh and node `id` of the room's model (actor `0x5E3A80`; model `*(0x67C890 + slot * 12 + 0x10)`,
+  instance `*(0x668A20 + slot * 0x18 + 8)`): the mesh's eight local corners at `+0x90 + k * 0x10` plus the node's
+  world position (`+0xA0`; a non-zero signed byte at `+0x15C` names the node to use), not rotated; the zone number is
+  the index; the hero's zone is the last volume holding him (`0x307748`), 0 when none, or the one a script forces
+  (`visoverride`, `0x515E24`). The camera's planes at `0x77FC20` are six `{n, d}` with `n.p + d > 0` inside. Each frame
+  the hook of CullAndSortMeshes adds every zone with a volume not wholly outside one plane, and gives both calls the
+  meshes of those zones from list 32 (same order: `+0x114` and the texture ranges at `0x6667B8` index it) in a buffer
+  of ours (`guestMalloc`, 4096 entries a list); the game's frustum test then culls them. Unchanged while a zone is
+  forced or only the hero's zone is in view. Known limits (from the code, not seen): a mesh of another zone gets the
+  current zone's lights (`0x629DA0`), and its texture animation (`0x2416A0`) runs only for the current zone's meshes.
+- **Checked**: Wu Shi Map 01 at 21:9 with Camera Hold turned: zone 0 plus zones 1 and 2 in view (432-436 of 482
+  meshes instead of 178), the picture the same as the game's (no helpers, stand-ins or fog cards; the one difference a
+  pixel of camera). The room pass with it (108 rooms, the same script as the pass before it): no crash, no missing
+  target; per room the pictures 14 and 21 s after the load against the earlier pass: the largest differences are
+  gameplay (fights, effects, a Game Over, the camera), none showed a helper or a stand-in; the steady frame rate the
+  same (59.46 and 59.49 on average, 350 readings). Not seen yet: a place where the ground was missing before (the user
+  saw it "in some places"); Foundry Map 5 kept two Map Select presses from taking (an event of the room), not a fault.
