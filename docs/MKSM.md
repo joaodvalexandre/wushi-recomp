@@ -5102,3 +5102,7 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   and host pad off): 20 with the quick build, 30 with the release build, 30 with the release build in the package's
   layout, 20 with the v0.2.0 package that froze one in ten the day before: 100 runs, no freeze, no `BAD` write. The
   build is not what changed; the condition that brings it is unknown (the clock is not it: `MKSM_TEST_CLOCK`, 2026-12-19).
+- **On by default** (the user, 2026-12-20: "turn the trap on by default"): the trap costs nothing while nothing writes
+  the three words, so every game arms it, quiet except the `[mksm-guard] BAD` lines (`MKSM_MEM_GUARD=0` off, `=1` also
+  the ordinary writes), until a run of ours or a player's report names the writer; then it is removed. Checked: a new
+  game at the default logs only the armed line and plays on.

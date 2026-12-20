@@ -1,4 +1,4 @@
-// MKSM_MEM_GUARD=1, a diagnostic: the freezes of 2026-12-13, 2026-12-18 and 2026-12-19 began when the CRI file
+// The wide overwrite's trap, on by default until its writer is caught (the user, 2026-12-20; MKSM_MEM_GUARD=0 off): the freezes of 2026-12-13, 2026-12-18 and 2026-12-19 began when the CRI file
 // system's server thread (0x415990) called the callback at 0x75C0D8, a slot only ever cleared by the game, and found a
 // heap pointer there; the same pointer filled 0x75C0DC, the room manager's map word 0x5E32C4 and the preferences' mode
 // word: something wrote one value over a wide range of memory, during a room's load.
@@ -6,8 +6,8 @@
 // started later included) on the slot, its argument and the map word, and a vectored exception handler logs each write
 // as it happens, in the writing thread: its name, the value, and its stack, each frame named by the generated function
 // that holds it (sub_<guest address>+offset, from the runtime's table of generated functions, so it works without
-// debug symbols) ([mksm-guard] lines). The map word's ordinary writes (small map numbers) are logged once each too, a
-// handful per run. When the slot takes a value other than zero, the run of that value around the slot is measured and
+// debug symbols) ([mksm-guard] lines). Only foreign values are logged (BAD); MKSM_MEM_GUARD=1 also logs the ordinary
+// writes (the game's clears of the slot, the map numbers), a handful per run. When the slot takes a value other than zero, the run of that value around the slot is measured and
 // the guest memory saved to logs\memguard-rdram.bin (32 MB, never committed). No thread spins: the cost is nil.
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -52,6 +52,7 @@ namespace mksm_memguard
         std::vector<std::pair<uintptr_t, uint32_t>> g_functions; // host entry, guest address; sorted by host entry
         std::atomic<int> g_reports{0};
         std::atomic<bool> g_badSlot{false};
+        bool g_verbose = false;
         std::mutex g_logLock;
         ULONGLONG g_startTick = 0;
 
@@ -141,7 +142,7 @@ namespace mksm_memguard
                     bad = value != 0u;
                 // the map word's ordinary changes: logged, without the stack after the first few
                 const int n = g_reports.fetch_add(1);
-                if (!bad && n >= 40)
+                if (!bad && (!g_verbose || n >= 40))
                     continue;
                 std::lock_guard<std::mutex> lock(g_logLock);
                 std::fprintf(stderr, "[mksm-guard] %s0x%08X written: 0x%08X by thread %lu %ls at %.1f s:%s\n",
@@ -214,12 +215,14 @@ namespace mksm_memguard
     }
 
     // table: the runtime's generated functions, one per 4 bytes of guest code from base (count slots)
-    void start(const uint8_t *rdram, const char *dumpPath, const void *const *table, uint32_t base, uint32_t count)
+    void start(const uint8_t *rdram, const char *dumpPath, const void *const *table, uint32_t base, uint32_t count,
+               bool verbose)
     {
         if (!rdram)
             return;
         g_rdram = rdram;
         g_startTick = GetTickCount64();
+        g_verbose = verbose;
         g_dumpPath = dumpPath ? dumpPath : "";
         if (table)
         {
@@ -268,7 +271,7 @@ namespace mksm_memguard
                 Sleep(50);
             }
         }).detach();
-        std::fprintf(stderr, "[mksm-guard] hardware breakpoints on 0x%08X, 0x%08X and 0x%08X (MKSM_MEM_GUARD=1), %zu functions named\n",
+        std::fprintf(stderr, "[mksm-guard] hardware breakpoints on 0x%08X, 0x%08X and 0x%08X (MKSM_MEM_GUARD=0 turns them off), %zu functions named\n",
                      kSlot, kSlotArg, kMapWord, g_functions.size());
     }
 }
