@@ -1,6 +1,7 @@
 // Tests of the launcher's model: the ISO 9660 reader and extraction (on a small image built here), SYSTEM.CNF's boot
 // line, the settings file's text (src/settings_ini.h, shared with the game) and the game folder check.
 #include "support_report.h"
+#include "issue_post.h"
 #include "hd_cache.h"
 #include "iso9660.h"
 #include "launcher_core.h"
@@ -966,6 +967,33 @@ namespace
     }
 }
 
+// Issues opened by the launcher (issue_post.h): the request's text, the API's address, a body cut to GitHub's limit, a
+// crash's title. Nothing is sent here.
+void testIssuePost()
+{
+    CHECK(issues::jsonEscape("a\"b\\c\nd\te\x01\xC3\xA9") == "a\\\"b\\\\c\\nd\\te\\u0001\xC3\xA9");
+    CHECK(issues::issueJson("T", "B\n") == "{\"title\":\"T\",\"body\":\"B\\n\"}");
+    CHECK(issues::apiUrl("https://github.com/owner/repo/issues/new") == "https://api.github.com/repos/owner/repo/issues");
+    CHECK(issues::apiUrl("https://github.com/owner/repo") == "https://api.github.com/repos/owner/repo/issues");
+    CHECK(issues::apiUrl("https://example.com/owner/repo").empty() && issues::apiUrl("https://github.com/owner").empty());
+    CHECK(issues::apiUrl(launcher::kProfile.issueUrl).find("https://api.github.com/repos/") == 0);
+    CHECK(issues::fitBody("short") == "short");
+    std::string body = "start\n```\n";
+    for (int i = 0; i < 5000; ++i)
+        body += "line " + std::to_string(i) + " of the game's output\n";
+    body += "```\nend\n";
+    const std::string fitted = issues::fitBody(body, 20000);
+    CHECK(fitted.size() < 20100 && fitted.find("start") == 0 && fitted.find("end\n") != std::string::npos &&
+          fitted.find("[... cut") != std::string::npos);
+    size_t fences = 0;
+    for (size_t at = fitted.find("```"); at != std::string::npos; at = fitted.find("```", at + 3))
+        ++fences;
+    CHECK(fences % 2 == 0);
+    CHECK(issues::crashTitle("WuShi Recomp crash\nwhat: access violation\nwhere: ps2EntryRunner.exe+0x1234\nthread: main\n") ==
+          "Crash: access violation at ps2EntryRunner.exe+0x1234");
+    CHECK(issues::crashTitle("") == "Crash");
+}
+
 int main()
 {
     const std::filesystem::path scratch = std::filesystem::temp_directory_path() / "wushi_launcher_tests";
@@ -988,6 +1016,7 @@ int main()
     testChangedFiles(scratch);
     testHdCache(scratch);
     testSupportReport(scratch);
+    testIssuePost();
     std::filesystem::remove_all(scratch, error);
     std::printf("launcher tests: %d checks, %d failed\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

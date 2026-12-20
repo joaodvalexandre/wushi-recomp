@@ -38,3 +38,6 @@ wushi.lock
 
 # Local working notes (to-dos for the next session; never committed)
 notes/
+
+# The launcher's issue token (launcher/CMakeLists.txt, src/issue_post.h): never committed
+secrets/

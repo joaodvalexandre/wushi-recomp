@@ -120,11 +120,15 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    when it closes); a second start brings that game's window to the front and ends (`src/z_single_instance.cpp`;
    `MKSM_SINGLE_INSTANCE=0` lets two run).
    A crash writes `logs\crash.txt` and `logs\crash.dmp` (`src/z_crash.cpp`, `MKSM_CRASH_LOG=0` off); the launcher then
-   offers a redacted support report in `reports\` (`launcher/src/support_report.cpp`, `redact.h`; nothing is sent);
-   its Report form (Game files page, and the crash prompt) asks the kind, a title, what happened and how to make it
-   happen again, then opens GitHub's new-issue page filled in with them and the support report (`support::issueLink`;
-   too long for a link, the report goes to the clipboard to paste); the player sends it with a GitHub account, the
-   launcher holds no key. The HD pack's download is held back for now ("comes at a later date", the button greyed;
+   offers a redacted support report in `reports\` (`launcher/src/support_report.cpp`, `redact.h`). A launcher built
+   with the issue token (`launcher/src/issue_post.h`: a fine-grained token, Issues only, of this repository, read at
+   configure time from `secrets/issue_token.txt`, git-ignored, or `WUSHI_ISSUE_TOKEN`, scrambled into the program; never
+   committed; the user, 2026-12-20) posts to the repository's issues itself: the crash prompt asks Send, Always send,
+   Add details or Not now (`launcher.crash_reports`: ask, always, never, the Launcher page's "Crash reports" row), and
+   the Report form (Game files page) sends the kind, a title, what happened, how to make it happen again and the support
+   report (bodies over 60,000 characters keep their start and end). Without the token the form opens GitHub's
+   new-issue page filled in instead (`support::issueLink`; too long for a link, the report goes to the clipboard), sent
+   with the player's GitHub account. The HD pack's download is held back for now ("comes at a later date", the button greyed;
    the user, 2026-12-19), as the subtitles'.
    Faster loads (`game.load_turbo`, on by default, the launcher's "Faster Loads" row only, off in Classic mode;
    `PS2X_LOAD_TURBO=0|1|<speed>`): while the picture stands still the vertical blanks come up to 16 times

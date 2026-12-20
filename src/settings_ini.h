@@ -111,6 +111,7 @@ namespace mksm_settings
         {"mods.mksmhook", "MKSM_HOOK", "0", "1: the hook menu, inspired by ermaccer's MKSMHook (L3, H on the keyboard, opens it in the game: free camera, game mode, enemy spawner, freeze, debug menu; any character on the character select)", true},
         {"launcher.close_on_play", "", "1", "1 closes the launcher when the game starts"},
         {"launcher.reopen_after_game", "", "1", "1: a launcher closed for the game (or the game started by Steam) opens again when the game closes"},
+        {"launcher.crash_reports", "", "ask", "after the game stopped with an error: ask whether to send a crash report to the project's GitHub issues (ask), send it without asking (always), or never ask (never); only in a launcher built with the issue token"},
         {"launcher.update_reminders", "", "1", "1: when the launcher starts and a new release is out, it asks to update (0 after Never remind me)"},
         {"launcher.hook_unlocked", "", "0", "1: the Mods page shows the hook menu's switch", true},
     };

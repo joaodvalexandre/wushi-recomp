@@ -2,6 +2,7 @@
 // settings (settings.ini, shared with the game: src/settings_ini.h), the saves, the mods, updates, Steam and the
 // game files (the first-run install from the player's disc image).
 #include "hd_cache.h"
+#include "issue_post.h"
 #include "launcher_core.h"
 #include "saves.h"
 #include "steam_shortcuts.h"
@@ -25,6 +26,7 @@
 #include <atomic>
 #include <cstdio>
 #include <fstream>
+#include <future>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -544,11 +546,17 @@ namespace
         onOffRow("Close when the game starts", "launcher.close_on_play", nullptr);
         onOffRow("Reopen when the game closes", "launcher.reopen_after_game",
                  "The launcher comes back when the game closes, also when Steam started the game.");
+        if (issues::available())
+            choiceRow("Crash reports", "launcher.crash_reports",
+                      {{"ask", "Ask"}, {"always", "Always send"}, {"never", "Never"}},
+                      "After the game stopped with an error, a crash report can go to the project's GitHub issues (public): "
+                      "the versions, the settings, the crash and the game's output, with your folders and names taken out.");
         if (restoreButton())
             restoreDefaults({"game.language", "game.voice_language", "game.subtitles", "game.scorpion_unfiltered", "game.difficulties", "game.survival",
                              "game.photo_mode", "game.load_turbo", "discord.presence", "enhancements.cinematic_bars",
                              "enhancements.camera_hold", "enhancements.camera_speed", "enhancements.camera_smoothing",
-                             "game.classic", "launcher.close_on_play", "launcher.reopen_after_game"});
+                             "game.classic", "launcher.close_on_play", "launcher.reopen_after_game",
+                             "launcher.crash_reports"});
     }
 
     // ---- controls: the keys and gamepad buttons of each of the game's actions (control_actions.h) -------------------
@@ -1007,8 +1015,9 @@ namespace
             setStatus(error);
     }
 
-    // The Report form (the user, 2026-12-19): a few questions whose answers fill GitHub's page for a new issue in the
-    // browser, with the support report; the player sends it there with a GitHub account (the launcher holds no key)
+    // The Report form (the user, 2026-12-19): a few questions whose answers, with the support report, open an issue in
+    // the project's repository: sent by the launcher itself when a token is built in (issue_post.h, the user,
+    // 2026-12-20), else filled into GitHub's page in the browser for the player to send with a GitHub account
     struct ReportForm
     {
         bool open = false; // asked to open this frame
@@ -1029,19 +1038,78 @@ namespace
         g_report.open = true;
     }
 
+    // The support report's text (written to reports\ as well), or nothing when it cannot be written.
+    std::string supportReportText()
+    {
+        std::filesystem::path file;
+        std::string error;
+        if (!support::write(g_app.paths, g_app.settings, file, error))
+            return std::string();
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+
+    // An issue being opened by the launcher (issues::post, off the window's thread); its answer in the status line.
+    struct IssuePost
+    {
+        std::future<issues::Posted> pending;
+        bool crash = false;      // the crash's report: the crash log is moved aside once GitHub took it
+        bool crashTried = false; // one try a session for a crash, so a PC offline is not asked again and again
+    } g_post;
+
+    bool posting()
+    {
+        return g_post.pending.valid();
+    }
+
+    void startPost(const std::string &title, const std::string &body, bool crash)
+    {
+        g_post.crash = crash;
+        g_post.crashTried = g_post.crashTried || crash;
+        g_post.pending = std::async(std::launch::async, issues::post, title, body);
+        setStatus("Sending the report to GitHub...");
+    }
+
+    void pollPost()
+    {
+        if (!g_post.pending.valid() || g_post.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        const issues::Posted posted = g_post.pending.get();
+        if (posted.status == 201)
+        {
+            setStatus("Thank you: the report is on GitHub" + (posted.url.empty() ? std::string(".") : ", " + posted.url));
+            if (g_post.crash)
+                support::dismissCrash(g_app.paths);
+        }
+        else
+            setStatus("The report could not be sent (" + posted.error + "). Report a problem on the Game files page opens "
+                      "GitHub's page instead.");
+        g_post.crash = false;
+    }
+
+    // The crash's issue: its title from the crash log, the support report (which holds the crash) as its body.
+    void sendCrashReport()
+    {
+        const redact::Rules rules = support::machineRules(g_app.paths);
+        std::string crash;
+        {
+            std::ifstream in(support::crashLog(g_app.paths), std::ios::binary);
+            crash.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const support::Issue issue{"Crash or freeze", redact::line(issues::crashTitle(crash), rules),
+                                   "The game stopped with an error. Sent by the launcher's crash prompt.", ""};
+        startPost(issue.title, support::issueBody(issue, supportReportText()), true);
+    }
+
     void sendReport()
     {
         support::Issue issue{kReportKinds[g_report.kind], g_report.title, g_report.what, g_report.steps};
-        std::string report;
-        if (g_report.addReport)
+        const std::string report = g_report.addReport ? supportReportText() : std::string();
+        if (issues::available())
         {
-            std::filesystem::path file;
-            std::string error;
-            if (support::write(g_app.paths, g_app.settings, file, error))
-            {
-                std::ifstream in(file, std::ios::binary);
-                report.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-            }
+            startPost(issue.title, support::issueBody(issue, report), g_report.crash);
+            g_report.crash = false; // dismissed once GitHub took it (pollPost)
+            return;
         }
         const support::IssueLink link = support::issueLink(issue, report);
         if (!link.clipboard.empty())
@@ -1073,8 +1141,12 @@ namespace
         if (!ImGui::BeginPopupModal("Report a problem", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
             return;
         ImGui::PushTextWrapPos(600.0f);
-        ImGui::TextDisabled("Your answers fill GitHub's page for a new issue in your browser; you check it and send it "
-                            "there with your GitHub account. Nothing is sent by the launcher.");
+        if (issues::available())
+            ImGui::TextDisabled("Your answers are sent to the project's GitHub issues, where everyone can read them: no "
+                                "account needed. The support report has your folders and names taken out.");
+        else
+            ImGui::TextDisabled("Your answers fill GitHub's page for a new issue in your browser; you check it and send "
+                                "it there with your GitHub account. Nothing is sent by the launcher.");
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         ImGui::SetNextItemWidth(260.0f);
@@ -1088,9 +1160,9 @@ namespace
         ImGui::Checkbox("Add the support report (versions, settings, the last crash and the game's output; "
                         "folders and names taken out)", &g_report.addReport);
         ImGui::Spacing();
-        const bool ready = g_report.title[0] != '\0' && g_report.what[0] != '\0';
+        const bool ready = g_report.title[0] != '\0' && g_report.what[0] != '\0' && !posting();
         ImGui::BeginDisabled(!ready);
-        if (ImGui::Button("Open on GitHub", ImVec2(180.0f, 0.0f)))
+        if (ImGui::Button(issues::available() ? "Send to GitHub" : "Open on GitHub", ImVec2(180.0f, 0.0f)))
         {
             sendReport();
             closeReport();
@@ -1179,10 +1251,15 @@ namespace
         }
         ImGui::Spacing();
         heading("Support");
-        note("Report a problem asks a few questions and opens GitHub's page for a new issue, filled in with your answers "
-             "and a support report: the versions, the display and control settings, the last crash and the game's "
-             "output, with your folders, user name and computer name taken out. You send it there with a GitHub "
-             "account; the launcher sends nothing.");
+        if (issues::available())
+            note("Report a problem asks a few questions and sends them to the project's GitHub issues with a support "
+                 "report: the versions, the display and control settings, the last crash and the game's output, with "
+                 "your folders, user name and computer name taken out. Issues are public; no account is needed.");
+        else
+            note("Report a problem asks a few questions and opens GitHub's page for a new issue, filled in with your "
+                 "answers and a support report: the versions, the display and control settings, the last crash and the "
+                 "game's output, with your folders, user name and computer name taken out. You send it there with a "
+                 "GitHub account; the launcher sends nothing.");
         if (ImGui::Button("Report a problem"))
             openReport(0);
         ImGui::SameLine();
@@ -2778,21 +2855,55 @@ namespace
         else
             ImGui::TextColored(kDim, "Settings: %s", g_app.settings.file().string().c_str());
 
-        // the game crashed (logs\crash.txt, written by the game): asked once
+        // the game crashed (logs\crash.txt, written by the game): asked once; with a token built in, sent to GitHub's
+        // issues by the player's choice (launcher.crash_reports: ask, always, never; the user, 2026-12-20)
+        pollPost();
         static double crashChecked = -100.0;
-        if (GetTime() - crashChecked > 2.0 && !ImGui::IsPopupOpen("The game stopped") && !g_report.crash)
+        const std::string crashReports = g_app.settings.get("launcher.crash_reports");
+        if (GetTime() - crashChecked > 2.0 && !ImGui::IsPopupOpen("The game stopped") && !g_report.crash && !posting() &&
+            !g_post.crashTried)
         {
             crashChecked = GetTime();
             if (!support::crashLog(g_app.paths).empty() && !launcher::gameRunning())
-                ImGui::OpenPopup("The game stopped");
+            {
+                if (issues::available() && crashReports == "always")
+                    sendCrashReport();
+                else if (!issues::available() || crashReports != "never")
+                    ImGui::OpenPopup("The game stopped");
+            }
         }
         if (ImGui::BeginPopupModal("The game stopped", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         {
             ImGui::TextUnformatted("The game stopped with an error last time it ran.");
-            ImGui::TextUnformatted("A report on GitHub, with a support report (your folders and names taken out),");
-            ImGui::TextUnformatted("helps to find why. Nothing is sent by the launcher.");
-            ImGui::Spacing();
-            if (ImGui::Button("Report the problem", ImVec2(220.0f, 0.0f)))
+            if (issues::available())
+            {
+                ImGui::TextUnformatted("Send a crash report to the project's GitHub issues? It holds the versions, the");
+                ImGui::TextUnformatted("settings, the crash and the game's output, with your folders and names taken out;");
+                ImGui::TextUnformatted("issues are public. Add details lets you say what you were doing.");
+                ImGui::Spacing();
+                if (ImGui::Button("Send", ImVec2(110.0f, 0.0f)))
+                {
+                    sendCrashReport();
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Always send", ImVec2(130.0f, 0.0f)))
+                {
+                    g_app.settings.set("launcher.crash_reports", "always");
+                    saveSettings();
+                    sendCrashReport();
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+            }
+            else
+            {
+                ImGui::TextUnformatted("A report on GitHub, with a support report (your folders and names taken out),");
+                ImGui::TextUnformatted("helps to find why. Nothing is sent by the launcher.");
+                ImGui::Spacing();
+            }
+            if (ImGui::Button(issues::available() ? "Add details" : "Report the problem",
+                              ImVec2(issues::available() ? 130.0f : 220.0f, 0.0f)))
             {
                 openReport(0);
                 g_report.crash = true; // its report holds the crash: moved aside once the form closes
