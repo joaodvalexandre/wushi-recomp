@@ -1892,10 +1892,13 @@ namespace
         std::fprintf(stderr, "[mksm-threads] tracing CreateThread and StartThread\n");
     }
 
-    // MKSM_TRACE_NODE_LOOP=1: sub_0023CB98 climbs a node's parent links (+0x40) up to the root (object + 0x50), writing
-    // each node into the array at 0x6637F8. Once in a save load a node's parent was the node itself, and the walk filled
-    // all memory above the array. The guard walks the chain first (read only); when it loops it prints the object, the
-    // nodes and the caller, and skips the call.
+    // The bone-parent walks' guard, always on (MKSM_NODE_LOOP_GUARD=0 removes it): sub_0023CB98 climbs a node's parent
+    // links (+0x40) up to the root (object + 0x50), writing each node into the array at 0x6637F8, with no bound. When a
+    // node is used before the load links it (its parent is itself: in a save load on 2026-12-08, while the new game's
+    // opening cutscene loads on 2026-12-19 and 12-20, about one game in twenty), the walk wrote that address over all
+    // memory, wrapping past 32 MB: the room's map word, the CRI file system's callback (the black screen) and the rest.
+    // The guard walks the chain first (read only); when it loops it skips the call (that bone is not updated that
+    // frame) and logs one [mksm-nodeloop] line, the first four times; MKSM_TRACE_NODE_LOOP=1 adds the nodes in hex.
     constexpr uint32_t kParentWalkAddress = 0x0023CB98u;
     constexpr uint32_t kParentWalk2Address = 0x0023CA20u; // the same walk, which also skips objects with +0x1000 == 1
     constexpr uint32_t kParentWalkFirstWord = 0x27BDFFA0u;
@@ -1903,6 +1906,7 @@ namespace
     PS2Runtime::RecompiledFunction g_originalParentWalk = nullptr;
     PS2Runtime::RecompiledFunction g_originalParentWalk2 = nullptr;
     uint32_t g_parentLoopReports = 0;
+    uint32_t g_parentLoopSkips = 0;
 
     bool isRamAddress(uint32_t address)
     {
@@ -1917,7 +1921,12 @@ namespace
         {
             const uint32_t slot = readU32(rdram, self + 0x68u);
             const uint32_t object = readU32(rdram, kSceneSlots + slot * 0x18u + 8u);
-            if (isRamAddress(object) && isRamAddress(readU32(rdram, object + 0x18u)))
+            // the walks' own early returns: nothing drawn yet ([0x4F4EE0] = 0), or the object loading (+0x1000 = 1),
+            // which sub_0023CB98 tests only while [0x4F531C] is set
+            const bool walks = readU32(rdram, 0x004F4EE0u) != 0u &&
+                               !(isRamAddress(object) && readU32(rdram, object + 0x1000u) == 1u &&
+                                 (function != kParentWalkAddress || readU32(rdram, 0x004F531Cu) != 0u));
+            if (walks && isRamAddress(object) && isRamAddress(readU32(rdram, object + 0x18u)))
             {
                 const uint32_t first = readU32(rdram, object + 0x18u) + index * 0x1C0u;
                 const uint32_t root = object + 0x50u;
@@ -1930,8 +1939,16 @@ namespace
                 }
                 if (steps == 4096u)
                 {
+                    ++g_parentLoopSkips;
+                    if (g_parentLoopReports >= 4u && (g_parentLoopSkips % 600u) == 0u)
+                        std::fprintf(stderr, "[mksm-nodeloop] %u walks skipped so far (object 0x%08X, loading=%u)\n",
+                                     g_parentLoopSkips, object, readU32(rdram, object + 0x1000u));
                     if (g_parentLoopReports++ < 4u)
                     {
+                        static const bool dumpNodes = [] {
+                            const char *v = std::getenv("MKSM_TRACE_NODE_LOOP");
+                            return v && *v && *v != '0';
+                        }();
                         std::fprintf(stderr,
                                      "[mksm-nodeloop] parent links loop in 0x%08X: self=0x%08X slot=%u object=0x%08X nodes=0x%08X "
                                      "index=%u first=0x%08X loading=%u [0x4F4EE0]=%u [0x4F531C]=%u ra=0x%08X thread=%d\n",
@@ -1940,7 +1957,7 @@ namespace
                                      readU32(rdram, 0x004F531Cu), getRegU32(ctx, 31),
                                      runtime->eeScheduler().currentThreadId());
                         node = first;
-                        for (int i = 0; i < 6; ++i)
+                        for (int i = 0; dumpNodes && i < 6; ++i)
                         {
                             std::fprintf(stderr, "[mksm-nodeloop]  node 0x%08X:", node);
                             for (uint32_t w = 0; w < 0x1C0u; w += 4u)
@@ -1973,10 +1990,53 @@ namespace
             g_originalParentWalk2(rdram, ctx, runtime);
     }
 
+    // LinkBones (0x255260, model a0, parent table a1: per bone the parent's index, -1 for the root) links bone i under
+    // bones[table[i]]; an entry naming the bone itself makes it its own parent (+0x40 = +0x44 = itself), and the parent
+    // walks then wrote over all memory or the bone solver spun (2026-12-20: the new game's opening cutscene, about one
+    // game in twenty, a model of scene slot 2). Such an entry is linked to the root for the call (the table is given back
+    // as it was) and logged with the caller and the table ([mksm-bones]).
+    constexpr uint32_t kLinkBonesAddress = 0x00255260u, kLinkBonesFirstWord = 0x27BDFF60u;
+    PS2Runtime::RecompiledFunction g_originalLinkBones = nullptr;
+    uint32_t g_linkBonesReports = 0;
+
+    void guardedLinkBones(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const uint32_t model = getRegU32(ctx, 4), table = getRegU32(ctx, 5);
+        std::vector<uint32_t> selfEntries;
+        if (isRamAddress(model) && table != 0u && isRamAddress(table))
+        {
+            const int32_t count = static_cast<int32_t>(readU32(rdram, model + 0x30u));
+            for (int32_t i = 0; i < count && i < 4096; ++i)
+            {
+                if (static_cast<int32_t>(readU32(rdram, table + static_cast<uint32_t>(i) * 4u)) == i)
+                    selfEntries.push_back(static_cast<uint32_t>(i));
+            }
+            if (!selfEntries.empty() && g_linkBonesReports++ < 16u)
+            {
+                std::string entries;
+                for (int32_t i = 0; i < count && i < 12; ++i)
+                {
+                    char text[16];
+                    std::snprintf(text, sizeof(text), " %d", static_cast<int32_t>(readU32(rdram, table + i * 4u)));
+                    entries += text;
+                }
+                std::fprintf(stderr,
+                             "[mksm-bones] LinkBones: %zu bone(s) their own parent (first %u), model=0x%08X bones=%d "
+                             "table=0x%08X:%s ra=0x%08X; linked to the root\n",
+                             selfEntries.size(), selfEntries.front(), model, count, table, entries.c_str(),
+                             getRegU32(ctx, 31));
+            }
+            for (uint32_t i : selfEntries)
+                writeU32(rdram, table + i * 4u, 0xFFFFFFFFu);
+        }
+        g_originalLinkBones(rdram, ctx, runtime);
+        for (uint32_t i : selfEntries)
+            writeU32(rdram, table + i * 4u, i);
+    }
+
     void installNodeLoopGuard(PS2Runtime &runtime)
     {
-        const char *flag = std::getenv("MKSM_TRACE_NODE_LOOP");
-        if (!flag || !*flag || *flag == '0')
+        if (const char *flag = std::getenv("MKSM_NODE_LOOP_GUARD"); flag && *flag == '0')
             return;
         const uint8_t *rdram = runtime.memory().getRDRAM();
         g_originalParentWalk = runtime.lookupFunction(kParentWalkAddress);
@@ -1991,6 +2051,10 @@ namespace
         }
         std::fprintf(stderr, "[mksm-nodeloop] guarding the parent walks at 0x%08X and 0x%08X\n", kParentWalkAddress,
                      kParentWalk2Address);
+        g_originalLinkBones = runtime.lookupFunction(kLinkBonesAddress);
+        if (readU32(rdram, kLinkBonesAddress) != kLinkBonesFirstWord || !g_originalLinkBones ||
+            !runtime.replaceFunction(kLinkBonesAddress, guardedLinkBones))
+            std::fprintf(stderr, "[mksm-bones] cannot install the LinkBones guard\n");
     }
 
     // The call trace (MKSM_TRACE_CALLS, MKSM_TRACE_STRINGS, MKSM_TRACE_SUMMARY, MKSM_TRACE_WATCH), the thread and GS

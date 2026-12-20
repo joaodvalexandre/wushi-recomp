@@ -102,7 +102,11 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    `MKSM_VU0=verify`, `MKSM_VU0=verify:<n>` and `MKSM_VU0_STATS=1` work as their VU1 counterparts (`[mksm-vu0]` lines).
    `MKSM_VU0_IMAGE_DIR=<folder>` saves any VU0 micro memory that is not translated, to add it to `config/vu0_images.txt`.
    `MKSM_TRACE_ROOM=1` logs every room change (`[mksm-room]`: map number, area, name; the room watcher itself always runs, for the HD pictures).
-   `MKSM_TRACE_NODE_LOOP=1` guards the two bone-parent walks against a looping list (`[mksm-nodeloop]`, see `docs/MKSM.md`).
+   The opening cutscene's freeze (about one new game in ten or twenty): `LinkBones` (`0x255260`) sometimes gets a parent
+   table of zeros, which makes bone 0 its own parent, and the bone-parent walks (`0x23CB98`, `0x23CA20`) then wrote over
+   all memory (the black screen after the cutscene's skip); always on, an entry naming its own bone is linked to the root
+   for the call (`[mksm-bones]`), and the walks skip a looping list (`[mksm-nodeloop]`); `MKSM_NODE_LOOP_GUARD=0` removes
+   both, `MKSM_TRACE_NODE_LOOP=1` adds the nodes in hex (see `docs/MKSM.md`, 2026-12-20).
    PC settings live in `settings.ini` beside the game folder (`MKSM_SETTINGS=<file>` names another; environment
    variables still override it): the Select pause menu has a "PC Settings" row after Options (the Game Options box with the PC rows), the main menu's
    Options a "PC Settings" row and page (`MKSM_PC_OPTIONS=0` removes both), with `MKSM_SETTINGS_MENU=1`, F2 opens the

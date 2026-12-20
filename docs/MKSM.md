@@ -1582,7 +1582,8 @@ changes, not cleanups, and cannot be checked without the game. The Linux-only FT
 - **Diagnostic** (`src/mksm_overrides.cpp`, off by default): `MKSM_TRACE_NODE_LOOP=1` walks the chain read-only before
   either function; when it loops it prints up to 4 `[mksm-nodeloop]` reports (function, self, slot, object, index,
   the `+0x1000` flag, `[0x4F4EE0]`, `[0x4F531C]`, caller, thread, the first nodes in hex) and skips the call, so memory
-  is not destroyed. Whether the game recovers when both walks are skipped is not known yet.
+  is not destroyed. Whether the game recovers when both walks are skipped is not known yet (it does not: the cause
+  and its fix, a parent table naming bone 0 its own parent, are in the entry of 2026-12-20; the guard is always on since).
 - **`patches/0070`**: the EE kernel has no time slicing. Upstream switched to a ready thread of the same priority at
   the end of each 65536-cycle slice (once interrupts are enabled, patch 0048); now only a thread of higher priority
   takes the CPU there, as on the console and as patch 0060 did for the IOP. The 0048 test "no time-slice switch while
@@ -5106,3 +5107,32 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   the three words, so every game arms it, quiet except the `[mksm-guard] BAD` lines (`MKSM_MEM_GUARD=0` off, `=1` also
   the ordinary writes), until a run of ours or a player's report names the writer; then it is removed. Checked: a new
   game at the default logs only the armed line and plays on.
+
+### 2026-12-20: the opening cutscene's freeze caught and fixed: a bone table that names bone 0 its own parent
+
+- **The writer** (the trap, verbose, new games in the package's layout, caught in run 20 of a loop): `sub_0023CB98`,
+  the bone-parent walk called by the bone-transform reader `sub_00225ED0` (ra `0x225F60`) on the main thread. It
+  climbs a bone's parent links (`+0x40`) to the object's root (`object + 0x50`), writing each into the array at
+  `0x6637F8` with no bound; bone 0 of the model `0x009EF030` (scene slot 2, 76 bones, records of 0x1C0 at
+  `[object + 0x18]`) had `+0x40 = +0x44 =` itself, so the walk wrote that address over all memory (8,385,832 of
+  8,388,608 words): the CRI slot (the black screen), the map word, the mode word.
+- **Skipping the walk is not enough**: with both walks guarded (the old `MKSM_TRACE_NODE_LOOP` guard, its test now
+  following the walks' own early returns on `[0x4F4EE0]`, the `+0x1000` flag and `[0x4F531C]`), memory stayed whole,
+  but the bone solver `0x2453F8` (from `0x245C88`) could not resolve a bone that is its own parent and the game hung on
+  the loading screen ("Goro's Lair") at frame 2186. Not the re-parent functions `0x2B33F8` / `0x2B3AC8` (a guess from
+  the map: never called in 24 runs, the guard written for them removed again).
+- **The cause**: `LinkBones` `0x255260` (model in a0, parent table in a1: per bone the parent's index, -1 for the root)
+  links bone i under `bones + table[i] * 0x1C0`, or under the root when the table is null or the entry is -1. For that
+  model the table came all zeros, twice: from `Process_Character_Data` (ra `0x256714`, table `0x66D358`) and from the
+  clone path `0x25B6B8` (ra `0x25B754`, a table in the model's copy). Entry 0 = 0 makes bone 0 its own parent; the other
+  bones under bone 0 are harmless. Why the table is zero is not proven (inferred: its data not read yet when the model
+  is set up, a race of the load); in most runs the model is set up with a correct table or not in that slot at all.
+- **The fix** (`src/mksm_overrides.cpp`, `guardedLinkBones`, always on with the walks' guard; `MKSM_NODE_LOOP_GUARD=0`
+  removes both): before `LinkBones` runs, an entry that names the bone itself is set to -1 (the root) for the call and
+  given back after it, logged `[mksm-bones] LinkBones: ... linked to the root` with the model, the table, its first
+  entries and the caller. The walks' guard stays as a second line (a loop skipped, `[mksm-nodeloop]`).
+- **Verified**: the release build in the package's layout, 40 new games skipping the cutscene at 48-58 s, nothing
+  stopped at a catch: 4 runs (7, 8, 19, 26) logged the two `LinkBones` lines (model `0x9EF030`, 76 or 70 bones, the
+  tables all zeros) and played on like the others: the cutscene, then Liu Kang in Wu Shi Map 01 at 70-90 s (the shots
+  match a clean run's), frame 4806-4810 at 90 s, no loop, no `BAD` write, no missing target. The 36 others logged
+  nothing. One new game in ten met the zero table that day (1 in 20 the days before).
