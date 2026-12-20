@@ -170,8 +170,10 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    controls, Triangle, Circle or Select (Esc) go back to the pause menu
    (`MKSM_PHOTO_MODE=0`, `game.photo_mode`, the launcher's "Photo Mode" row, removes it; `MKSM_TRACE_PHOTO=1` logs it,
    `[mksm-photo]`). `MKSM_MEM_GUARD=1` (a diagnostic,
-   `src/z_mem_guard.cpp`) watches the CRI callback slot a wide overwrite of memory reached in two freezes and logs every
-   thread's stack when it changes (`[mksm-guard]`, the guest memory in `logs\memguard-rdram.bin`).
+   `src/z_mem_guard.cpp`) sets hardware write breakpoints (x64 debug registers, every thread) on the CRI callback slot a wide overwrite of memory
+   reached in three freezes, its argument and the room's map word, and logs each write with the writing thread's stack,
+   its frames named by the generated functions (`[mksm-guard]`, `BAD` for a foreign value; then the guest memory in
+   `logs\memguard-rdram.bin`); no cost while nothing writes there.
    `MKSM_SCORPION_UNFILTERED=1` (`game.scorpion_unfiltered`) makes Scorpion's rare combat lines frequent
    (`MKSM_TRACE_SCORPION=1` logs his voice picks). The HUD's corner pieces keep the picture's edges
    at a wide aspect, chosen by their callback (`hudSideOf`): in one-player play, in Ko-op (each player's pieces at

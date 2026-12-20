@@ -74,7 +74,8 @@ bool ps2xDecodePngRgba8(const std::string &path, std::vector<uint8_t> &pixels, u
 
 namespace mksm_memguard
 {
-    void start(const uint8_t *rdram, const char *dumpPath); // src/z_mem_guard.cpp, MKSM_MEM_GUARD=1
+    void start(const uint8_t *rdram, const char *dumpPath, const void *const *table, uint32_t base,
+               uint32_t count); // src/z_mem_guard.cpp, MKSM_MEM_GUARD=1
 }
 
 namespace ps2_stubs
@@ -11430,7 +11431,9 @@ namespace
         startRoomTrace(runtime);
         startThreadWatch(runtime);
         if (const char *v = std::getenv("MKSM_MEM_GUARD"); v && std::strcmp(v, "1") == 0)
-            mksm_memguard::start(runtime.memory().getRDRAM(), "logs\\memguard-rdram.bin"); // src/z_mem_guard.cpp
+            mksm_memguard::start(runtime.memory().getRDRAM(), "logs\\memguard-rdram.bin",
+                                 reinterpret_cast<const void *const *>(g_ps2RecompiledFunctionTable),
+                                 g_ps2RecompiledFunctionTableBase, g_ps2RecompiledFunctionTableSlotCount);
         std::fprintf(stderr, "[mksm] overrides applied: MKSM (SLES-53524)\n");
     }
 }

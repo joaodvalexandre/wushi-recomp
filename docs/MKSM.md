@@ -5082,3 +5082,23 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   font is cut to what it shows with a margin of 0.06 (`trimToContent`), so the face buttons (a 16-pixel margin in their
   128) show about 1.2 times larger; LB, RB, LT and RT already filled their cells. The glyph rectangles came from a
   one-time dump of the font struct (`+0x6EFC`, 16 bytes a glyph), removed after.
+
+### 2026-12-20: the opening cutscene's freeze, hunted with hardware breakpoints (not caught)
+
+- **What is known** (the frozen run of 2026-12-19, its log since overwritten; the lines kept above): the overwrite comes
+  at about 41.7 s of the `new_game` route, while the opening cutscene loads: after the VU0 program `scene`
+  (`C6A01BC1D56A3063`) is uploaded and before the cutscene's VU1 program `cut` (`8A34F4A8F0CE0620`), which every good run
+  uploads next. The skip (Start at 48-58 s) comes 6 to 16 s later and is not the cause; the player sees a black screen
+  after it because the game stopped loading. The words written (the CRI slot `0x75C0D8` and its argument, the room
+  manager's map word `0x5E32C4`, the preferences' mode word in the heap) are far apart: not one copy or fill loop,
+  more likely stores made through a wrong base register or a wrong saved state.
+- **The guard** (`MKSM_MEM_GUARD=1`, `src/z_mem_guard.cpp`) now sets hardware write breakpoints (DR0-DR2 of every
+  thread, the new ones armed within 50 ms) on the slot, its argument and the map word; a vectored exception handler
+  logs each write in the writing thread with its stack, each frame named by the runtime's table of generated functions
+  (`sub_<guest>+offset`, so the release build without symbols names them too), `BAD` for a foreign value, then saves the
+  guest memory. Nothing spins (the old guard kept a core busy). Checked: every run logs the game's own clears of the
+  slot at 0.1 s (`sub_00414FF0`) and the two writes of map 96 at 35.0 s (`sub_001310C8`) and 38.8 s (`sub_001DF0A0`).
+- **Runs** (release files' settings: window aspect, nearest, the monitor's rate, 16x anisotropy; second monitor, sound
+  and host pad off): 20 with the quick build, 30 with the release build, 30 with the release build in the package's
+  layout, 20 with the v0.2.0 package that froze one in ten the day before: 100 runs, no freeze, no `BAD` write. The
+  build is not what changed; the condition that brings it is unknown (the clock is not it: `MKSM_TEST_CLOCK`, 2026-12-19).
