@@ -5136,3 +5136,36 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   tables all zeros) and played on like the others: the cutscene, then Liu Kang in Wu Shi Map 01 at 70-90 s (the shots
   match a clean run's), frame 4806-4810 at 90 s, no loop, no `BAD` write, no missing target. The 36 others logged
   nothing. One new game in ten met the zero table that day (1 in 20 the days before).
+- **The trap removed** (`src/z_mem_guard.cpp` and its start; the user, 2026-12-20: on "until a run of ours or a
+  player's report names the writer; then it is removed"): its writer is named and fixed above.
+
+### 2026-12-20 (evening): room pass after the fix; a freeze entering Evil Monastery Map 1; the culling at a wide aspect
+
+- **Room pass** (the release build with the fix, in the package's layout, sound off; a new game, then the debug Map
+  Select, `MKSM_DEBUG_MENU=1`, 28 s a room; Extra left out): all 108 rooms load: Tombs 17, Wasteland 7, Foundry 10,
+  Wu Shi 12, Forest 12, Netherealm 30 (Goro's Lair last of its run), Evil Monastery 8. No crash, no loop, no `LinkBones`
+  catch. Once loaded every room holds 60 frames a second; the low readings are the loads (they span two of the 5 s
+  readings) and a few single dips (Tombs Maps 9 and 21, Survival 31). The Survival arenas and the Netherealm arenas
+  were passed one game per room: idle, the hero is killed there within about a minute and the Game Over screen took the
+  scripted presses (not a fault).
+- **Evil Monastery Map 1 froze once in three** (entered by Map Select from the new game's Wu Shi Map 01 at 80 s, the
+  first room of the Monastery run): 0 frames a second from the load on, one `[guest-branch:missing-target]` jump to
+  `0x1DFEE4C` (heap, not code) from the resource fixup walk `FUN_0033F738` (`0x33F738`, with `0x33FDB8`, `0x3413F8`,
+  `0x341420`: it adds the file's base to the links of a loaded tree, magic `0x4D4F4458`), as if the file were fixed up
+  twice or read before it was whole. The two runs after it loaded all eight rooms. Open; seen only through the debug
+  Map Select so far (a warp in the first seconds of a room), so not yet known to happen in play.
+- **Culling at a wide aspect** (the user: with the wide picture and without the cinematic bars, ground in view is
+  sometimes missing). Reverse engineering (read only), proven from the code: the frustum is built each camera update
+  by `0x236B08` -> `0x22C258` from the widened projection (width `640 / [0x4F4E08]`, height `[0x4F5010] * 2 * 1.2`): the
+  planes match the wide view exactly across and cover the whole height; the cinematic bars (`0x323398`, `0x323518`,
+  `0x3235B8`) only move their two sprites and never touch the frustum, a viewport or a scissor; the screen-space and VU1
+  clip tests follow the projection or are wide guard bands. The room's meshes reach the frustum test only through
+  per-zone lists (BuildViewLists `0x257820`: per zone bit at `0x6665A8 + i * 16` the opaque list, the other list and their
+  counts, at index 32 `0x6667A8` every mesh; the zone `0x642B14` is the box the hero stands in, `0x1D5578`), used by
+  DrawModelMeshes `0x2492F0` in its two calls of CullAndSortMeshes `0x242D60` (returns `0x249960`, `0x2499A8`).
+- **Tried and dropped: drawing every mesh** (CullAndSortMeshes given the full list; A/B in Wu Shi Map 01 at 21:9 with
+  Camera Hold, zone 0 lists 178 of 482 opaque meshes and 58 of 98 others): the full list also draws what the zone
+  leaves out on purpose: two orange helper boxes, the sky and ruins behind the doorways where the room shows dark
+  tunnels, and in the opening cutscene a white fog card over the characters. So the lists choose variants and hide
+  helpers, they are not only visibility; the fix needs the places where the ground goes missing (which room, which
+  camera) to see which list leaves it out. The hook was removed; nothing of it is in the build.

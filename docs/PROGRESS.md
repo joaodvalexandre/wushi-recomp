@@ -22,6 +22,10 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 
 ## Open issues
 
+- **A freeze entering Evil Monastery Map 1** (2026-12-20, once in three, by the debug Map Select): a jump into the
+  heap from the resource fixup walk `0x33F738`. Not seen in play yet.
+- **Scenery missing at the edges with a wide picture** (the user, 2026-12-20): the room's meshes come from per-zone
+  lists made for the 4:3 camera; drawing them all shows hidden helpers and variants, so the places are needed.
 - **A freeze at a Versus KO by Sub-Zero's slide** (2026-12-18, once): the fighter-angle function `0x2EF228` returned to
   `0x33C0`. Not reproduced in three later matches; a guard logs and repairs it (`MKSM_FIGHTER_ANGLE_GUARD`).
 - **Discord**: the Discord application's pictures (`logo`, the small images), uploaded in the developer portal (the

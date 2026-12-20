@@ -72,12 +72,6 @@
 // the runtime's PNG reader (gs_png_decode.cpp): the prompt icons
 bool ps2xDecodePngRgba8(const std::string &path, std::vector<uint8_t> &pixels, uint32_t &width, uint32_t &height);
 
-namespace mksm_memguard
-{
-    void start(const uint8_t *rdram, const char *dumpPath, const void *const *table, uint32_t base, uint32_t count,
-               bool verbose); // src/z_mem_guard.cpp, on unless MKSM_MEM_GUARD=0
-}
-
 namespace ps2_stubs
 {
     // The runtime's pad override (Kernel/Stubs/Pad.cpp), used by holdGamePad.
@@ -11494,13 +11488,6 @@ namespace
         mksm_presence::startDiscordPresence(); // Discord's Rich Presence (z_discord_presence.cpp), fed by the room watcher
         startRoomTrace(runtime);
         startThreadWatch(runtime);
-        // the wide overwrite's trap, on by default until its writer is caught (the user, 2026-12-20): quiet unless a
-        // foreign value is written; MKSM_MEM_GUARD=0 turns it off, =1 also logs the ordinary writes
-        if (const char *v = std::getenv("MKSM_MEM_GUARD"); !v || std::strcmp(v, "0") != 0)
-            mksm_memguard::start(runtime.memory().getRDRAM(), "logs\\memguard-rdram.bin",
-                                 reinterpret_cast<const void *const *>(g_ps2RecompiledFunctionTable),
-                                 g_ps2RecompiledFunctionTableBase, g_ps2RecompiledFunctionTableSlotCount,
-                                 v && std::strcmp(v, "1") == 0);
         std::fprintf(stderr, "[mksm] overrides applied: MKSM (SLES-53524)\n");
     }
 }
