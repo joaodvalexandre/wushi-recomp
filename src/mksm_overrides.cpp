@@ -2023,7 +2023,12 @@ namespace
             for (uint32_t i : selfEntries)
                 writeU32(rdram, table + i * 4u, 0xFFFFFFFFu);
         }
+        const uint64_t unwinds = runtime->checkpointUnwinds();
         g_originalLinkBones(rdram, ctx, runtime);
+        // a checkpoint inside LinkBones' loop unwinds it: it goes on later from the dispatcher, the table must stay
+        // as patched until then (the root is as good an end state as the bone's own index)
+        if (runtime->checkpointUnwinds() != unwinds)
+            return;
         for (uint32_t i : selfEntries)
             writeU32(rdram, table + i * 4u, i);
     }
@@ -8214,6 +8219,9 @@ namespace
             for (const char *nintendo : {"nintendo", "switch", "joy-con", "joycon", "pro controller"})
                 if (name.find(nintendo) != std::string::npos)
                     return PromptStyle::Nintendo;
+            // "Xbox Wireless Controller" holds the DualShock 4's own name, "Wireless Controller"
+            if (name.find("xbox") != std::string::npos)
+                return PromptStyle::Xbox;
             for (const char *sony : {"playstation", "dualshock", "dualsense", "ps3", "ps4", "ps5", "sony", "wireless controller"})
                 if (name.find(sony) != std::string::npos)
                     return PromptStyle::PlayStation;

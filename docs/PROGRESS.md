@@ -22,8 +22,6 @@ items; the two lists below it are kept by hand, an entry struck out and dated wh
 
 ## Open issues
 
-- **A freeze entering Evil Monastery Map 1** (2026-12-20, once in three, by the debug Map Select): a jump into the
-  heap from the resource fixup walk `0x33F738`. Not seen in play yet.
 - **Scenery missing at the edges with a wide picture** (the user, 2026-12-20): Full Scenery culls by the camera's view
   (the zones in view are drawn); no harm found in the room pass, but no place where it was missing has been seen yet.
 - **A freeze at a Versus KO by Sub-Zero's slide** (2026-12-18, once): the fighter-angle function `0x2EF228` returned to

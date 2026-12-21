@@ -106,7 +106,11 @@ log ([`docs/MKSM.md`](docs/MKSM.md)). No game files and no generated code are co
    table of zeros, which makes bone 0 its own parent, and the bone-parent walks (`0x23CB98`, `0x23CA20`) then wrote over
    all memory (the black screen after the cutscene's skip); always on, an entry naming its own bone is linked to the root
    for the call (`[mksm-bones]`), and the walks skip a looping list (`[mksm-nodeloop]`); `MKSM_NODE_LOOP_GUARD=0` removes
-   both, `MKSM_TRACE_NODE_LOOP=1` adds the nodes in hex (see `docs/MKSM.md`, 2026-12-20).
+   both, `MKSM_TRACE_NODE_LOOP=1` adds the nodes in hex (see `docs/MKSM.md`, 2026-12-20). The cause was the toolkit's
+   dispatcher (fixed in `0baa70f`, 2026-12-21): an unwind at a checkpoint inside a recursive call was taken for the
+   call's return, so the caller ran on with the inner frame's stack (also the Evil Monastery Map 1 freeze and the
+   jumps into the heap at area changes); since then 40 new games and 20 Monastery warps ran clean, the guards stay
+   as a safety net.
    PC settings live in `settings.ini` beside the game folder (`MKSM_SETTINGS=<file>` names another; environment
    variables still override it): the Select pause menu has a "PC Settings" row after Options (the Game Options box with the PC rows), the main menu's
    Options a "PC Settings" row and page (`MKSM_PC_OPTIONS=0` removes both), with `MKSM_SETTINGS_MENU=1`, F2 opens the

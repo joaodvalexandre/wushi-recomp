@@ -5190,3 +5190,38 @@ likely not the cause. About one new game in ten: a way to catch the writer with 
   gameplay (fights, effects, a Game Over, the camera), none showed a helper or a stand-in; the steady frame rate the
   same (59.46 and 59.49 on average, 350 readings). Not seen yet: a place where the ground was missing before (the user
   saw it "in some places"); Foundry Map 5 kept two Map Select presses from taking (an event of the room), not a fault.
+
+### 2026-12-21: the Evil Monastery Map 1 freeze is the dispatcher taking an unwind for a return (toolkit fix)
+
+- **Seen**: warping by the debug Map Select from Wu Shi Map 01 into Evil Monastery Map 1, 12 freezes in 58 runs (4 of
+  20, 5 of 20 with Faster Loads off, 2 of 12, 1 of 6); one froze in Wu Shi Map 01 itself. Each time the main thread
+  was dispatched at a data address (`[guest-branch:missing-target] ... op=EE scheduler`, the heap: `0x1FCA1EC` is
+  exactly the first node of the effect file `0x1FCA080`, the others inside the big file `0x1CDEE80`) while
+  New_Process_Character (`0x25CD20`) had the resource fixup `0x33F4A0` relocate a character effect file ('PME2'):
+  its node walk `0x33F738` recurses through `0x33FDB8`; the last dispatches before the bad one were `0x340E88` /
+  `0x340ED0` (the fixup's tail) and `0x33F8C4` (the walk's resume point after `jal 0x33FDB8`).
+- **Ruled out by runs** (a diagnostic, `MKSM_TRACE_FIXUP`, since removed): a second fixup of the same file (never),
+  Faster Loads (the same rate without), the IOP writing into the file (`PS2X_TRACE_GUEST_WRITES`: none near the
+  target), a stack overflow (the walk is 2 levels deep, sp no lower than `0x1FFF4F0`; the main stack is
+  `0x1FF0000..0x2000000`, SetupThread at `0x11C1F8`, the heap ends below it as on the console).
+- **Cause** (read in the toolkit, every register of the reports matches): `dispatchGuestBranch` sets `ctx->pc` to the
+  target before its checkpoint, and after a call it took "the callee left `ctx->pc` at its own entry" for a stub's
+  return. When the walk's inner call of `0x33F738` took a checkpoint, the unwind left `ctx->pc = 0x33F738`; the outer
+  call (from `0x33F4A0`) took it for the walk's return and went on at its fallthrough with the inner frame's sp; the
+  epilogues then loaded ra from the wrong frames (`0x33F8C4`, then a node pointer) and the thread jumped into the file.
+  It needs a checkpoint at that exact call, hence about one load in four or five. Any recursive guest function, or a
+  loop back to a function's first instruction, could do the same: the earlier jumps into the heap at area changes
+  (`docs/research/2026-12-07-heap-jumps.md`, the same `0x340E88` / `0x340ED0` area) are probably this.
+- **Fix** (toolkit `0baa70f`, test in `ps2xTest`): every checkpoint that unwinds is counted (`dispatchGuestBranch`'s and
+  `eeCheckpointDue`'s); a call whose callee unwound keeps unwinding. The game module's LinkBones guard restores the
+  bone table only when LinkBones returned, not when a checkpoint unwound it.
+- **Checked**: the same 20 warps with the fix: no freeze, no missing target, each run at 60 frames a second to its end
+  (frame 6275-6284 at 119 s). The toolkit's `-Release -Tests`: the new test passes; "VU0 macro MAC and status flags"
+  fails its negative-zero case in the optimized build (the test and the function unchanged since the import: the
+  optimized build's float model, to check apart).
+- **The opening cutscene's black screen too**: the 40 new games of 2026-12-20 again (the same skip times, 48-58 s, the
+  release package layout): the LinkBones guard never fired (it had caught a parent table of zeros in games 7, 8, 19
+  and 26 then), no loop, no missing target, every game at 60 frames a second to its end (frame 4740-4817 at 90 s). The
+  zero tables were this bug's work; the guard stays as a safety net.
+- **Prompts**: a pad named "Xbox Wireless Controller" (a name GLFW gives) matched the DualShock 4's "Wireless
+  Controller" among the PlayStation names and showed PlayStation prompts; "xbox" is now checked first.
